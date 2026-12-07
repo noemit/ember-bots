@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import SecretInput from './ui/secret-input';
-import { piCustomProviders, type PiCustomProvider } from '../piApi';
+import { piCustomProviders, type PiCustomProvider, type PiCustomModelLimits, type PiCustomModelVision } from '../piApi';
 
 const sanitizeDetail = (failure: unknown): string | undefined => {
   const raw = failure instanceof Error ? failure.message : typeof failure === 'string' ? failure : '';
@@ -24,11 +24,15 @@ export const formatCustomProviderError = (hostName: string, action: string, fail
 export default function CustomProviders({ endpointId, hostName, onChange }: {
   endpointId: string; hostName: string; onChange: (name?: string) => Promise<void>;
 }) {
+  const imageInputId = React.useId();
   const [providers, setProviders] = React.useState<PiCustomProvider[]>([]);
   const [editing, setEditing] = React.useState<PiCustomProvider | 'new' | null>(null);
   const [name, setName] = React.useState('');
   const [baseUrl, setBaseUrl] = React.useState('');
   const [ids, setIds] = React.useState('');
+  const [selectedModelId, setSelectedModelId] = React.useState('');
+  const [limits, setLimits] = React.useState<Record<string, PiCustomModelLimits>>({});
+  const [vision, setVision] = React.useState<Record<string, PiCustomModelVision>>({});
   const [apiKey, setApiKey] = React.useState('');
   const [replaceKey, setReplaceKey] = React.useState(false);
   const [error, setError] = React.useState('');
@@ -52,7 +56,13 @@ export default function CustomProviders({ endpointId, hostName, onChange }: {
     setName(provider === 'new' ? '' : provider.name);
     setBaseUrl(provider === 'new' ? '' : provider.baseUrl);
     setIds(provider === 'new' ? '' : provider.modelIds.join('\n'));
+    setSelectedModelId('');
+    setLimits(provider === 'new' ? {} : structuredClone(provider.modelLimits ?? {}));
+    setVision(provider === 'new' ? {} : structuredClone(provider.modelVision ?? {}));
   };
+  const modelIds = [...new Set(ids.split('\n').map(id => id.trim()).filter(Boolean))];
+  const modelId = modelIds.includes(selectedModelId) ? selectedModelId : modelIds[0];
+  const selectedVision = modelId ? vision[modelId] : undefined;
   const savedKey = editing && editing !== 'new' && editing.hasApiKey;
   const secret = savedKey && !replaceKey ? undefined : apiKey;
   const run = async (action: string, operation: (version: number, targetEndpoint: string) => Promise<void>) => {
@@ -98,9 +108,18 @@ export default function CustomProviders({ endpointId, hostName, onChange }: {
       </div> : null}
     </div>)}
     {editing ? <form className="flex flex-col gap-3 rounded-lg border p-3" aria-label="Custom provider editor" onSubmit={event => {
-      event.preventDefault(); void run(editing === 'new' ? 'add this custom provider' : `save ${editing.name}`, async (version, targetEndpoint) => {
+      event.preventDefault();
+      const invalidModel = modelIds.find(id => Object.values(limits[id] ?? {}).some(
+        value => value !== undefined && (!Number.isSafeInteger(value) || value < 1),
+      ));
+      if (invalidModel) {
+        setSelectedModelId(invalidModel);
+        setError(`Enter positive whole token counts for ${invalidModel}, or clear its limits to use defaults.`);
+        return;
+      }
+      void run(editing === 'new' ? 'add this custom provider' : `save ${editing.name}`, async (version, targetEndpoint) => {
         await piCustomProviders(targetEndpoint, editing === 'new' ? '' : `/${editing.id}`, editing === 'new' ? 'POST' : 'PUT', {
-          name, baseUrl, modelIds: ids.split('\n').map(id => id.trim()).filter(Boolean), ...(secret === undefined ? {} : { apiKey: secret }),
+          name, baseUrl, modelLimits: limits, modelVision: vision, modelIds, ...(secret === undefined ? {} : { apiKey: secret }),
         });
         if (version !== generation.current) return;
         const savedName = name;
@@ -110,20 +129,70 @@ export default function CustomProviders({ endpointId, hostName, onChange }: {
       });
     }}>
       <label className="space-y-1 text-xs">Display name<Input required maxLength={100} value={name} disabled={busy} onChange={event => setName(event.target.value)} placeholder="Spark · DeepSeek" /></label>
-      <label className="space-y-1 text-xs">Base URL<Input required type="url" value={baseUrl} disabled={busy} onChange={event => setBaseUrl(event.target.value)} placeholder="http://spark:8000/v1" /></label>
+      <label className="space-y-1 text-xs">Base URL<Input required type="url" value={baseUrl} disabled={busy} onChange={event => { setBaseUrl(event.target.value); setLimits({}); setVision({}); }} placeholder="http://spark:8000/v1" /></label>
       <p className="text-xs text-muted-foreground">Include the API path (usually /v1). Use plain HTTP only on a trusted private network.</p>
       {savedKey ? <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={replaceKey} disabled={busy} onChange={event => { setReplaceKey(event.target.checked); setApiKey(''); }} />Replace or remove saved API key</label> : null}
       {!savedKey || replaceKey ? <label className="space-y-1 text-xs">API key (optional)<SecretInput value={apiKey} disabled={busy} onChange={event => setApiKey(event.target.value)} placeholder="Leave empty for a keyless server" /></label> : <p className="text-xs text-muted-foreground">The saved key stays on {hostName}. If you change the base URL, re-enter the key or choose keyless access.</p>}
       <Button type="button" size="xs" variant="secondary" disabled={busy || !baseUrl.trim()} onClick={() => void run('discover models', async (version, targetEndpoint) => {
-        const result = await piCustomProviders<{ modelIds: string[]; error?: string }>(targetEndpoint, '/discover', 'POST', {
+        const result = await piCustomProviders<{ modelIds: string[]; modelLimits?: Record<string, PiCustomModelLimits>; modelVision?: Record<string, PiCustomModelVision>; error?: string }>(targetEndpoint, '/discover', 'POST', {
           baseUrl, ...(editing === 'new' ? {} : { id: editing.id }), ...(secret === undefined ? {} : { apiKey: secret }),
         });
         if (version !== generation.current) return;
         if (result.error) setError(result.error);
-        else setIds(current => [...new Set([...current.split('\n').filter(Boolean), ...result.modelIds])].join('\n'));
+        else {
+          setIds(current => [...new Set([...current.split('\n').filter(Boolean), ...result.modelIds])].join('\n'));
+          setVision(current => {
+            const next: Record<string, PiCustomModelVision> = Object.assign(Object.create(null), current);
+            for (const id of result.modelIds) {
+              const detected = result.modelVision?.[id]?.detected;
+              const override = current[id]?.override;
+              if (detected || override !== undefined) next[id] = { detected, override };
+              else delete next[id];
+            }
+            return next;
+          });
+          // Existing values include explicit user edits; discovery only fills missing limits.
+          setLimits(current => Object.fromEntries([...new Set([...Object.keys(current), ...Object.keys(result.modelLimits ?? {})])].map(id => [id, { ...result.modelLimits?.[id], ...current[id] }])));
+        }
       })}>{busy ? 'Waiting for Kiln…' : 'Discover models'}</Button>
       <label className="space-y-1 text-xs">Model IDs (one per line)<textarea className="min-h-20 w-full rounded-md border bg-transparent p-2 text-xs" required value={ids} disabled={busy} onChange={event => setIds(event.target.value)} placeholder="deepseek-v4.1-flash" /></label>
-      <p className="text-xs text-muted-foreground">Enter the exact model IDs your server accepts, or use Discover models to fetch them. Models use standard OpenAI chat completions; context defaults to 8k and text input.</p>
+      <p className="text-xs text-muted-foreground">Enter the exact model IDs your server accepts, or use Discover models to fetch them. Discovery fills reported token limits and image support. Choose a model below to adjust its settings.</p>
+      {modelId ? <fieldset className="min-w-0 space-y-2 rounded border p-2">
+        <legend className="px-1 text-xs">Model settings</legend>
+        <label className="block space-y-1 text-xs">
+          Model to configure
+          <select className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm" value={modelId} disabled={busy} onChange={event => setSelectedModelId(event.target.value)}>
+            {modelIds.map(id => <option key={id} value={id}>{id}</option>)}
+          </select>
+        </label>
+        {(['contextWindow', 'maxTokens'] as const).map(field => <label key={field} className="block space-y-1 text-xs">
+          {field === 'contextWindow' ? 'Context window' : 'Maximum output tokens'}
+          <Input type="number" min={1} step={1} value={limits[modelId]?.[field] ?? ''} placeholder={field === 'contextWindow' ? '8192' : '4096'} disabled={busy} onChange={event => {
+            const value = event.target.value;
+            setError('');
+            setLimits(current => ({ ...current, [modelId]: { ...current[modelId], [field]: value === '' ? undefined : Number(value) } }));
+          }} />
+        </label>)}
+        <p className="text-xs text-muted-foreground">Context includes input and output. Empty limits use 8,192 context and 4,096 output tokens; output also has to fit the remaining context.</p>
+        <div className="space-y-1 text-xs">
+          <label htmlFor={imageInputId}>Image input</label>
+          <select
+            id={imageInputId}
+            className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
+            value={selectedVision?.override === undefined ? 'auto' : selectedVision.override ? 'images' : 'text'}
+            disabled={busy}
+            onChange={event => {
+              const choice = event.target.value;
+              const override = choice === 'auto' ? undefined : choice === 'images';
+              setVision(current => ({ ...current, [modelId]: { ...current[modelId], override } }));
+            }}
+          >
+            <option value="auto">{selectedVision?.detected ? 'Automatic (images detected)' : 'Automatic (text only)'}</option>
+            <option value="images">Allow images</option>
+            <option value="text">Text only</option>
+          </select>
+        </div>
+      </fieldset> : null}
       <div className="flex gap-2"><Button type="submit" size="xs" disabled={busy || !name.trim() || !baseUrl.trim() || !ids.trim()}>Save custom provider</Button><Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => { generation.current++; setEditing(null); setApiKey(''); setError(''); }}>Cancel</Button></div>
     </form> : null}
     {error ? <p role="status" className="text-xs text-destructive">{error}</p> : null}

@@ -1,3 +1,4 @@
+import type { PiCustomProvider } from '../piApi';
 import type { PiQuestion } from '../lib/piMapping';
 /**
  * The pi mock: an in-memory Hearth for `bun run dev:web`. It serves the same wire the real
@@ -1552,12 +1553,12 @@ const piRequest = async (
   if (url.pathname === '/custom-providers/discover' && method === 'POST') {
     return String(body.baseUrl).includes('broken')
       ? ok({ modelIds: [], error: 'Spark answered, but not with an OpenAI model list. Check the API path or enter model IDs manually.' })
-      : ok({ modelIds: ['deepseek-v4.1-flash'] });
+      : ok({ modelIds: ['deepseek-v4.1-flash'], modelLimits: { 'deepseek-v4.1-flash': { contextWindow: 1048576 } }, modelVision: { 'deepseek-v4.1-flash': { detected: true } } });
   }
   if (url.pathname === '/custom-providers' && method === 'POST' || url.pathname.startsWith('/custom-providers/') && method === 'PUT') {
     const id = method === 'POST' ? `custom-${randomId()}` : url.pathname.split('/').at(-1)!;
     const old = custom.find(provider => provider.id === id);
-    const provider = { id, name: String(body.name), baseUrl: String(body.baseUrl), modelIds: body.modelIds as string[], hasApiKey: body.apiKey === undefined ? old?.hasApiKey ?? false : Boolean(body.apiKey) };
+    const provider: PiCustomProvider = { id, name: String(body.name), baseUrl: String(body.baseUrl), modelIds: body.modelIds as string[], modelLimits: body.modelLimits as PiCustomProvider['modelLimits'], modelVision: body.modelVision as PiCustomProvider['modelVision'], hasApiKey: body.apiKey === undefined ? old?.hasApiKey ?? false : Boolean(body.apiKey) };
     customProviders.set(endpointId, [...custom.filter(entry => entry.id !== id), provider]);
     return ok(provider);
   }
@@ -1572,7 +1573,7 @@ const piRequest = async (
       ...(keyed('openrouter') ? OPENROUTER_MODELS : []),
       ...(keyed('deepinfra') ? DEEPINFRA_MODELS : []),
     ];
-    return ok({ models: [...models, ...(ollama?.models ?? []).map(id => ({ type: 'chat', id, name: id, provider: 'ollama', api: 'openai-completions', baseUrl: ollama!.baseUrl + '/v1', contextWindow: 8192, maxTokens: 4096, reasoning: false, input: ['text'], cost: { input: 0, output: 0 } })), ...providerModels, ...custom.flatMap(provider => provider.modelIds.map(id => ({ type: 'chat', id, name: id, provider: provider.id, providerName: provider.name, api: 'openai-completions', contextWindow: 8192, maxTokens: 4096, reasoning: false, input: ['text'], cost: { input: 0, output: 0 } })))], default: { provider: 'faux-hearth', modelId: 'glm-5.3-flash' } });
+    return ok({ models: [...models, ...(ollama?.models ?? []).map(id => ({ type: 'chat', id, name: id, provider: 'ollama', api: 'openai-completions', baseUrl: ollama!.baseUrl + '/v1', contextWindow: 8192, maxTokens: 4096, reasoning: false, input: ['text'], cost: { input: 0, output: 0 } })), ...providerModels, ...custom.flatMap(provider => provider.modelIds.map(id => ({ type: 'chat', id, name: id, provider: provider.id, providerName: provider.name, api: 'openai-completions', contextWindow: provider.modelLimits?.[id]?.contextWindow ?? 8192, maxTokens: Math.min(provider.modelLimits?.[id]?.maxTokens ?? 4096, provider.modelLimits?.[id]?.contextWindow ?? 8192), reasoning: false, input: (provider.modelVision?.[id]?.override ?? provider.modelVision?.[id]?.detected) ? ['text', 'image'] : ['text'], cost: { input: 0, output: 0 } })))], default: { provider: 'faux-hearth', modelId: 'glm-5.3-flash' } });
   }
   if (url.pathname === '/providers' && method === 'GET') {
     return ok({
@@ -2461,7 +2462,7 @@ const providers = [
   },
 ];
 const ollamaStates = new Map<string, { baseUrl: string; defaultBaseUrl: string; customAddress: boolean; running: boolean; hasModels: boolean; models: string[]; problem?: string }>();
-const customProviders = new Map<string, Array<{ id: string; name: string; baseUrl: string; modelIds: string[]; hasApiKey: boolean }>>();
+const customProviders = new Map<string, PiCustomProvider[]>();
 const providerCredentials = new Map<string, 'api_key' | 'oauth'>(new URLSearchParams(window.location.search).has('noProviders') ? [] : [['faux-hearth', 'api_key']]);
 /** In-flight mock sign-ins, keyed by provider id. */
 const mockLogins = new Map<string, { polls: number }>();

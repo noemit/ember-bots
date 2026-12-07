@@ -52,8 +52,25 @@ unencrypted; use it only on a network you trust.
 
 An API key is optional. Choose **Discover models** to read `<base URL>/models`, or enter the exact
 model IDs your server accepts, one per line. Manual IDs work even when discovery is unavailable.
-Models use standard OpenAI chat completions, with conservative 8k context / 4k output defaults and
-text input. No environment variables or configuration-file edits are needed.
+Models use standard OpenAI chat completions. Discovery reads positive whole-number
+context limits from `max_model_len` (oMLX/vLLM), `context_length`, or `context_window`, and output
+limits from `max_output_tokens` or `max_completion_tokens`. A context limit is never treated as an
+output limit. Missing or invalid metadata keeps the conservative 8k context / 4k output defaults.
+
+Use **Model to configure** to choose which model’s **Context window** and **Maximum output tokens**
+to edit. Adjust these for your server's configured limits, including manually entered models. Existing values take precedence
+when rediscovering; clear a field to use its default. Save after discovery or editing to apply the
+limits, including for existing providers. Limits persist on that Kiln across restarts. The context
+window includes input and output; the SDK also reserves a safety margin and clamps output to the
+remaining room. No environment variables or configuration-file edits are needed.
+
+For image attachments, choose the model under **Model to configure** and check **Image input**.
+**Automatic** enables images for models oMLX lists as `model_type: "vlm"` and uses text only when
+discovery finds no vision capability. Choose **Allow images** for a vision model your server does
+not identify, or **Text only** to disable images for a discovered vision model. Rediscovery updates
+automatic detection and preserves manual choices. For an existing provider, choose **Edit → Discover
+models → Save** to detect vision. Select the model in a chat, then attach an image with the composer’s
+paperclip. Kiln sends images to your server as standard OpenAI `image_url` content parts with data URLs.
 
 Saving makes the models available in the model picker and offers **Keep current default** or
 **Choose default model**. Existing model choices never change automatically. Edit or remove the
