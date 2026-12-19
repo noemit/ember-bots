@@ -433,6 +433,8 @@ const parseStaticEmberSettings = (root: Record<string, unknown>): StaticEmberSet
       ? root.sessionWindowHours
       : DEFAULT_SESSION_WINDOW_HOURS,
     hiddenInstances: parseStringArray(root.hiddenInstances),
+    dismissedInstances: parseStringArray(root.dismissedInstances),
+    dismissedSshHosts: parseStringArray(root.dismissedSshHosts),
     dismissedOutages: parseStringArray(root.dismissedOutages),
     hideToolCalls: root.hideToolCalls === true,
     reasoningDisplay: isReasoningDisplay(root.reasoningDisplay) ? root.reasoningDisplay : 'collapsed',
@@ -604,6 +606,7 @@ const loadInstances = async (refresh = true): Promise<Instance[]> => {
   const generation = ++probeGeneration;
   const run = (async (): Promise<Instance[]> => {
     const root = readOpenchamberSettings();
+    const dismissedInstances = new Set(parseStringArray(readEmberSettingsFile().dismissedInstances));
     const hosts = Array.isArray(root.desktopHosts) ? (root.desktopHosts as StoredHost[]) : [];
     const sshInstances = Array.isArray(root.desktopSshInstances)
       ? (root.desktopSshInstances as StoredSshInstance[])
@@ -612,7 +615,7 @@ const loadInstances = async (refresh = true): Promise<Instance[]> => {
     const hostIds = new Set(hosts.map((host, index) => hostId(host, index)));
     const candidates: Array<{ instance: Instance; headers: Record<string, string> }> = [];
     const local = localHost(root);
-    if (local) {
+    if (local && !dismissedInstances.has('local')) {
       hostIds.add('local');
       candidates.push({
         instance: {
@@ -632,6 +635,7 @@ const loadInstances = async (refresh = true): Promise<Instance[]> => {
       const rawUrl = typeof host.url === 'string' ? host.url : '';
       const isRelay = rawUrl.startsWith('relay://') || Boolean(host.relay);
       const id = hostId(host, index);
+      if (dismissedInstances.has(id)) return;
       const sshMatch = sshInstances.find((entry) => String(entry.id || '') === id);
       const kind: Instance['kind'] = isRelay
         ? 'relay'
@@ -657,7 +661,7 @@ const loadInstances = async (refresh = true): Promise<Instance[]> => {
 
     sshInstances.forEach((entry, index) => {
       const id = String(entry.id || `ssh-${index}`);
-      if (hostIds.has(id)) return;
+      if (hostIds.has(id) || dismissedInstances.has(id)) return;
 
       candidates.push({
         instance: {
@@ -745,6 +749,7 @@ const loadInstances = async (refresh = true): Promise<Instance[]> => {
     // watches (conversation event streams + the task graph) in step with the settings.
     eventStreams.sync(instances.filter((instance) => instance.attachable && instance.kind !== 'pi').map((instance) => instance.id));
     void piClient.syncEndpoints(piEndpoints());
+    scheduleFastReconnect(instances);
     return instances;
   })();
   activeInstanceLoad = run;
@@ -809,9 +814,51 @@ const broadcast: EventListener = (event) => {
 // Hearth endpoints (the pi transition): pi events become invalidation hints on the same
 // channel as OpenCode's, keyed by the endpoint id as the instance id. The resolver lets a
 // freshly added endpoint answer before the next instance sync.
+const FAST_RECONNECT_DELAYS_MS = [2_000, 4_000, 8_000, 15_000, 30_000];
+let fastReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let fastReconnectAttempt = 0;
+let streamRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+
+const scheduleFastReconnect = (instances: readonly Instance[]) => {
+  const hasUnreachablePi = instances.some((instance) => instance.kind === 'pi' && instance.status === 'unreachable');
+  if (!hasUnreachablePi) {
+    fastReconnectAttempt = 0;
+    if (fastReconnectTimer) {
+      clearTimeout(fastReconnectTimer);
+      fastReconnectTimer = null;
+    }
+    return;
+  }
+  if (fastReconnectTimer) return;
+  const delay = FAST_RECONNECT_DELAYS_MS[Math.min(fastReconnectAttempt, FAST_RECONNECT_DELAYS_MS.length - 1)]!;
+  fastReconnectAttempt += 1;
+  fastReconnectTimer = setTimeout(() => {
+    fastReconnectTimer = null;
+    void loadInstances(true);
+  }, delay);
+  fastReconnectTimer.unref();
+};
+
+const scheduleStreamRecoveryProbe = () => {
+  if (streamRecoveryTimer) return;
+  streamRecoveryTimer = setTimeout(() => {
+    streamRecoveryTimer = null;
+    void loadInstances(true);
+  }, 250);
+  streamRecoveryTimer.unref();
+};
+
 const piClient = new PiClient(
   (outbound) => {
     broadcast(outbound as unknown as Parameters<EventListener>[0]);
+    if (outbound.type === 'ember:stream-status') {
+      const current = instanceSnapshot.find((entry) => entry.id === outbound.instanceId);
+      if (outbound.connected && (!current || !current.attachable || current.status !== 'ready')) {
+        scheduleStreamRecoveryProbe();
+      } else if (!outbound.connected && current?.kind === 'pi') {
+        scheduleFastReconnect([{ ...current, status: 'unreachable', attachable: false }]);
+      }
+    }
     // Hearth milestone hints carry a bounded summary; those (and only those) become activity
     // entries, mirroring the OpenCode stream's whitelisted events. A stream-status event is not a
     // hint and carries none.
@@ -1093,6 +1140,8 @@ const applySettingsPatch = async (patch: unknown, localChoice?: UpdateCheckConse
   if (isTextSize(value.interfaceSize)) settings.interfaceSize = value.interfaceSize;
   if (isWindowHours(value.sessionWindowHours)) settings.sessionWindowHours = value.sessionWindowHours;
   if (value.hiddenInstances !== undefined) settings.hiddenInstances = parseStringArray(value.hiddenInstances);
+  if (value.dismissedInstances !== undefined) settings.dismissedInstances = parseStringArray(value.dismissedInstances);
+  if (value.dismissedSshHosts !== undefined) settings.dismissedSshHosts = parseStringArray(value.dismissedSshHosts);
   if (value.dismissedOutages !== undefined) settings.dismissedOutages = parseStringArray(value.dismissedOutages);
   if (typeof value.hideToolCalls === 'boolean') settings.hideToolCalls = value.hideToolCalls;
   if (isReasoningDisplay(value.reasoningDisplay)) settings.reasoningDisplay = value.reasoningDisplay;
@@ -1477,7 +1526,13 @@ ipcMain.handle('ember:ssh:setup', async (event, raw: unknown) => {
 
   await updateSettings({ piEndpoints: nextList });
   await sshTunnels.ensureStarted(endpointToSave, 8_000);
-  void loadInstances(true);
+  const probeDeadline = Date.now() + 10_000;
+  while (Date.now() < probeDeadline) {
+    const probed = await piClient.probe(endpointToSave).catch(() => ({ healthy: false }));
+    if (probed.healthy) break;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  await loadInstances(true);
   return { ...result, endpoint: endpointToSave };
 });
 

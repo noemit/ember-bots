@@ -540,6 +540,8 @@ export type ChatMessage = {
   aborted?: boolean;
   createdAt?: number;
   completedAt?: number;
+  /** Step-level completion timestamp including intermediate `toolUse` turns, used for usage tracking. */
+  stepCompletedAt?: number;
   /** False while the assistant is still producing this message. */
   completed: boolean;
   /**
@@ -792,6 +794,8 @@ export type EmberSettings = {
    * to be, the choice survives a relaunch.
    */
   hiddenInstances: string[];
+  dismissedInstances?: string[];
+  dismissedSshHosts?: string[];
   /**
    * Hosts whose "Not answering" row the person dismissed. A dismissal is cleared when that host
    * answers again (so the next outage warns), never by a relaunch; see
@@ -877,6 +881,8 @@ export type EmberSettings = {
   minimizedSessions: string[];
   /** Hearth endpoints: the pi transition target. */
   piEndpoints: PiEndpoint[];
+  /** Whether Ember runs its bundled local Kiln on this computer. */
+  localHarnessEnabled?: boolean;
   remoteAccessEnabled: boolean;
   /** Explicit HTTPS browser origin behind a loopback-only TLS reverse proxy. */
   remoteAccessProxyOrigin?: string;

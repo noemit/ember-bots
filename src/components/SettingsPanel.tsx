@@ -688,6 +688,9 @@ export default function SettingsPanel({
                     onChange={onChange}
                     onRefreshInstances={onRefreshInstances}
                     onRefreshModels={onRefreshModels}
+                    localHarnessEnabled={settings.localHarnessEnabled}
+                    dismissedInstances={settings.dismissedInstances}
+                    dismissedSshHosts={settings.dismissedSshHosts}
                   />
                 </CardContent>
               </Card>

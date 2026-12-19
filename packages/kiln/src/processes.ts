@@ -319,6 +319,65 @@ export const listPosixProcesses = (options: { run?: () => string; now?: () => nu
   return rows;
 };
 
+/**
+ * Extract `HEARTH_CONVERSATION=<id>` from macOS `ps -axEww -o pid=,command=` output.
+ * On macOS BSD `ps`, `-E` appends space-separated `KEY=VALUE` environment entries for processes
+ * owned by the current user, which covers every process spawned by a local Kiln.
+ */
+export const darwinTagOf = (line: string): number | undefined => {
+  const match = /(?:^|\s)HEARTH_CONVERSATION=(\d+)(?:\s|$)/.exec(line);
+  if (!match?.[1]) return undefined;
+  const value = Number(match[1]);
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+};
+
+/**
+ * Snapshot all processes and `HEARTH_CONVERSATION` tags on macOS (`darwin`) using BSD `ps`.
+ */
+export const snapshotDarwin = (
+  options: { runPs?: () => string; runEnvPs?: () => string; now?: () => number } = {}
+): ProcSnapshot => {
+  const rows = listPosixProcesses({ run: options.runPs, now: options.now });
+  const parents = new Map<number, number>();
+  const byPid = new Map<number, ProcessRow>();
+  for (const row of rows) {
+    parents.set(row.pid, row.ppid);
+    byPid.set(row.pid, row);
+  }
+  const tagged: TaggedRow[] = [];
+  const runEnvPs =
+    options.runEnvPs ??
+    (() =>
+      execFileSync("ps", ["-axEww", "-o", "pid=,command="], {
+        encoding: "utf8",
+        timeout: 5_000,
+        maxBuffer: 32 * 1024 * 1024,
+      }));
+  let rawEnv = "";
+  try {
+    rawEnv = runEnvPs();
+  } catch {
+    return { tagged, parents };
+  }
+  for (const line of rawEnv.split("\n")) {
+    const match = /^\s*(\d+)\s+(.*)$/.exec(line);
+    if (!match) continue;
+    const pid = Number(match[1]);
+    if (!Number.isSafeInteger(pid) || pid <= 0) continue;
+    const conversationId = darwinTagOf(match[2] ?? "");
+    if (conversationId === undefined) continue;
+    const row = byPid.get(pid);
+    tagged.push({
+      conversationId,
+      pid,
+      command: row?.command ?? briefCommand(match[2] ?? ""),
+      rssBytes: row?.rssBytes ?? 0,
+      startedAt: row?.startedAt ?? 0,
+    });
+  }
+  return { tagged, parents };
+};
+
 export const listNonLinuxProcesses = (): ProcessRow[] =>
   process.platform === "win32" ? listWindowsProcesses() : listPosixProcesses();
 /**
@@ -370,6 +429,10 @@ export type ScanOptions = {
   platform?: NodeJS.Platform;
   selfPid?: number;
   now?: number;
+  /** Test seam for macOS `ps -axo ...`. */
+  runPs?: () => string;
+  /** Test seam for macOS `ps -axEww ...`. */
+  runEnvPs?: () => string;
   /** Windows process table; tests inject a fake, production defaults to `listWindowsProcesses`. */
   list?: () => ProcessRow[];
   /** Ignore the 1s cache. */
@@ -381,19 +444,20 @@ const SCAN_TTL_MS = 1_000;
 
 /**
  * The host's leftovers, grouped by conversation. Cached for a second: the conversations list is
- * polled by every client, and one `/proc` pass per poll would be paid per conversation-page request
- * rather than per second.
+ * polled by every client, and one process-table pass per poll would be paid per request rather than
+ * per second.
  */
 export const scanLeftovers = (options: ScanOptions = {}): ProcessScan => {
   const now = options.now ?? Date.now();
   if (!options.fresh && cached !== undefined && now - cached.at < SCAN_TTL_MS) return cached.scan;
-  // Linux only. Elsewhere there is no way to attribute a process to a conversation — reading
-  // another process's environment is the whole trick, and `/proc/<pid>/environ` is where that is
-  // possible. `scanLeftovers` still answers (callers poll it), it just answers with nothing.
+  const platform = options.platform ?? process.platform;
+  const selfPid = options.selfPid ?? process.pid;
   const byConversation: Map<number, LeftProcess[]> =
-    (options.platform ?? process.platform) === "linux"
-      ? leftoversFrom(snapshotLinux({ procRoot: options.procRoot, now }), options.selfPid ?? process.pid)
-      : new Map();
+    platform === "linux"
+      ? leftoversFrom(snapshotLinux({ procRoot: options.procRoot, now }), selfPid)
+      : platform === "darwin"
+        ? leftoversFrom(snapshotDarwin({ runPs: options.runPs, runEnvPs: options.runEnvPs, now: () => now }), selfPid)
+        : new Map();
   const all = [...byConversation.values()].flat().sort((a, b) => b.rssBytes - a.rssBytes);
   const scan = { byConversation, all };
   cached = { at: now, scan };

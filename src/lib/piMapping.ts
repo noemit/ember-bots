@@ -938,6 +938,10 @@ export const piEntriesToMessages = (
         message.durationMs !== undefined
           ? message.timestamp + message.durationMs
           : undefined,
+      stepCompletedAt:
+        message.stopReason && typeof message.timestamp === 'number' && message.timestamp > 0
+          ? message.timestamp + (typeof message.durationMs === 'number' && message.durationMs >= 0 ? message.durationMs : 0)
+          : undefined,
       completed: message.stopReason !== 'toolUse',
     });
   });

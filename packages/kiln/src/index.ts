@@ -199,19 +199,35 @@ export const runKiln = async (): Promise<void> => {
   // Graceful self-restart for `POST /admin/restart` and the build watcher: wait (briefly) for an
   // idle moment so a live stream isn't cut, then exit into the supervisor's restart.
   let restarting = false;
-  const restart = (reason: string): void => {
+  const restart = (
+    reason: string,
+    options?: { excludeConversationId?: number; afterCurrentTurn?: boolean }
+  ): void => {
     void (async () => {
       if (restarting || shuttingDown) return;
       restarting = true;
       console.log(`[hearth] restart: ${reason}`);
       const deadline = Date.now() + envNumber("HEARTH_RESTART_GRACE_MS", 60_000);
-      while (Date.now() < deadline) {
-        try {
-          if (!(await anyConversationBusy(harness, storage))) break;
-        } catch {
-          break;
+      if (options?.afterCurrentTurn && options.excludeConversationId !== undefined) {
+        // Give the requesting turn a short moment to commit its final reply, then wait for other busy chats.
+        const turnDeadline = Date.now() + 15_000;
+        while (Date.now() < turnDeadline) {
+          try {
+            if (!(await anyConversationBusy(harness, storage, options.excludeConversationId))) break;
+          } catch {
+            break;
+          }
+          await sleep(500);
         }
-        await sleep(1_000);
+      } else {
+        while (Date.now() < deadline) {
+          try {
+            if (!(await anyConversationBusy(harness, storage))) break;
+          } catch {
+            break;
+          }
+          await sleep(1_000);
+        }
       }
       await sleep(150); // let an in-flight HTTP response flush before we close
       await shutdown(`restart (${reason})`, RESTART_EXIT_CODE);

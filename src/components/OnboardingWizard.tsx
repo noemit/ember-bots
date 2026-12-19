@@ -622,7 +622,7 @@ function EndpointsInline({
 }) {
   return (
     <React.Suspense fallback={<span className="text-base text-muted-foreground">Loading…</span>}>
-      <LazyEndpointsSettings endpoints={endpoints} instances={instances} onChange={onChange} onRefreshInstances={onAdded} />
+      <LazyEndpointsSettings onboarding endpoints={endpoints} instances={instances} onChange={onChange} onRefreshInstances={onAdded} />
     </React.Suspense>
   );
 }

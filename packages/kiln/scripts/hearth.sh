@@ -73,15 +73,24 @@ failed_to_start() {
   } >&2
 }
 
-# Which device launcher manages Hearth here, if any: "launchd", "windows", or "" (none).
+# Which device launcher manages Hearth here, if any: "launchd", "systemd", "windows", or "" (none).
 supervisor_kind() {
   case "${HEARTH_SUPERVISOR:-auto}" in
     none) echo ""; return 0 ;;
-    launchd|windows) echo "$HEARTH_SUPERVISOR"; return 0 ;;
+    launchd|systemd|windows) echo "$HEARTH_SUPERVISOR"; return 0 ;;
   esac
   case "$(uname -s)" in
     Darwin)
       launchctl list "$LAUNCHD_LABEL" >/dev/null 2>&1 && echo launchd
+      ;;
+    Linux)
+      if command -v systemctl >/dev/null 2>&1; then
+        if systemctl --user is-active ember-kiln.service >/dev/null 2>&1 || systemctl --user is-enabled ember-kiln.service >/dev/null 2>&1; then
+          echo systemd:ember-kiln.service
+        elif systemctl --user is-active hearth.service >/dev/null 2>&1 || systemctl --user is-enabled hearth.service >/dev/null 2>&1; then
+          echo systemd:hearth.service
+        fi
+      fi
       ;;
     *)
       if command -v schtasks >/dev/null 2>&1 && schtasks /query /tn Hearth >/dev/null 2>&1; then echo windows; fi
@@ -97,6 +106,12 @@ supervised() {
     launchd:stop) launchctl stop "$LAUNCHD_LABEL" ;;
     launchd:restart) launchctl stop "$LAUNCHD_LABEL" && launchctl start "$LAUNCHD_LABEL" ;;
     launchd:start) launchctl start "$LAUNCHD_LABEL" ;;
+    systemd:*:stop) systemctl --user stop "${kind#systemd:}" ;;
+    systemd:*:restart) systemctl --user restart "${kind#systemd:}" ;;
+    systemd:*:start) systemctl --user start "${kind#systemd:}" ;;
+    systemd:stop) systemctl --user stop ember-kiln.service ;;
+    systemd:restart) systemctl --user restart ember-kiln.service ;;
+    systemd:start) systemctl --user start ember-kiln.service ;;
     windows:stop) schtasks /end /tn Hearth >/dev/null ;;
     windows:restart) schtasks /end /tn Hearth >/dev/null; schtasks /run /tn Hearth >/dev/null ;;
     windows:start) schtasks /run /tn Hearth >/dev/null ;;

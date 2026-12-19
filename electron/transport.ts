@@ -922,6 +922,10 @@ export type EmberSettings = {
   sessionWindowHours: number;
   /** Instances switched off in the Instances menu; their sessions are filtered out everywhere. */
   hiddenInstances: string[];
+  /** OpenChamber / external instances permanently forgotten from the instance list. */
+  dismissedInstances?: string[];
+  /** SSH config aliases dismissed from onboarding / connection setup. */
+  dismissedSshHosts?: string[];
   /**
    * Hosts whose outage warning was dismissed; cleared when the host answers again. Only the
    * unreachable row is ever suppressed — an unsupported host keeps its settings warning.

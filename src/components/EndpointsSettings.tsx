@@ -17,6 +17,10 @@ export type EndpointsSettingsProps = {
   onRefreshInstances?: () => void;
   onRefreshModels?: (endpointId: string, options?: ModelRefreshOptions) => Promise<unknown> | void;
   initialRemovingId?: string | null;
+  onboarding?: boolean;
+  localHarnessEnabled?: boolean;
+  dismissedInstances?: readonly string[];
+  dismissedSshHosts?: readonly string[];
 };
 const empty: EndpointDraft = { label: '', url: '', token: '' };
 
@@ -90,6 +94,10 @@ export default function EndpointsSettings({
   onRefreshInstances,
   onRefreshModels,
   initialRemovingId = null,
+  onboarding = false,
+  localHarnessEnabled = true,
+  dismissedInstances = [],
+  dismissedSshHosts = [],
 }: EndpointsSettingsProps) {
   const [location, setLocation] = React.useState<'local' | 'remote' | 'ssh'>(() => initialEndpointLocation(endpoints));
   const [draft, setDraft] = React.useState<EndpointDraft>(empty);
@@ -234,7 +242,16 @@ export default function EndpointsSettings({
         <p className="text-xs text-muted-foreground">Ember includes a local Kiln. No network setup is needed. It starts with Ember and stops when you quit Ember, not when you close its window on macOS.</p>
         <details className="text-xs"><summary className="cursor-pointer py-2">Connect a separate local Kiln</summary><p className="mb-2 text-muted-foreground">A Tinder-managed Kiln has its own lifetime. Use its local URL and bearer token; quitting Ember leaves it running.</p><Button size="sm" variant="outline" onClick={() => { setEditing(null); changeDraft({ ...empty, url: 'http://127.0.0.1:3003' }); setLocation('remote'); }}>Enter local connection details</Button></details>
       </> : location === 'ssh' ? (
-        <SshEndpointSetup onConnected={handleSshConnected} />
+        <SshEndpointSetup
+          onConnected={handleSshConnected}
+          dismissedHosts={dismissedSshHosts}
+          onDismissHost={(alias) => {
+            if (!dismissedSshHosts.includes(alias)) {
+              void onChange({ dismissedSshHosts: [...dismissedSshHosts, alias] });
+            }
+          }}
+          onRestoreDismissedHosts={() => void onChange({ dismissedSshHosts: [] })}
+        />
       ) : <>
         <p className="text-xs text-muted-foreground">Enter the Kiln URL and bearer token. In the other Ember, open Settings → Remote access → Share this Kiln. For Tinder, ask its owner for connection details. Connecting never changes that host’s network.</p>
         {!desktop ? <p className="text-xs">Open Ember on the desktop to add, edit or test connections. This browser cannot read or change their credentials.</p> : <>
@@ -342,6 +359,33 @@ export default function EndpointsSettings({
       </div>;
       })}
     </section>}
-    <InstanceAlignment instances={instances} endpoints={endpoints} onSave={commit} onProviderChange={onRefreshModels} />
+    {!onboarding && desktop ? (
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
+        <div>
+          <p className="font-medium">Run Ember on this computer</p>
+          <p className="text-muted-foreground">Turn off if you only connect to remote machines.</p>
+        </div>
+        <Button
+          size="sm"
+          variant={localHarnessEnabled ? 'secondary' : 'outline'}
+          onClick={() => void onChange({ localHarnessEnabled: !localHarnessEnabled })}
+        >
+          {localHarnessEnabled ? 'Enabled' : 'Turn back on'}
+        </Button>
+      </div>
+    ) : null}
+    {!onboarding && dismissedInstances.length > 0 ? (
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
+        <p className="text-muted-foreground">
+          {dismissedInstances.length} forgotten OpenChamber {dismissedInstances.length === 1 ? 'host is' : 'hosts are'} hidden from the list.
+        </p>
+        <Button size="sm" variant="outline" onClick={() => void onChange({ dismissedInstances: [] })}>
+          Restore forgotten hosts
+        </Button>
+      </div>
+    ) : null}
+    {!onboarding ? (
+      <InstanceAlignment instances={instances} endpoints={endpoints} onSave={commit} onProviderChange={onRefreshModels} />
+    ) : null}
   </div>;
 }

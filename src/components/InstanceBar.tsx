@@ -338,10 +338,17 @@ export default function InstanceBar({
                             : statusLabel[instance.status]}
                         </span>
                         {olderKilns.has(instance) ? (
-                          <span className="flex items-center gap-1 text-[11px] font-medium">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onOpenInstanceSettings();
+                            }}
+                            className="flex items-center gap-1 self-start text-[11px] font-medium text-highlight hover:underline"
+                          >
                             <CircleArrowUp aria-hidden="true" className="size-3" />
                             Update recommended
-                          </span>
+                          </button>
                         ) : null}
                       </span>
                     </DropdownMenuCheckboxItem>

@@ -41,14 +41,20 @@ export const observationId = (instanceId: string, sessionId: string, messageId: 
 export const observationsFor = (instanceId: string, sessionId: string, directory: string | undefined, messages: readonly ChatMessage[]): ModelObservation[] =>
   messages.flatMap((message) => {
     const model = message.model;
-    const completedAt = message.completedAt ?? (message.error ? message.createdAt : undefined);
-    if (message.role !== 'assistant' || !message.completed || !model || completedAt === undefined) return [];
+    const completedAt = message.stepCompletedAt ?? message.completedAt ?? (message.error ? message.createdAt : undefined);
+    if (message.role !== 'assistant' || !model || completedAt === undefined) return [];
+    if (!message.completed && message.stepCompletedAt === undefined) return [];
     const tokens = message.tokens;
+    const durationMs =
+      message.completedAt !== undefined && message.createdAt !== undefined && message.completedAt >= message.createdAt
+        ? message.completedAt - message.createdAt
+        : message.stepCompletedAt !== undefined && message.createdAt !== undefined && message.stepCompletedAt > message.createdAt
+          ? message.stepCompletedAt - message.createdAt
+          : undefined;
     return [{
       id: observationId(instanceId, sessionId, message.id), instanceId, sessionId, messageId: message.id,
       providerID: model.providerID, modelID: model.modelID, variant: model.variant, directory, completedAt,
-      durationMs: message.completedAt !== undefined && message.createdAt !== undefined && message.completedAt >= message.createdAt
-        ? message.completedAt - message.createdAt : undefined,
+      durationMs,
       output: tokens?.output,
       prompt: tokens ? tokens.input + tokens.cacheRead + tokens.cacheWrite : undefined,
       cacheRead: tokens?.cacheRead, cost: message.cost, error: Boolean(message.error), aborted: Boolean(message.aborted),
@@ -57,11 +63,14 @@ export const observationsFor = (instanceId: string, sessionId: string, directory
 
 export const refreshModelStats = async (): Promise<void> => {
   if (typeof window === 'undefined' || !window.ember?.getModelStats) return;
-  const startedAt = revision;
   load ??= window.ember.getModelStats().then((next) => {
-    if (revision !== startedAt) return;
     lastLoadedAt = Date.now();
-    records = next;
+    const merged = new Map(next.map((record) => [record.id, record]));
+    for (const record of records) merged.set(record.id, record);
+    records = [...merged.values()]
+      .filter((record) => record.completedAt >= Date.now() - 90 * 86_400_000)
+      .sort((a, b) => b.completedAt - a.completedAt)
+      .slice(0, 10_000);
     error = null;
     emit();
   }).catch(fail).finally(() => { load = undefined; });

@@ -444,14 +444,42 @@ export function useSendAndLifecycle({
   };
 
   /**
-   * One-way hide: the instance leaves the list and stays gone across launches, including the ones
-   * that never connect. Restoring is the same menu row's tick box once the host answers again, or
-   * Settings → Endpoints for a Hearth host.
+   * Permanently remove or dismiss an instance from the list:
+   * - `pi:local`: turn off the bundled local Kiln (`localHarnessEnabled: false`, re-enableable in Settings).
+   * - User-added Kiln endpoint: remove it from `piEndpoints`.
+   * - OpenChamber / external host: add to `dismissedInstances` so discovery won't re-add it.
    */
   const forgetInstance = (instanceId: string) => {
-    const current = settingsRef.current.hiddenInstances;
-    if (current.includes(instanceId)) return;
-    void handleSettings({ hiddenInstances: [...current, instanceId] });
+    const currentHidden = settingsRef.current.hiddenInstances;
+    const nextHidden = currentHidden.filter((id) => id !== instanceId);
+    const hiddenPatch = nextHidden.length !== currentHidden.length ? { hiddenInstances: nextHidden } : {};
+
+    if (instanceId === 'pi:local') {
+      void handleSettings({ localHarnessEnabled: false, ...hiddenPatch });
+      return;
+    }
+
+    const instance = instances.find((entry) => entry.id === instanceId);
+    if (instance?.kind === 'pi') {
+      const currentEndpoints = settingsRef.current.piEndpoints;
+      if (currentEndpoints.some((endpoint) => endpoint.id === instanceId)) {
+        void handleSettings({
+          piEndpoints: currentEndpoints.filter((endpoint) => endpoint.id !== instanceId),
+          ...hiddenPatch,
+        });
+        return;
+      }
+    }
+
+    const currentDismissed = settingsRef.current.dismissedInstances ?? [];
+    if (!currentDismissed.includes(instanceId)) {
+      void handleSettings({
+        dismissedInstances: [...currentDismissed, instanceId],
+        ...hiddenPatch,
+      });
+    } else if (Object.keys(hiddenPatch).length > 0) {
+      void handleSettings(hiddenPatch);
+    }
   };
 
   /**

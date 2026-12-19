@@ -193,22 +193,45 @@ describe("telling a platform's time apart", () => {
   });
 });
 
-/**
- * Leftovers are a Linux feature.
- *
- * Attribution reads `/proc/<pid>/environ` for the tag every command inherits. Three attempts at an
- * equivalent elsewhere failed for one reason — without that file there is no reliable way to say
- * which conversation a process belongs to — so the feature is off there rather than half-working.
- * These pin the honest answer: no rows, and no note.
- */
-describe("leftovers where /proc is not available", () => {
-  test("the scan reports nothing, rather than guessing", () => {
-    const scan = scanLeftovers({ platform: "darwin", fresh: true, list: () => [] });
-    expect(scan.all).toEqual([]);
-    expect([...scan.byConversation.keys()]).toEqual([]);
-  });
+describe("macOS (darwin) leftovers via BSD ps -E", () => {
+  test("attributes orphaned tagged processes and excludes live children of selfPid", () => {
+    const now = 1_700_000_000_000;
+    const psOut = [
+      "100 1 51200 10:00 /Applications/Ember.app/Contents/Resources/kiln",
+      "200 1 24576 00:15 node /tmp/random-node-server.js",
+      "201 100 4096 00:02 bash -c echo hi",
+      "202 1 16384 05:00 python3 -m http.server 8000",
+    ].join("\n");
+    const envPsOut = [
+      "  100 /Applications/Ember.app/Contents/Resources/kiln PATH=/usr/bin",
+      "  200 node /tmp/random-node-server.js PATH=/usr/bin HEARTH_CONVERSATION=42 TERM=xterm-256color",
+      "  201 bash -c echo hi HEARTH_CONVERSATION=42 HOME=/Users/em",
+      "  202 python3 -m http.server 8000 HOME=/Users/em",
+    ].join("\n");
 
-  test("a windows host is the same: no rows", () => {
+    const scan = scanLeftovers({
+      platform: "darwin",
+      selfPid: 100,
+      now,
+      fresh: true,
+      runPs: () => psOut,
+      runEnvPs: () => envPsOut,
+    });
+
+    expect(scan.all).toHaveLength(1);
+    expect(scan.byConversation.get(42)).toEqual([
+      {
+        pid: 200,
+        command: "node /tmp/random-node-server.js",
+        rssBytes: 24576 * 1024,
+        startedAt: now - 15_000,
+      },
+    ]);
+  });
+});
+
+describe("leftovers where process attribution is not available", () => {
+  test("a windows host reports no rows", () => {
     expect(scanLeftovers({ platform: "win32", fresh: true, list: () => [] }).all).toEqual([]);
   });
 });

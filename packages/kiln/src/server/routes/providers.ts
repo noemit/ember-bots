@@ -13,6 +13,7 @@ import { credentialEnvVar, discoverOpenCodeCredentials, hasEnvCredential, import
 import { clearProviderCatalog } from "../../models";
 import { loginSupport, unreachableQuestion, type LoginInput, type LoginState } from "../../login";
 import { ensureConditionalProviders } from "../../models";
+import { computeHostUsage } from "../../usage";
 import {
   badRequest,
   brief,
@@ -110,7 +111,9 @@ export const handleProviderRoutes = async (ctx: RouteContext): Promise<Response 
     return await availableModelsResponse();
   }
   if (request.method === "GET" && path === "/usage") {
-    return json(await harness.usage(context));
+    const rawSince = ctx.url.searchParams.get("since");
+    const sinceMs = rawSince ? Number(rawSince) : undefined;
+    return json(await computeHostUsage(deps.harness, deps.storage, context, { sinceMs }));
   }
 
   if (path.startsWith("/providers/") && path.endsWith("/login/answer")) {

@@ -25,10 +25,15 @@ export const handleAdminRoutes = async (ctx: RouteContext): Promise<Response | n
 
   if (request.method === "POST" && path === "/admin/restart") {
     if (!restart) return badRequest("restart is not supported on this host");
-    const body = (await readBody(request)) as { reason?: unknown };
+    const body = (await readBody(request)) as { reason?: unknown; excludeConversationId?: unknown; afterCurrentTurn?: unknown };
     const reason =
       typeof body.reason === "string" && body.reason.trim() ? body.reason.trim().slice(0, 200) : "requested";
-    restart(reason);
+    const excludeConversationId =
+      typeof body.excludeConversationId === "number" && Number.isSafeInteger(body.excludeConversationId) && body.excludeConversationId > 0
+        ? body.excludeConversationId
+        : undefined;
+    const afterCurrentTurn = body.afterCurrentTurn === true;
+    restart(reason, { excludeConversationId, afterCurrentTurn });
     return json({
       ok: true,
       restarting: true,

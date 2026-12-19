@@ -1781,3 +1781,36 @@ export async function piOllamaSettings(endpointId: string, method: 'GET' | 'PUT'
   }
   return state;
 }
+
+export type PiHostUsageModel = {
+  providerID: string;
+  modelID: string;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  cost: number;
+  costSamples: number;
+  subscriptionIncluded: boolean;
+  errors: number;
+  aborted: number;
+  medianDurationMs?: number;
+  medianRateTokPerSec?: number;
+  lastUsedAt: number;
+};
+
+export type PiHostUsageReport = {
+  sinceMs: number | null;
+  models: PiHostUsageModel[];
+  totalCalls: number;
+  totalCost: number;
+};
+
+/** Fetch authoritative host-wide usage from Kiln's SQLite ledger (returns null on legacy Kilns). */
+export async function piLoadUsage(endpointId: string, sinceMs?: number): Promise<PiHostUsageReport | null> {
+  const query = sinceMs !== undefined && sinceMs > 0 ? `?since=${Math.floor(sinceMs)}` : '';
+  const response = await request<PiHostUsageReport>(endpointId, `/usage${query}`);
+  if (!response.ok || !response.data || !Array.isArray(response.data.models)) return null;
+  return response.data;
+}
