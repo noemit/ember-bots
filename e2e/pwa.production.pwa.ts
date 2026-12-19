@@ -236,7 +236,8 @@ test('plain HTTP shows install guidance because it is not a secure context', asy
   await expect(page).toHaveURL(/ember-insecure\.test\/$/);
   await expect(page.getByRole('button', { name: /phone app/i })).toBeVisible();
   await page.getByRole('button', { name: /phone app/i }).click();
-  await expect(page.getByText(/this address uses http.*installation needs/i)).toBeVisible();
+  await expect(page.getByText(/Android APK.*Tailscale.*57821/i)).toBeVisible();
+  await expect(page.getByText(/browser installation.*HTTPS.*Remote access/i)).toBeVisible();
   expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
   expect(await page.evaluate(() => 'serviceWorker' in navigator)).toBe(false);
 });

@@ -829,8 +829,9 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
 
 ## Remote phone app
 
-- `bun run dist:android:local` builds the preview with a separate app ID. The release APK
-  connects to the desktop browser UI via private HTTPS, not a Kiln token. Keep the Android
+- `bun run dist:android:local` builds the preview with a separate app ID. Both builds connect
+  to the desktop browser UI via private HTTPS or direct Tailscale IPv4 HTTP on port 57821,
+  not a Kiln token. Only the preview accepts HTTP loopback. Keep the Android
   signing key outside the repository; see `docs/android.md` for the signing and device gates.
 - Browser UI sharing is separate from **Share this Kiln**. Direct Tailscale HTTP remains supported.
   Optional `remoteAccessProxyOrigin` switches the UI listener to numeric loopback; HTTPS trust

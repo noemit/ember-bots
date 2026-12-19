@@ -11,14 +11,16 @@ Your bots and files stay on their existing hosts. Keep the desktop computer awak
    device you want to use. Sign both into the same private network (your tailnet).
 2. On the Ember computer, open **Settings → Remote access**, enter a **Remote access password** and
    choose **Set password**.
-3. Turn on **Allow access over Tailscale**. Check that Ember reports it is listening.
+3. Turn on **Allow Ember browser access over Tailscale**. Leave the HTTPS proxy origin empty.
+   Check that Ember reports it is listening.
 4. Find that computer’s Tailscale IPv4 address in the Tailscale app. If you use its command line,
    run `tailscale ip -4`. The address normally starts with `100.`.
 5. On your other device, connect Tailscale and open `http://<tailscale-ip>:57821` in its browser.
    Replace `<tailscale-ip>` with the address from step 4. Sign in with the password you set in Ember.
 
-You should see your existing workspace. Bookmark the address for next time. This HTTP address still
-works, but an installable iPhone/Android app needs private HTTPS. Follow the
+You should see your existing workspace. Bookmark the address for next time. The
+[Android APK](instances.md#android-apk) built from current source accepts the same HTTP address.
+The 1.28.0 APK and installation from a browser require private HTTPS. Follow the
 [explicit private HTTPS setup and install guide](instances.md#private-https-with-an-explicit-reverse-proxy)
 for a reviewed reverse proxy, readiness checks and targeted rollback. Ember never enables a public
 tunnel or changes your network automatically. Offline conversations and sending are not supported.

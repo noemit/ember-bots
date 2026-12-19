@@ -20,7 +20,9 @@ adb -s <test-device> install -r release/android-preview/Ember-android-preview.ap
 The preview uses the local Android debug signing identity, has debugging disabled and installs as
 `dev.ember.app.preview`. Its checksum is `release/android-preview/SHA256SUMS-android-preview.txt`.
 Only the preview accepts HTTP on the literal loopback address `127.0.0.1`, for a local test server
-via `adb reverse`. Do not enter a real password in that fixture. Use HTTPS for your computer.
+via `adb reverse`. Do not enter a real password in that fixture. Both build types accept the
+desktop's direct Tailscale IPv4 address (`100.64.0.0/10`, port `57821`) or trusted HTTPS.
+The app never retries a failed HTTPS connection over HTTP.
 The preview and production apps do not share data or replace each other.
 
 ## Build without a signing key
@@ -56,11 +58,13 @@ Use the preview to test before a release key is available.
 
 ## Device gate
 
-Use an isolated desktop profile and a private HTTPS address reachable from the test phone. Record
+Use an isolated desktop profile. Test direct Tailscale HTTP and private HTTPS separately. Record
 the build commit, APK checksum, device, Android and WebView versions and results before promotion.
 
 - Install on a clean device. Check the keyboard, back gesture, sign-in, an existing conversation,
   attachments and an approval. Check that an invalid address or untrusted certificate cannot sign in.
+- On an older tablet, use the desktop's direct HTTP address with Tailscale connected on both
+  devices. Check sign-in, live replies, reopening the saved address and sign-out without a certificate.
 - Background and resume with an unsent draft. Change networks, reconnect and confirm the selected
   chat returns without repeating a send. Check an unreachable host offers a retry.
 - Sign out and reopen. Check access requires signing in again. Change computers and check the old

@@ -99,9 +99,10 @@ Keep Ember running on your computer and open the same workspace from your phone,
 another computer over Tailscale. Enable access, set a password, then open the private address.
 Follow the [short Tailscale setup guide](docs/tailscale.md).
 
-The [Android APK](docs/instances.md#android-apk) needs the desktop's private HTTPS address and
-remote access password, not a standalone Kiln token. Until the APK appears on the release page,
-use the phone browser or [build a preview](docs/android.md#build-a-preview).
+The [Android APK](docs/instances.md#android-apk) uses the desktop's remote access password, not a
+standalone Kiln token. The 1.28.0 APK requires private HTTPS. If your tablet has trouble with
+certificates, use the direct Tailscale HTTP address in its browser or
+[build the current Android preview](docs/android.md#build-a-preview).
 
 For bots that should keep working when you quit the desktop app, use a
 [standalone Kiln on an always-on computer](docs/instances.md#standalone-kiln-with-tinder), then

@@ -30,7 +30,7 @@ on the website before the first release containing it is Latest.
 ## Android
 
 `Ember-android.apk` is the universal manual download. It uses the desktop's authenticated
-[private HTTPS browser interface](docs/instances.md#android-apk), not a local Kiln.
+[browser interface over Tailscale HTTP or private HTTPS](docs/instances.md#android-apk), not a local Kiln.
 See [Android build and device checks](docs/android.md) for the signing key, verification and
 upgrade requirements. Only the release ID `dev.ember.app` is eligible. Never upload the
 preview, a keystore, a Gradle output directory or an unsigned APK.

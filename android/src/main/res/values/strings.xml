@@ -1,14 +1,14 @@
 <resources>
     <string name="title">Connect to your bots</string>
-    <string name="instructions">On your computer, open Ember and go to Settings \u2192 Remote access. Turn on browser access and copy the private HTTPS address here.</string>
+    <string name="instructions">In Ember on your computer, go to Settings \u2192 Remote access and turn on browser access. Enter the Tailscale HTTP address shown there or your private HTTPS address.</string>
     <string name="address">Ember address</string>
-    <string name="example">https://studio.example.ts.net:8443</string>
+    <string name="example">http://100.84.12.34:57821</string>
     <string name="connect">Connect</string>
-    <string name="hint">Sign in with your remote access password on the next screen. Your bots and files stay on your computer.</string>
-    <string name="invalid">Enter the private HTTPS address from Ember, without a path, password or token.</string>
+    <string name="hint">For HTTP, keep Tailscale connected on both devices. Sign in with your remote access password on the next screen.</string>
+    <string name="invalid">Check Remote access in Ember. Enter the full Tailscale HTTP address with port 57821 or your private HTTPS address. Leave out passwords, tokens and paths.</string>
     <string name="waiting">Connecting to %1$s\u2026</string>
     <string name="unreachable">Ember could not reach %1$s. Check that the computer is awake and your private network is connected, then tap Connect.</string>
-    <string name="untrusted">Android could not verify %1$s. Check the HTTPS address and certificate on your computer, then tap Connect.</string>
+    <string name="untrusted">Android could not verify %1$s. Check the HTTPS certificate or switch Ember to direct Tailscale HTTP in Remote access and enter the new address.</string>
     <string name="wrong_host">%1$s did not show Ember. Check the browser access address, not the Share this Kiln address, then tap Connect.</string>
     <string name="interrupted">Android closed the page. Tap Connect to reopen Ember. Check your conversation before sending anything again.</string>
     <string name="change">Change computer</string>

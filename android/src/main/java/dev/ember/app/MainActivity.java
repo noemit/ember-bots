@@ -155,6 +155,13 @@ public final class MainActivity extends Activity {
 
         DesktopClient(String origin) { this.origin = origin; }
 
+        @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            if (!EmberAddress.allowsResource(origin, request.getUrl().toString())) {
+                return new WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", null, null);
+            }
+            return null;
+        }
+
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
             if (view != page || !request.isForMainFrame()) return true;

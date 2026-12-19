@@ -132,7 +132,7 @@ export function RemoteAppStatus() {
     <button aria-expanded={help} onClick={() => setHelp(!help)}>Phone app</button>
     {help && <div className="remote-app-help">
       <p>{androidApp ? 'Use Android Back to change computers or minimize Ember. Sign out here to end this session on the computer.' :
-        secure ? 'iPhone: open this private HTTPS address in Safari, then Share → Add to Home Screen. Android: use Chrome’s menu → Install app or Add to Home screen.' : 'This address uses HTTP. Browsing still works, but installation needs the private HTTPS address configured on the Ember computer. See Settings → Remote access on that computer.'}</p>
+        secure ? 'iPhone: open this private HTTPS address in Safari, then Share → Add to Home Screen. Android: use Chrome’s menu → Install app or Add to Home screen.' : 'This address uses HTTP. You can browse here or use the Android APK with the Tailscale IP address on port 57821. Browser installation needs private HTTPS. See Settings → Remote access on the Ember computer.'}</p>
       <p>Keep the Ember computer running and reachable over your private network. No offline conversations, sending, background sync or notifications. Unsent drafts and attachments stay in this open app; offline changes are not guaranteed after closing it.</p>
       <button onClick={() => void signOut()}>Sign out</button>
     </div>}
