@@ -142,14 +142,25 @@ describe('the crew strip is a compact list of helpers', () => {
   });
 });
 
-describe('working helpers and promoted bot links have avatars', () => {
-  for (const state of ['needs-input', 'error', 'unknown'] as const) {
-    test(`an unpromoted ${state} worker has no avatar DOM`, () => {
+describe('every helper has a status blob', () => {
+  for (const [state, mood] of [['needs-input', 'input'], ['error', 'error'], ['unknown', 'unknown']] as const) {
+    test(`an unpromoted ${state} worker shows its ${mood} mood`, () => {
       const html = render({ workers: [worker('a')], stateFor: () => state });
-      expect(html).not.toMatch(/class="blob(?: |")/);
+      expect(html).toContain(`data-mood="${mood}"`);
       expect(bricks(html)).toBe(1);
     });
   }
+
+  test('specific workspace moods distinguish questions, approvals and reasoning', () => {
+    for (const mood of ['question', 'input', 'thinking'] as const) {
+      const html = render({
+        workers: [worker('a', { needsInput: mood !== 'thinking' })],
+        stateFor: () => mood === 'thinking' ? 'active' : 'needs-input',
+        moodFor: () => mood,
+      });
+      expect(html).toContain(`data-mood="${mood}"`);
+    }
+  });
 
   test('crew membership is enough when the host omits kind', () => {
     const html = render({ workers: [worker('a', { kind: undefined })], stateFor: () => 'active' });
@@ -196,18 +207,17 @@ describe('readable status beside each preview', () => {
   test('"failed" keeps a destructive status, not a neutral word', () => {
     const failed = one('error');
     expect(failed).toContain('text-destructive');
-    expect(failed).toContain('size-1.5 flex-none rounded-full bg-destructive');
+    expect(failed).toContain('data-mood="error"');
     expect(failed).toContain('title="Open Worker a — failed"');
     expect(failed).toContain('>failed</span>');
-    // Nothing quiet wears it: a failed worker must not read as an idle one with a different dot.
     const working = one('active');
-    expect(working).not.toContain('bg-destructive');
+    expect(working).not.toContain('data-mood="error"');
   });
 
-  test('an unanswered host keeps its dashed edge and says "status unknown"', () => {
+  test('an unanswered host shows a neutral blob and says "status unknown"', () => {
     // No answer is not a verdict — the reasoning the old status badge carried.
     const html = one('unknown');
-    expect(html).toContain('border-dashed');
+    expect(html).toContain('data-mood="unknown"');
     expect(html).toContain('title="Open Worker a — status unknown"');
     expect(html).toContain('>status unknown</span>');
     expect(html).not.toContain('bg-highlight px-1');
@@ -218,8 +228,9 @@ describe('readable status beside each preview', () => {
     const row = (state: BallState, extra: Partial<Session>) =>
       render({ workers: [worker('a', extra)], stateFor: () => state });
     expect(row('idle', { task })).toContain('data-mood="busy"');
-    expect(row('active', { task: { ...task, status: 'waiting' } })).not.toContain('data-mood="busy"');
-    expect(row('active', { task, needsInput: true })).not.toContain('data-mood="busy"');
+    expect(row('active', { task: { ...task, status: 'waiting' } })).toContain('data-mood="idle"');
+    expect(row('active', { task: { ...task, status: 'blocked' } })).toContain('data-mood="input"');
+    expect(row('active', { task, needsInput: true })).toContain('data-mood="question"');
   });
 });
 

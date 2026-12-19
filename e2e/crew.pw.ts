@@ -32,7 +32,7 @@ test('the rail hides crew workers; the leader shows its crew strip', async ({ pa
   await expect(column.getByRole('button', { name: 'Migrate schema', exact: true })).toBeVisible();
   const helpers = column.getByRole('tab', { name: /^Helpers/ });
   await expect(column.getByRole('button', { name: 'Parse config', exact: true }).locator('.blob[data-mood="busy"]')).toBeVisible();
-  await expect(column.getByRole('button', { name: 'Migrate schema', exact: true }).locator('.blob')).toHaveCount(0);
+  await expect(column.getByRole('button', { name: 'Migrate schema', exact: true }).locator('.blob[data-mood="question"]')).toBeVisible();
   await expect(helpers.locator('.blob')).toHaveCount(0);
   await expect(column.getByRole('button', { name: 'Parse config', exact: true })).toHaveAttribute('title', /working/);
   await expect(column.locator('[data-message-id] .blob')).toHaveCount(0);

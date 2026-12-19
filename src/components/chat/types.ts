@@ -155,6 +155,7 @@ export type ChatViewProps = {
   threadRows?: ThreadRow[];
   threadTargets?: Session[];
   workerState?: (worker: Session) => BallState;
+  workerMood?: (worker: Session) => BallMood | undefined;
   workerAutoAcceptByKey?: Readonly<Record<string, boolean>>;
   onOpenWorker?: (worker: Session, messageId?: string) => void;
   workerPeer?: (worker: Session) => Session | null;

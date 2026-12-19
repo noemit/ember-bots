@@ -469,12 +469,12 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
 - `src/components/CrewStrip.tsx` — **coagent crews**. Hearth leaders (the default; a session
   with `delegates`) spawn `kind: "worker"` conversations with `lead`; those workers are hidden
   from the rail, search, archive screen and palette, and surface only in the shelf's **Helpers** tab
-  above the leader's composer. Helpers stack in a single list at every width, with a status dot,
+  above the leader's composer. Helpers stack in a single list at every width, with a status blob,
   a title limited to two lines and inline status. The list stays capped at 192px; open/source,
   permission and history controls have 44px targets. Read the current report in the helper chat,
   not in an expandable row or a synthetic message. Only a completion receipt
   matching the current assignment earns Completed; idle legacy chats are labeled Inactive.
-  Working helpers show a small busy blob in their row or on the folded Helpers tab; promoted peer
+  Every helper row shows its own blob in its current mood. The folded tab previews working helpers; promoted peer
   links retain their own identity. The `role="group"` supplies the accessible boundary without a card.
   The Helpers tab context menu alone offers Show inactive helpers (n), and pending nested
   workers remain directly reachable. Clicking a row opens the worker in a **session dialog** — a live ChatView with its own composer and prompt controls, while the main workspace and selected session stay unchanged. The dialog key is never persisted; its transcript joins visible-column event refresh, polling and cache protection. Closing or Escape returns to the same workspace. Promoted workers link to their peer in the normal workspace, and promotion from an open dialog hands over to that peer. Because the strip is

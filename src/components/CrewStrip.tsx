@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { springTransition } from '@/lib/animation';
 import Blob from '../blob/Blob';
-import { moodFrom } from '../blob/mood';
 import { seedIdentity } from '../blob/seed';
 import { sessionKey } from '../types';
 import {
@@ -18,7 +17,7 @@ import {
   type CrewBrickTone,
   type CrewWorkerStatus,
 } from '../lib/crew';
-import type { AvatarIdentity, BallState, BlobStyle, Session } from '../types';
+import type { AvatarIdentity, BallMood, BallState, BlobStyle, Session } from '../types';
 
 type Props = {
   /** Every authorized descendant, grouped by its level-one lead. */
@@ -27,10 +26,11 @@ type Props = {
   onOpenWorker: (session: Session) => void;
   /** Resolve a promoted worker's peer session (same instance) so the brick links to it. */
   peerFor?: (worker: Session) => Session | null;
-  /** Blob renderer style for working helpers and promoted bot links. */
+  /** Blob renderer style for every helper. */
   blobStyle: BlobStyle;
-  /** Coarse ball state per worker, from the instance's status poll; missing reads as idle. */
+  /** The host status and the more specific mood used by the workspace. */
   stateFor?: (session: Session) => BallState;
+  moodFor?: (session: Session) => BallMood | undefined;
   /** Per-session YOLO data must change identity through memoized ChatView and this strip. */
   autoAcceptByKey?: Readonly<Record<string, boolean>>;
   /** Toggle a worker's auto-accept; omit to render the chip read-only. */
@@ -47,8 +47,8 @@ type Props = {
 };
 
 /** Keep the folded tab compact even when many helpers are working. */
-export function WorkingHelpers({ rows, stateFor, peerFor, blobStyle, identityFor }:
-  Pick<Props, 'rows' | 'stateFor' | 'peerFor' | 'blobStyle' | 'identityFor'>) {
+export function WorkingHelpers({ rows, stateFor, moodFor, peerFor, blobStyle, identityFor }:
+  Pick<Props, 'rows' | 'stateFor' | 'moodFor' | 'peerFor' | 'blobStyle' | 'identityFor'>) {
   const working = rows.filter(({ worker }) => taskStatusSignal(worker, stateFor?.(worker)).tone === 'active').slice(0, 3);
   if (!working.length) return null;
   return (
@@ -56,20 +56,26 @@ export function WorkingHelpers({ rows, stateFor, peerFor, blobStyle, identityFor
       {working.map(({ worker }) => {
         const target = !worker.task && worker.promotedTo !== undefined ? peerFor?.(worker) ?? worker : worker;
         return <Blob key={sessionKey(worker)} seed={sessionKey(target)} identity={identityFor?.(target)}
-          style={blobStyle} size={16} state="active" interactive={false} />;
+          style={blobStyle} size={16} mood={helperMood(worker, 'active', moodFor?.(worker))} interactive={false} />;
       })}
     </span>
   );
 }
 
-const BRICK_DOT: Record<CrewBrickTone, string> = {
-  attention: 'bg-highlight',
-  active: 'bg-highlight',
-  done: 'bg-success',
-  quiet: 'bg-muted-foreground/40',
-  failed: 'bg-destructive',
-  unknown: 'border border-dashed border-muted-foreground/60',
-};
+// Task receipts outrank a stale host poll. Keep the workspace's finer distinctions
+// within a live state, notably a question versus a permission prompt.
+function helperMood(worker: Session, tone: CrewBrickTone, mood?: BallMood): BallMood {
+  switch (tone) {
+    case 'active': return mood === 'thinking' ? 'thinking' : 'busy';
+    case 'attention':
+      if (mood === 'question' || mood === 'input') return mood;
+      return worker.needsInput ? 'question' : 'input';
+    case 'failed': return 'error';
+    case 'unknown': return 'unknown';
+    case 'quiet': return worker.task?.status === 'blocked' ? 'input' : 'idle';
+    case 'done': return 'idle';
+  }
+}
 
 /** The chat and permission buttons supply the row's touch height. */
 export const BRICK_CLASS =
@@ -86,6 +92,7 @@ const WorkerBrick = React.memo(function WorkerBrick({
   groupTitle,
   blobStyle,
   state,
+  mood,
   status,
   auto,
   peer,
@@ -98,6 +105,7 @@ const WorkerBrick = React.memo(function WorkerBrick({
   groupTitle: string;
   blobStyle: BlobStyle;
   state: BallState;
+  mood?: BallMood;
   status: CrewWorkerStatus;
   auto: boolean;
   /** The promoted peer this brick links to; null when the worker isn't promoted or it isn't loaded. */
@@ -110,14 +118,9 @@ const WorkerBrick = React.memo(function WorkerBrick({
   const promoted = worker.promotedTo !== undefined;
   const linkTarget = worker.task ? worker : peer ?? worker;
   const signal = taskStatusSignal(worker, state);
-  const working = signal.tone === 'active';
   const identity = React.useMemo(
     () => identityFor?.(linkTarget) ?? seedIdentity(sessionKey(linkTarget)),
     [identityFor, linkTarget]
-  );
-  const mood = React.useMemo(
-    () => moodFrom(working ? 'active' : state, worker.needsInput ? 'question' : undefined, false),
-    [working, state, worker.needsInput]
   );
   const title = worker.task?.title.trim() || worker.title?.trim() || `Helper ${worker.id}`;
   // The brick's accessible name stays the worker's title — that is what a human, an agent and a test
@@ -148,14 +151,14 @@ const WorkerBrick = React.memo(function WorkerBrick({
         aria-describedby={depth > 1 ? statusId + ' ' + contextId : statusId}
         className="group flex min-h-11 min-w-11 flex-1 items-center gap-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        {working || promoted ? <Blob
+        <Blob
           style={blobStyle}
           seed={sessionKey(linkTarget)}
           identity={identity}
-          size={working ? 20 : 16}
-          mood={mood}
+          size={20}
+          mood={helperMood(worker, signal.tone, mood)}
           interactive={false}
-        /> : <span aria-hidden="true" className={cn('size-1.5 flex-none rounded-full', BRICK_DOT[signal.tone])} />}
+        />
         <span data-tray-preview="" className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-5 font-medium [overflow-wrap:anywhere]">
           <span className="group-hover:underline">{title}</span>
           {depth > 1 ? <span className="ml-1.5 text-[11px] font-normal text-muted-foreground" title={'Under ' + groupTitle + ', level ' + depth}>· via {groupTitle}</span> : null}
@@ -258,6 +261,7 @@ const CrewStrip = React.memo(function CrewStrip({
   peerFor,
   blobStyle,
   stateFor,
+  moodFor,
   autoAcceptByKey,
   onToggleYolo,
   identityFor,
@@ -278,6 +282,7 @@ const CrewStrip = React.memo(function CrewStrip({
       groupTitle={group.title?.trim() || `Helper ${group.id}`}
       blobStyle={blobStyle}
       state={state}
+      mood={moodFor?.(worker)}
       status={workerStateLabel(worker, { state })}
       auto={autoAcceptByKey?.[sessionKey(worker)] === true}
       peer={worker.promotedTo !== undefined ? peerFor?.(worker) ?? null : null}

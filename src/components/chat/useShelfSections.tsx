@@ -4,6 +4,7 @@ import type { QuoteLink } from '@/lib/quoteLinks';
 import type { ThreadRow } from '../../lib/crew';
 import type {
   AvatarIdentity,
+  BallMood,
   BallState,
   BlobStyle,
   MessageQueueSession,
@@ -50,6 +51,7 @@ type UseShelfSectionsArgs = {
   threadStatus: { summary: string; detail?: string; total: number };
   crewNeedsInput: boolean;
   workerState?: (worker: Session) => BallState;
+  workerMood?: (worker: Session) => BallMood | undefined;
   workerAutoAcceptByKey?: Readonly<Record<string, boolean>>;
   workerPeer?: (worker: Session) => Session | null;
   onOpenWorker?: (worker: Session, messageId?: string) => void;
@@ -113,6 +115,7 @@ export function useShelfSections({
   threadStatus,
   crewNeedsInput,
   workerState,
+  workerMood,
   workerAutoAcceptByKey,
   workerPeer,
   onOpenWorker,
@@ -232,7 +235,7 @@ export function useShelfSections({
               id: 'crew' as const,
               label: 'Helpers',
               preview: (
-                <WorkingHelpers rows={threadRows} stateFor={workerState} peerFor={workerPeer}
+                <WorkingHelpers rows={threadRows} stateFor={workerState} moodFor={workerMood} peerFor={workerPeer}
                   blobStyle={blobStyle} identityFor={identityFor} />
               ),
               summary: threadStatus.summary,
@@ -240,7 +243,7 @@ export function useShelfSections({
               count: threadStatus.total,
               alert: crewNeedsInput,
               ...helperTray({
-                rows: threadRows, onOpenWorker, peerFor: workerPeer, blobStyle, stateFor: workerState,
+                rows: threadRows, onOpenWorker, peerFor: workerPeer, blobStyle, stateFor: workerState, moodFor: workerMood,
                 autoAcceptByKey: workerAutoAcceptByKey, onToggleYolo: onToggleWorkerYolo, identityFor,
                 leaderIdentity: identity, leaderTitle: session.title?.trim() || undefined,
               }),
@@ -330,5 +333,6 @@ export function useShelfSections({
     workerAutoAcceptByKey,
     workerPeer,
     workerState,
+    workerMood,
   ]);
 }

@@ -392,6 +392,7 @@ export function SessionColumn({
         threadRows={threadRows(session, crewWorkers)}
         threadTargets={threadSourcesFor(session, crewWorkers, sessionsByInstance[session.instanceId] ?? [])}
         workerState={(worker) => states[sessionKey(worker)] ?? 'unknown'}
+        workerMood={(worker) => moods[sessionKey(worker)]}
         workerAutoAcceptByKey={Object.fromEntries(
           threadDescendants(session, crewWorkers).map((worker) => [
             sessionKey(worker),

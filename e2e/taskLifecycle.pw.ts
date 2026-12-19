@@ -18,6 +18,7 @@ for (const narrow of [false, true]) {
     await expect(idle).not.toContainText('Waiting for you');
     await expect(leader.locator('[data-task-id="92:1"]')).toContainText('Stopped');
     await expect(leader.locator('[data-task-id="93:1"]')).toContainText('Blocked');
+    await expect(leader.locator('[data-task-id="93:1"] .blob')).toHaveAttribute('data-mood', 'input');
     await expect(leader.locator('[data-task-id="95:1"]')).toContainText('Failed');
     await expect(leader.locator('[data-task-id="95:1"]')).not.toContainText('Stopped');
     await expect(leader.getByRole('button', { name: /inactive helpers/i })).toHaveCount(0);
@@ -25,6 +26,7 @@ for (const narrow of [false, true]) {
     await tasks.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Show inactive helpers (2)' }).click();
     const inactive = leader.getByRole('list', { name: 'Inactive Helpers', exact: true });
+    await expect(inactive.locator('.blob[data-mood="idle"]')).toHaveCount(2);
     await expect(inactive.getByRole('button', { name: 'Legacy finished chat', exact: true })).toHaveAccessibleDescription('Inactive');
     await expect(inactive).not.toContainText(/coordinator verification|Outcome details|Migration guide is ready/);
     const source = inactive.getByRole('button', { name: 'Publish migration guide', exact: true });
