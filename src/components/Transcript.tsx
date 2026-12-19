@@ -56,6 +56,7 @@ import type {
   SessionReadMark,
 } from '../types';
 import SessionStatusLine from './SessionStatusLine';
+import AgentStatusChip from './transcript/AgentStatusChip';
 import TranscriptTimeline from './TranscriptTimeline';
 import { DIFF_INITIAL_LINE_CAP, DiffView } from './transcript/DiffView';
 import { ExpansionContext, spring } from './transcript/expansion';
@@ -419,6 +420,32 @@ function Transcript({
     for (let index = items.length - 1; index >= 0; index--) if (isHumanReadingMessage(items[index].message)) return index;
     return -1;
   }, [items]);
+  const latestUserId = items[latestUserIndex]?.message.id;
+  const userSending = items[latestUserIndex]?.message.delivery === 'sending';
+  const lift = React.useRef<{ seed: string; id: string; index: number; started: number } | null>(null);
+  React.useLayoutEffect(() => {
+    const previous = lift.current;
+    // Delivery may settle before the id changes. Leave the running animation alone.
+    if (previous?.seed === seed && previous.id === latestUserId) return;
+    lift.current = null;
+    if (!latestUserId || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const now = performance.now();
+    // The host can replace the optimistic row with its canonical id mid-lift.
+    // Continue the same motion, never replay it on history loads or virtual remounts.
+    let elapsed = 0;
+    if (userSending) {
+      lift.current = { seed, id: latestUserId, index: latestUserIndex, started: now };
+    } else {
+      if (previous?.seed !== seed || previous.index !== latestUserIndex) return;
+      elapsed = now - previous.started;
+      if (elapsed >= 220) return;
+    }
+    const bubble = messageRefs.current.get(latestUserId)?.querySelector('.bg-user-bubble');
+    bubble?.animate([
+      { transform: 'translateY(16px) scale(.98)', transformOrigin: 'right bottom', opacity: 0 },
+      { transform: 'none', transformOrigin: 'right bottom', opacity: 1 },
+    ], { duration: 220, delay: -elapsed, easing: 'cubic-bezier(.22,.75,.28,1)' });
+  }, [seed, latestUserIndex, latestUserId, userSending]);
   const [showLastMessageJump, setShowLastMessageJump] = React.useState(false);
   const [prevBotIndex, setPrevBotIndex] = React.useState(-1);
   const [prevUserIndex, setPrevUserIndex] = React.useState(-1);
@@ -1338,17 +1365,10 @@ function Transcript({
               <span className="flex-none" aria-hidden="true">
                 <Blob seed={botSeed} identity={botIdentity} style={blobStyle} mood={botMood} state={state} size={30} />
               </span>
-              <div className="inline-flex min-w-0 items-center gap-2 rounded-full border border-border/70 bg-card/70 px-3 py-1 text-[12px] text-muted-foreground">
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    'size-1.5 flex-none rounded-full',
-                    backgroundWork ? 'bg-success' : 'bg-[var(--bot-accent,var(--highlight))]',
-                    activity && 'animate-pulse'
-                  )}
-                />
+              <AgentStatusChip key={seed} active={Boolean(activity)} backgroundWork={Boolean(backgroundWork)}
+                label={activity?.text ?? (backgroundWork ? 'background' : botWaitingLabel)}>
                 {session && onCompact ? (
-                  <ContextCompactionStatus key={seed} session={session} host={instanceLabel ?? 'Your computer'}
+                  <ContextCompactionStatus session={session} host={instanceLabel ?? 'Your computer'}
                     onCompact={onCompact} turnBusy={busy || blocked} compacting={compacting}>
                     {activity ? <ActivityLabel label={activity} since={activeSince} /> : idleLabel}
                   </ContextCompactionStatus>
@@ -1361,7 +1381,7 @@ function Transcript({
                 ) : (
                   idleLabel
                 )}
-              </div>
+              </AgentStatusChip>
             </div>
           ) : null}
 

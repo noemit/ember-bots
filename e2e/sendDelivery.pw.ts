@@ -13,6 +13,47 @@ const openConversation = async (page: import('@playwright/test').Page, name: Reg
   return column;
 };
 
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`send motion belongs to the new bubble and status chip, not history (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    // Capture short-lived effects even if the host replaces the optimistic row before the next poll.
+    await page.addInitScript(() => {
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        const animation = animate.call(this, frames, options);
+        const effects = document.documentElement.dataset;
+        if (this.matches('.bg-user-bubble')) effects.lifted = this.textContent ?? '';
+        if (this.closest('[data-agent-chip]') && Array.isArray(frames) && frames[0]?.width) {
+          const [start, end] = frames.map(frame => parseFloat(String(frame.width)));
+          if (start === parseFloat(String(frames[0].height)) && end > start) effects.opened = 'true';
+          else if (start !== end) effects.resized = 'true';
+        }
+        return animation;
+      };
+    });
+    await page.goto('/?fixture=long-messages');
+    const column = page.locator('main[data-session-key="pi:hearth::10"]');
+    const chip = column.locator('[data-agent-chip]');
+    await expect(chip).toBeVisible();
+    const root = page.locator('html');
+    await expect(root).not.toHaveAttribute('data-lifted');
+    const composer = column.locator('textarea');
+    await composer.fill('slow work please');
+    await composer.press('Enter');
+    await expect(chip).toContainText(/thinking/i);
+    await expect(column.locator('.bg-user-bubble').last()).toHaveText('slow work please');
+    if (reducedMotion === 'reduce') {
+      await expect(root).not.toHaveAttribute('data-lifted');
+      await expect(root).not.toHaveAttribute('data-opened');
+      await expect(root).not.toHaveAttribute('data-resized');
+    } else {
+      await expect(root).toHaveAttribute('data-lifted', 'slow work please');
+      await expect(root).toHaveAttribute('data-opened', 'true');
+      await expect(root).toHaveAttribute('data-resized', 'true');
+    }
+  });
+}
+
 test('a definite failure keeps the message with Send again, never "may not have sent"', async ({ page }) => {
   await page.goto('/?failSubmit');
   const column = await openConversation(page, /Habit onboarding QA/, 'pi:hearth::10');
