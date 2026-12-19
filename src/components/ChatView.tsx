@@ -26,7 +26,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { blobColor } from '../blob/color';
+import { blobColor, blobForegroundColor } from '../blob/color';
 import { normalizeDirectory } from '../blob/seed';
 import { DEFAULT_MODEL, modelRefKey, sessionKey } from '../types';
 import { AutoResizeTextarea } from '@/components/ui/auto-resize-textarea';
@@ -1198,6 +1198,12 @@ function ChatView({
    * ways out of a failed send. Everything a session supplies but a draft cannot (history, prompts,
    * crew, pins) is simply empty for the draft.
    */
+  const botWaitingLabel = permissions.length > 0
+    ? 'Waiting for your decision'
+    : questions.length > 0
+      ? 'Waiting for your answer'
+      : 'Waiting for next steps';
+
   const renderTranscript = React.useCallback((pane: {
     messages: ChatMessage[];
     messagesStatus: MessagesStatus;
@@ -1273,9 +1279,16 @@ function ChatView({
         pendingSendLabels={pane.pendingSendLabels}
         onPermission={stablePermission}
         onQuestion={stableQuestion}
+        botSeed={session && showSessionAvatar ? seed : undefined}
+        botIdentity={identity}
+        blobStyle={blobStyle}
+        botMood={mood}
+        botWaitingLabel={botWaitingLabel}
       />
     </React.Suspense>
   ), [
+    blobStyle,
+    botWaitingLabel,
     compacting,
     costShown,
     crew,
@@ -1293,7 +1306,9 @@ function ChatView({
     hasMarkMessageUnread,
     hasUndoMarkMessageRead,
     hideToolCalls,
+    identity,
     instanceLabel,
+    mood,
     notificationsMuted,
     onMarkMessageRead,
     onMarkMessageUnread,
@@ -1306,6 +1321,7 @@ function ChatView({
     replyToMessage,
     seed,
     session,
+    showSessionAvatar,
     stableNavigateQuote,
     stablePermission,
     stableQuestion,
@@ -1475,8 +1491,10 @@ function ChatView({
   const connection = useComposerConnection(session ? seed : null, {
     detached: questionComposer.isChildTaskAnswer,
   });
-  const cornerTint = session && showSessionAvatar
-    ? `radial-gradient(125% 100% at -6% -8%, color-mix(in oklab, ${blobColor(blobStyle, identity ?? seed)} 10%, transparent), transparent 56%)`
+  const activeBotColor = session && showSessionAvatar ? blobColor(blobStyle, identity ?? seed) : undefined;
+  const activeBotForeground = session && showSessionAvatar ? blobForegroundColor(blobStyle, identity ?? seed) : undefined;
+  const cornerTint = activeBotColor
+    ? `radial-gradient(125% 100% at -6% -8%, color-mix(in oklab, ${activeBotColor} 10%, transparent), transparent 56%)`
     : undefined;
 
   const threadLinks = React.useMemo(() => {
@@ -1507,6 +1525,11 @@ function ChatView({
       ref={columnRef}
       className="relative flex min-w-0 flex-1 overflow-hidden"
       data-session-key={session ? seed : undefined}
+      style={activeBotColor && activeBotForeground ? {
+        '--bot-accent': activeBotColor,
+        '--user-bubble': activeBotColor,
+        '--user-bubble-foreground': activeBotForeground,
+      } as React.CSSProperties : undefined}
       {...dropHandlers}
       onPointerDownCapture={(event) => {
         // Buttons carry their own intent. Activating here would start the column-width
@@ -1597,6 +1620,10 @@ function ChatView({
               onSnooze={onSnooze}
               snoozed={snoozed}
               onArchive={onArchive}
+              botSeed={showSessionAvatar ? seed : undefined}
+              botIdentity={identity}
+              blobStyle={blobStyle}
+              botMood={mood}
             />
 
             <div ref={transcriptRef} className="flex min-h-0 flex-1 flex-col">

@@ -138,7 +138,7 @@ const InlineCodeSpan = ({
           event.stopPropagation();
           docs.openResolved(hit.resolved, hit.fragment);
         }}
-        className="cursor-pointer underline decoration-current/50 underline-offset-2 hover:decoration-current"
+        className="cursor-pointer underline decoration-[var(--bot-accent,currentColor)] decoration-2 underline-offset-2 hover:decoration-[var(--bot-accent,currentColor)]"
       >
         {children}
       </a>
@@ -193,7 +193,7 @@ const buildComponents = (
             openThread?.open(threadId);
           }}
           title={href}
-          className="cursor-pointer break-all underline decoration-current/50 underline-offset-2 hover:decoration-current"
+          className="cursor-pointer break-all underline decoration-[var(--bot-accent,currentColor)] decoration-2 underline-offset-2 hover:decoration-[var(--bot-accent,currentColor)]"
         >
           {children}
         </a>
@@ -217,7 +217,7 @@ const buildComponents = (
             event.stopPropagation();
             docs?.openResolved(hit.resolved, hit.fragment);
           }}
-          className="cursor-pointer break-all underline decoration-current/50 underline-offset-2 hover:decoration-current"
+          className="cursor-pointer break-all underline decoration-[var(--bot-accent,currentColor)] decoration-2 underline-offset-2 hover:decoration-[var(--bot-accent,currentColor)]"
         >
           {children}
         </a>
@@ -235,7 +235,7 @@ const buildComponents = (
           openLink(event);
         }}
         title={href}
-        className="cursor-pointer break-all underline decoration-current/50 underline-offset-2 hover:decoration-current"
+        className="cursor-pointer break-all underline decoration-[var(--bot-accent,currentColor)] decoration-2 underline-offset-2 hover:decoration-[var(--bot-accent,currentColor)]"
       >
         {children}
       </a>
@@ -305,11 +305,11 @@ function Markdown({ text, className, streaming = false }: Props) {
       ref={setRootRef}
       className={cn(
         'break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0',
-        '[&_p]:my-1.5 [&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5',
+        '[&_p]:my-1.5 [&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_li]:marker:text-[var(--bot-accent,var(--muted-foreground))]',
         '[&_h1]:mt-3 [&_h1]:mb-1.5 [&_h1]:text-[15px] [&_h1]:font-semibold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:text-[14px] [&_h2]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1 [&_h3]:font-semibold',
-        '[&_blockquote]:my-1.5 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground',
+        '[&_blockquote]:my-1.5 [&_blockquote]:rounded-r-md [&_blockquote]:border-l-[3px] [&_blockquote]:border-[var(--bot-accent,var(--border))] [&_blockquote]:bg-[color-mix(in_oklab,var(--bot-accent,transparent)_8%,transparent)] [&_blockquote]:py-1 [&_blockquote]:pl-3 [&_blockquote]:pr-2 [&_blockquote]:text-muted-foreground',
         '[&_hr]:my-3 [&_hr]:border-border',
-        '[&_code]:font-mono [&_code]:text-[12px] [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-background/70 [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5',
+        '[&_code]:font-mono [&_code]:text-[12px] [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-background/70 [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:text-[var(--bot-accent,inherit)]',
         '[&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-background/70 [&_pre]:px-3 [&_pre]:py-2 [&_pre]:leading-relaxed',
         '[&_table]:my-2 [&_table]:block [&_table]:w-max [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:text-[12px] [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1',
         className

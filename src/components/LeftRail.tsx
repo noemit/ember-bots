@@ -176,7 +176,7 @@ export default function LeftRail({
   onRenameSession,
 }: Props) {
   const composerConnection = useWorkspaceConnection();
-  const docked = Boolean(composerConnection.activeKey && selectedSession);
+  const docked = false;
   const scroller = React.useRef<HTMLDivElement>(null);
   const asideRef = React.useRef<HTMLElement>(null);
   const dockElement = React.useRef<HTMLDivElement>(null);
@@ -252,7 +252,6 @@ export default function LeftRail({
         )
       : undefined;
   const focusDock = React.useRef(false);
-  const followBottom = React.useRef(true);
   React.useLayoutEffect(() => {
     if (docked && focusDock.current) { dockElement.current?.focus({ preventScroll: true }); focusDock.current = false; }
   }, [docked, selectedKey]);
@@ -303,7 +302,7 @@ export default function LeftRail({
     [itemSessions, everySession, snoozedKeys, selectedKey, docked]
   );
   const entries = React.useMemo(
-    () => buildRailEntries(placement.main, projectsByInstance).sort((a, b) => a.updated - b.updated || a.id.localeCompare(b.id)),
+    () => buildRailEntries(placement.main, projectsByInstance).sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id)),
     [placement.main, projectsByInstance]
   );
 
@@ -374,7 +373,6 @@ export default function LeftRail({
   React.useLayoutEffect(() => {
     if (!scroller.current) return;
     if (needle) scroller.current.scrollTop = 0;
-    else if (followBottom.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [needle, railEntries]);
 
   const hasItems = railEntries.length > 0 || archivedMatches.length > 0;
@@ -831,8 +829,8 @@ export default function LeftRail({
         </section>
       ) : null}
 
-      <div ref={scroller} data-rail-scroll onScroll={event => { const el = event.currentTarget; followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }} className={cn('min-h-0 flex-1 overflow-y-auto', mode === 'mini' ? 'px-1 py-1' : 'px-1.5 py-1.5')}>
-        <div className="flex min-h-full flex-col justify-end">
+      <div ref={scroller} data-rail-scroll className={cn('min-h-0 flex-1 overflow-y-auto', mode === 'mini' ? 'px-1 py-1' : 'px-1.5 py-1.5')}>
+        <div className="flex min-h-full flex-col">
         {mode === 'mini' ? (
           <div className="flex flex-col items-center gap-1">
             {[...placement.main]

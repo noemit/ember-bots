@@ -16,11 +16,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import Blob from '../../blob/Blob';
 import { normalizeDirectory } from '../../blob/seed';
 import { crewCostLabel, crewCostTitle, type CrewCostState } from '../../lib/crewCost';
 import type { PendingCreate } from '../../lib/pendingCreate';
 import { COST_UNKNOWN_LABEL, COST_UNKNOWN_TITLE } from '../../lib/sessionCost';
 import type {
+  AvatarIdentity,
+  BallMood,
+  BlobStyle,
   Instance,
   PermissionRequest,
   QuestionRequest,
@@ -62,13 +66,17 @@ type SessionHeaderProps = {
   onSnooze?: () => void;
   snoozed: boolean;
   onArchive?: () => void;
+  botSeed?: string;
+  botIdentity?: AvatarIdentity;
+  blobStyle?: BlobStyle;
+  botMood?: BallMood;
 };
 
 export function SessionHeader({
   session,
   instance,
   active,
-  connected,
+  connected: _connected,
   editingTitle,
   setEditingTitle,
   commitRename,
@@ -95,12 +103,21 @@ export function SessionHeader({
   onSnooze,
   snoozed,
   onArchive,
+  botSeed,
+  botIdentity,
+  blobStyle,
+  botMood,
 }: SessionHeaderProps) {
   return (
     <header
       data-active={active}
       className="flex min-h-11 flex-none flex-wrap items-center gap-x-2.5 gap-y-1 border-b px-3 py-1 sm:px-4 data-[active=true]:bg-muted/25"
     >
+      {botSeed && blobStyle ? (
+        <span className="flex-none" aria-hidden="true">
+          <Blob seed={botSeed} identity={botIdentity} style={blobStyle} mood={botMood} size={20} />
+        </span>
+      ) : null}
       {instance?.kind === 'pi' ? (
         <PermissionRulesButton key={`${session.instanceId}:${session.id}`} instanceId={session.instanceId} sessionId={session.id} />
       ) : null}
@@ -119,7 +136,7 @@ export function SessionHeader({
         />
       ) : (
         <span
-          className={cn('min-w-[5.5rem] flex-1 truncate text-[13px] font-medium', onRename && 'cursor-text', connected && 'sr-only')}
+          className={cn('min-w-[5.5rem] flex-1 truncate text-[13px] font-medium', onRename && 'cursor-text')}
           title={onRename ? `${session.title ?? session.id} — double-click to rename` : undefined}
           onDoubleClick={onRename ? () => setEditingTitle(true) : undefined}
           style={
@@ -209,7 +226,6 @@ export function SessionHeader({
           {COST_UNKNOWN_LABEL}
         </Badge>
       ) : null}
-      {connected ? <span className="flex-1" aria-hidden="true" /> : null}
       <ViewMenu
         view={view}
         onChange={onViewChange}

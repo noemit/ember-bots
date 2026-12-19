@@ -33,8 +33,12 @@ import type { TranscriptNotice } from '../lib/transcriptStatus';
 import { shouldShowTimeline, timelineTicksForItems } from '../lib/transcriptTimeline';
 import { isTurnLive, outputSignature } from '../lib/turnActivity';
 import { isUnreadEligible } from '../lib/unreadDigest';
+import Blob from '../blob/Blob';
 import type {
+  AvatarIdentity,
+  BallMood,
   BallState,
+  BlobStyle,
   ChatMessage,
   MessagesStatus,
   PermissionReply,
@@ -188,6 +192,11 @@ type Props = {
   onPermission: (request: PermissionRequest, reply: PermissionReply) => Promise<boolean>;
   /** `null` answers means the user dismissed the question. */
   onQuestion: (request: QuestionRequest, answers: QuestionAnswers | null) => Promise<boolean>;
+  botSeed?: string;
+  botIdentity?: AvatarIdentity;
+  blobStyle?: BlobStyle;
+  botMood?: BallMood;
+  botWaitingLabel?: string;
 };
 
 /** How close to the bottom (px) still counts as "following" the conversation. */
@@ -247,6 +256,11 @@ function Transcript({
   pendingSendLabels,
   onPermission,
   onQuestion,
+  botSeed,
+  botIdentity,
+  blobStyle,
+  botMood,
+  botWaitingLabel = 'Waiting for next steps',
 }: Props) {
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
@@ -393,6 +407,19 @@ function Transcript({
     return ids;
   }, [items]);
   const [showLastMessageJump, setShowLastMessageJump] = React.useState(false);
+  const [prevBotIndex, setPrevBotIndex] = React.useState(-1);
+  const [prevUserIndex, setPrevUserIndex] = React.useState(-1);
+  const [jumpBarVisible, setJumpBarVisible] = React.useState(false);
+  const jumpBarHoverRef = React.useRef(false);
+  const jumpBarTimerRef = React.useRef<number | undefined>(undefined);
+  React.useEffect(() => () => window.clearTimeout(jumpBarTimerRef.current), []);
+  const revealJumpBar = useStableCallback(() => {
+    setJumpBarVisible(true);
+    window.clearTimeout(jumpBarTimerRef.current);
+    jumpBarTimerRef.current = window.setTimeout(() => {
+      if (!jumpBarHoverRef.current) setJumpBarVisible(false);
+    }, 1500);
+  });
   const updateReadingGeometry = useStableCallback(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
@@ -417,6 +444,21 @@ function Transcript({
       }
     }
     setShowLastMessageJump(shouldOfferLastMessageJump(viewport, bounds, users));
+
+    // Find the nearest assistant and human messages scrolled above the top of the viewport.
+    let nextPrevBot = -1;
+    let nextPrevUser = -1;
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      const node = messageRefs.current.get(item.message.id);
+      if (!node) continue;
+      const rect = node.getBoundingClientRect();
+      if (rect.top >= viewport.top - 8) continue;
+      if (isHumanReadingMessage(item.message)) nextPrevUser = index;
+      else if (item.message.role === 'assistant') nextPrevBot = index;
+    }
+    setPrevBotIndex(nextPrevBot);
+    setPrevUserIndex(nextPrevUser);
   });
   const readingGeometryScheduler = React.useMemo(
     () => createReadingGeometryScheduler(updateReadingGeometry),
@@ -735,6 +777,7 @@ function Transcript({
       gestureWindowMs: USER_SCROLL_WINDOW,
     });
     lastScrollTopRef.current = el.scrollTop;
+    if (el.scrollHeight > el.clientHeight + 24) revealJumpBar();
     const next = intent === 'follow';
     if (intent === 'ignore') return;
     if (next !== followRef.current) {
@@ -1019,9 +1062,53 @@ function Transcript({
           </div>
         ) : null}
       <div className="relative flex min-h-0 flex-1 flex-col">
-      {showLastMessageJump ? <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center">
-        <Button size="xs" variant="secondary" className="pointer-events-auto rounded-full shadow-sm" onClick={() => jumpToIndex(latestUserIndex, 'start')}>↑ Jump to your last message</Button>
-      </div> : null}
+      {(prevBotIndex >= 0 || showLastMessageJump || prevUserIndex >= 0) ? (
+        <div
+          onPointerEnter={() => {
+            jumpBarHoverRef.current = true;
+            window.clearTimeout(jumpBarTimerRef.current);
+            setJumpBarVisible(true);
+          }}
+          onPointerLeave={() => {
+            jumpBarHoverRef.current = false;
+            window.clearTimeout(jumpBarTimerRef.current);
+            jumpBarTimerRef.current = window.setTimeout(() => setJumpBarVisible(false), 900);
+          }}
+          onFocusCapture={() => {
+            jumpBarHoverRef.current = true;
+            setJumpBarVisible(true);
+          }}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              jumpBarHoverRef.current = false;
+              setJumpBarVisible(false);
+            }
+          }}
+          className={cn(
+            'pointer-events-auto absolute inset-x-0 top-0 z-20 flex h-11 items-start justify-between px-4 pt-2 transition-opacity duration-200',
+            jumpBarVisible ? 'opacity-100' : 'opacity-0 hover:opacity-100'
+          )}
+        >
+          <div>
+            {prevBotIndex >= 0 ? (
+              <Button size="xs" variant="secondary" className="rounded-full shadow-sm" onClick={() => jumpToIndex(prevBotIndex, 'start')}>
+                ↑ Prev bot reply
+              </Button>
+            ) : null}
+          </div>
+          <div>
+            {prevUserIndex >= 0 ? (
+              <Button size="xs" variant="secondary" className="rounded-full shadow-sm" onClick={() => jumpToIndex(prevUserIndex, 'start')}>
+                {prevUserIndex === latestUserIndex ? '↑ Jump to your last message' : '↑ Prev user message'}
+              </Button>
+            ) : showLastMessageJump ? (
+              <Button size="xs" variant="secondary" className="rounded-full shadow-sm" onClick={() => jumpToIndex(latestUserIndex, 'start')}>
+                ↑ Jump to your last message
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {!notificationsMuted && receipt ? <div data-read-toast=""
         // Pointer and keyboard are the same hold (see `readReceiptTimer`): either one keeps the
         // receipt up to its cap, and leaving either starts the short grace.
@@ -1136,7 +1223,7 @@ function Transcript({
               </section>
             ))}
 
-            {activity ? (
+            {activity && !(botSeed && blobStyle) ? (
               <motion.div
                 key="activity"
                 layout="position"
@@ -1152,6 +1239,32 @@ function Transcript({
               </motion.div>
             ) : null}
           </AnimatePresence>
+
+          {messages.length > 0 && botSeed && blobStyle ? (
+            <div data-bot-anchor="" className="mt-1 flex max-w-full min-w-0 items-center gap-2.5 self-start px-0.5 pt-1">
+              <span className="flex-none" aria-hidden="true">
+                <Blob seed={botSeed} identity={botIdentity} style={blobStyle} mood={botMood} state={state} size={30} />
+              </span>
+              <div className="inline-flex min-w-0 items-center gap-2 rounded-full border border-border/70 bg-card/70 px-3 py-1 text-[12px] text-muted-foreground">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'size-1.5 flex-none rounded-full bg-[var(--bot-accent,var(--highlight))]',
+                    activity && 'animate-pulse'
+                  )}
+                />
+                {activity ? (
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {runningTool ? <Wrench className="size-3 flex-none" /> : null}
+                    <ActivityLabel label={activity} since={activeSince} />
+                    <span className="animate-pulse">…</span>
+                  </span>
+                ) : (
+                  <span>{botWaitingLabel}</span>
+                )}
+              </div>
+            </div>
+          ) : null}
 
           <SessionStatusLine status={statusLine} className="-mt-0.5 pl-9 pr-5 sm:pl-10 sm:pr-7" />
 

@@ -64,6 +64,9 @@ export const contrastRatio = (a: string, b: string): number => {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 };
 
+export const contrastTextForHex = (hex: string): '#111827' | '#ffffff' =>
+  contrastRatio(hex, '#111827') >= contrastRatio(hex, '#ffffff') ? '#111827' : '#ffffff';
+
 /*
  * OKLab/OKLCH (Björn Ottosson) gives a roughly perceptually uniform space, so equal steps look
  * like equal colour differences. Colours are chosen and adjusted here rather than in HSL, where

@@ -4,7 +4,7 @@
  * selection ticks and the wordmark. Questions and approvals share a stronger, hue-shifted
  * secondary accent (`attention`); errors keep their own red. User bubbles stay softer.
  */
-import { identityPaletteFor, instanceMarkerPaletteFor } from './blob/contrast';
+import { contrastTextForHex, identityPaletteFor, instanceMarkerPaletteFor } from './blob/contrast';
 
 export type ThemePalette = {
   bg: string;
@@ -140,7 +140,10 @@ export const themeById = (id: string): Theme =>
 const toCssVars = (palette: ThemePalette): Record<string, string> => ({
   // Blobs sit on the rail (panel), selected rows (elev) and the chat header (bg).
   ...Object.fromEntries(
-    identityPaletteFor([palette.panel, palette.elev, palette.bg]).map((color, index) => [`--blob-${index}`, color])
+    identityPaletteFor([palette.panel, palette.elev, palette.bg]).flatMap((color, index) => [
+      [`--blob-${index}`, color],
+      [`--blob-${index}-fg`, contrastTextForHex(color)],
+    ])
   ),
   ...Object.fromEntries(
     instanceMarkerPaletteFor([palette.panel, palette.elev, palette.bg]).map((color, index) => [`--instance-marker-${index}`, color])
