@@ -3,9 +3,12 @@ import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createProvider, type createModels, type Api, type ApiKeyCredential, type CredentialStore, type Model } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { SYNTHESIZED_IMAGE_LIMITS } from "./model-discovery";
 import { tightenPermissions } from "./permissions";
 
-export type CustomProvider = { id: string; name: string; baseUrl: string; modelIds: string[]; requiresApiKey?: boolean };
+export type CustomModelLimits = { contextWindow?: number; maxTokens?: number };
+export type CustomModelVision = { detected?: true; override?: boolean };
+export type CustomProvider = { id: string; name: string; baseUrl: string; modelIds: string[]; modelLimits?: Record<string, CustomModelLimits>; modelVision?: Record<string, CustomModelVision>; requiresApiKey?: boolean };
 export type CustomProviderIdentity = Pick<CustomProvider, "id" | "name" | "baseUrl" | "modelIds">;
 const DESTINATION = "KILN_CUSTOM_BASE_URL";
 const changedMessage = "Kiln's custom provider changed or was removed. Refresh models and send again using its current configuration.";
@@ -39,7 +42,52 @@ function modelIds(value: unknown): string[] {
   return ids;
 }
 
-export async function discoverCustomModels(base: unknown, key?: string, guard?: { signal: AbortSignal; assertCurrent(): void }): Promise<{ modelIds: string[]; error?: string }> {
+const positiveLimit = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+
+/** Only configured IDs and explicit token limits cross the persistence boundary. */
+function modelLimits(value: unknown, ids: string[]): Record<string, CustomModelLimits> | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Enter model limits as positive whole token counts, or leave them empty to use defaults.");
+  const result: Record<string, CustomModelLimits> = Object.create(null);
+  for (const id of ids) {
+    if (!Object.hasOwn(value, id)) continue;
+    const limits = (value as Record<string, unknown>)[id];
+    if (!limits || typeof limits !== "object" || Array.isArray(limits)) throw new Error("Enter model limits as positive whole token counts.");
+    const clean: CustomModelLimits = {};
+    for (const field of ["contextWindow", "maxTokens"] as const) {
+      const raw = (limits as Record<string, unknown>)[field];
+      if (raw === undefined) continue;
+      const count = positiveLimit(raw);
+      if (count === undefined) throw new Error("Enter model limits as positive whole token counts.");
+      clean[field] = count;
+    }
+    if (Object.keys(clean).length) result[id] = clean;
+  }
+  return result;
+}
+
+function modelVision(value: unknown, ids: string[]): Record<string, CustomModelVision> | undefined {
+  if (value === undefined) return undefined;
+  const message = "Choose Automatic, Allow images, or Text only for each model’s image input.";
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(message);
+  const entries = value as Record<string, unknown>;
+  const result: Record<string, CustomModelVision> = Object.create(null);
+  for (const id of ids) {
+    if (!Object.hasOwn(entries, id)) continue;
+    const entry = entries[id];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error(message);
+    const { detected, override } = entry as Record<string, unknown>;
+    if (detected !== undefined && detected !== true) throw new Error(message);
+    if (override !== undefined && typeof override !== "boolean") throw new Error(message);
+    if (detected || override !== undefined) result[id] = {
+      ...(detected ? { detected } : {}), ...(override !== undefined ? { override } : {}),
+    };
+  }
+  return result;
+}
+
+export async function discoverCustomModels(base: unknown, key?: string, guard?: { signal: AbortSignal; assertCurrent(): void }): Promise<{ modelIds: string[]; modelLimits?: Record<string, CustomModelLimits>; modelVision?: Record<string, CustomModelVision>; error?: string }> {
   const baseUrl = customBaseUrl(base);
   const recovery = "Check the API path and key, retry discovery, or enter model IDs manually.";
   let response: Response;
@@ -70,7 +118,22 @@ export async function discoverCustomModels(base: unknown, key?: string, guard?: 
     if (!Array.isArray(body.data)) throw new Error();
     const ids = modelIds(body.data.map((entry: unknown) => entry && typeof entry === "object" ? (entry as { id?: unknown }).id : undefined));
     guard?.assertCurrent();
-    return { modelIds: ids };
+    const limits: Record<string, CustomModelLimits> = Object.create(null);
+    const vision: Record<string, CustomModelVision> = Object.create(null);
+    for (const entry of body.data as Array<Record<string, unknown>>) {
+      const id = String(entry.id).trim();
+      if (entry.model_type === "vlm") vision[id] = { detected: true };
+      const contextWindow = positiveLimit(entry.max_model_len) ?? positiveLimit(entry.context_length) ?? positiveLimit(entry.context_window);
+      const maxTokens = positiveLimit(entry.max_output_tokens) ?? positiveLimit(entry.max_completion_tokens);
+      if (contextWindow || maxTokens) limits[id] = {
+        ...(contextWindow ? { contextWindow } : {}), ...(maxTokens ? { maxTokens } : {}),
+      };
+    }
+    return {
+      modelIds: ids,
+      ...(Object.keys(limits).length ? { modelLimits: limits } : {}),
+      ...(Object.keys(vision).length ? { modelVision: vision } : {}),
+    };
   } catch {
     if (guard?.signal.aborted) return { modelIds: [], error: changedMessage };
     return { modelIds: [], error: `${baseUrl} answered, but not with a usable OpenAI model list. ${recovery}` };
@@ -80,13 +143,20 @@ export async function discoverCustomModels(base: unknown, key?: string, guard?: 
 /** A provider revision never reads a live credential: destination and secret are one snapshot. */
 function customProvider(revision: Revision) {
   const { config } = revision;
-  const models = config.modelIds.map(id => ({
-    type: "chat" as const, id, name: id, provider: config.id, api: "openai-completions" as const, baseUrl: config.baseUrl,
-    customProviderRevision: revision.token,
-    contextWindow: 8192, maxTokens: 4096, input: ["text" as const], reasoning: false,
-    compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, supportsStrictMode: false, maxTokensField: "max_tokens" as const },
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-  }));
+  const models = config.modelIds.map(id => {
+    const contextWindow = config.modelLimits?.[id]?.contextWindow ?? 8192;
+    const vision = config.modelVision?.[id];
+    const acceptsImages = vision?.override ?? vision?.detected ?? false;
+    const input: Model<Api>["input"] = acceptsImages ? ["text", "image"] : ["text"];
+    return {
+      type: "chat" as const, id, name: id, provider: config.id, api: "openai-completions" as const, baseUrl: config.baseUrl,
+      customProviderRevision: revision.token,
+      contextWindow, maxTokens: Math.min(config.modelLimits?.[id]?.maxTokens ?? 4096, contextWindow),
+      input, ...(acceptsImages ? { inputLimits: SYNTHESIZED_IMAGE_LIMITS } : {}), reasoning: false,
+      compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, supportsStrictMode: false, maxTokensField: "max_tokens" as const },
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    };
+  });
   const provider = createProvider({
     id: config.id, name: config.name, baseUrl: config.baseUrl, models, api: openAICompletionsApi(),
     auth: { apiKey: { name: "Optional API key", async resolve() {
@@ -169,12 +239,15 @@ export class CustomProviders {
   private validate(value: Record<string, unknown>, id: string): CustomProvider {
     if (!/^custom-[a-f0-9-]{36}$/.test(id)) throw new Error("Kiln does not recognize this custom provider. Refresh providers and try again.");
     if (typeof value.name !== "string" || !value.name.trim() || value.name.length > 100 || /[\x00-\x1f\x7f]/.test(value.name)) throw new Error("Give this provider a display name (up to 100 characters).");
-    return { id, name: value.name.trim(), baseUrl: customBaseUrl(value.baseUrl), modelIds: modelIds(value.modelIds), ...(value.requiresApiKey === true ? { requiresApiKey: true } : {}) };
+    const ids = modelIds(value.modelIds);
+    const limits = modelLimits(value.modelLimits, ids);
+    const vision = modelVision(value.modelVision, ids);
+    return { id, name: value.name.trim(), baseUrl: customBaseUrl(value.baseUrl), modelIds: ids, ...(limits ? { modelLimits: limits } : {}), ...(vision ? { modelVision: vision } : {}), ...(value.requiresApiKey === true ? { requiresApiKey: true } : {}) };
   }
   list() {
     return this.serialized(async () => this.entries.map(entry => {
       const revision = this.live.get(entry.id);
-      return { ...entry, modelIds: [...entry.modelIds], hasApiKey: Boolean(revision?.key || revision?.blocked), ...(revision?.blocked ? { problem: keyMessage } : {}) };
+      return { ...structuredClone(entry), hasApiKey: Boolean(revision?.key || revision?.blocked), ...(revision?.blocked ? { problem: keyMessage } : {}) };
     }));
   }
   /** Non-secret metadata for alignment previews. Mutating a returned identity cannot alter this owner. */
@@ -281,7 +354,13 @@ export class CustomProviders {
   private async saveLocked(value: Record<string, unknown>, id?: string, importedCredential?: ApiKeyCredential) {
     const old = id ? this.live.get(id) : undefined;
     if (id && !old) throw new Error("Kiln no longer has this provider. Refresh providers before editing it.");
-    const config = this.validate(value, id ?? "custom-" + randomUUID());
+    // Older clients can omit model settings on a rename. Keep them scoped to the same destination.
+    const previous = old?.config.baseUrl === customBaseUrl(value.baseUrl) ? old.config : undefined;
+    const config = this.validate({
+      ...value,
+      modelLimits: value.modelLimits === undefined ? previous?.modelLimits : value.modelLimits,
+      modelVision: value.modelVision === undefined ? previous?.modelVision : value.modelVision,
+    }, id ?? "custom-" + randomUUID());
     if (value.apiKey !== undefined && (typeof value.apiKey !== "string" || value.apiKey.length > 8192 || /[\r\n]/.test(value.apiKey))) throw new Error("Enter a valid API key, or leave it empty for a keyless server.");
     if (old && value.apiKey === undefined && old.blocked) throw new Error(keyMessage);
     if (old && old.config.baseUrl !== config.baseUrl && value.apiKey === undefined && old.key) throw new Error("The base URL changed. Re-enter the API key for this destination, or choose keyless access.");
@@ -307,7 +386,7 @@ export class CustomProviders {
       throw error;
     }
     this.publish(config, key);
-    return { ...config, modelIds: [...config.modelIds], hasApiKey: Boolean(key) };
+    return { ...structuredClone(config), hasApiKey: Boolean(key) };
   }
   remove(id: string) {
     return this.serialized(async () => {
