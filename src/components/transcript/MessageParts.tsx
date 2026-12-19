@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Brain, CircleAlert, FileText } from 'lucide-react';
+import { Brain, ChevronDown, CircleAlert, FileText } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useStableCallback } from '@/lib/useStableCallback';
 import { cn } from '@/lib/utils';
@@ -43,6 +43,7 @@ export const ReasoningRow = ({
         aria-expanded={open}
         className="flex min-w-0 items-center gap-2 rounded-md px-1 py-0.5 text-left text-[11.5px] text-muted-foreground hover:bg-muted/60 hover:text-foreground"
       >
+        {open ? <ChevronDown aria-hidden="true" className="size-3.5 flex-none" /> : null}
         <Brain className={cn('size-3 flex-none', streaming && 'animate-pulse text-highlight')} />
         <span className="flex-none">{streaming ? 'Thinking…' : 'Thinking'}</span>
         {streaming && !open ? (
@@ -50,7 +51,6 @@ export const ReasoningRow = ({
             {reasoningTail(text)}
           </span>
         ) : null}
-        <span aria-hidden="true" className="disclosure-mark" />
       </button>
       {open ? (
         <div
