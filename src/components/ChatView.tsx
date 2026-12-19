@@ -1783,7 +1783,7 @@ function ChatView({
               </form>
             ) : null}
           </div>
-          <div ref={connection.footer} data-connection-composer={connection.connected || undefined} className={cn("safe-composer relative border-t p-2.5 sm:p-3", connection.connected && "connection-band")}>
+          <div ref={connection.footer} data-connection-composer={connection.connected || undefined} className={cn("safe-composer relative p-2.5 sm:p-3", connection.connected && "connection-band")}>
             {connection.connected ? <span key={seed} data-connection-trace aria-hidden="true" /> : null}
             <motion.div
               layout

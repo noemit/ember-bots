@@ -300,9 +300,8 @@ const CrewStrip = React.memo(function CrewStrip({
           <li className="crew-task-history min-w-0">
             <button type="button" onClick={() => setPreviousOpen((open) => !open)} aria-expanded={previousOpen} aria-controls={previousId}
               title={previousOpen ? 'Hide previous worker chats' : `${previous.length} previous worker ${previous.length === 1 ? 'chat' : 'chats'}`}
-              className="flex min-h-11 w-full min-w-11 items-center gap-2 px-1.5 py-2 text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              className="flex min-h-11 w-full min-w-11 items-center px-1.5 py-2 text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
               {previousOpen ? 'hide previous' : `+${previous.length} previous`}
-              <span aria-hidden="true" className="disclosure-mark" />
             </button>
             <ul id={previousId} hidden={!previousOpen} aria-label="Previous worker chats" className="crew-task-grid list-none">
               <AnimatePresence initial={false} mode="popLayout">{previousOpen ? previous.map(brick) : []}</AnimatePresence>

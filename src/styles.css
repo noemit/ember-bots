@@ -278,10 +278,13 @@ html.motion-paused *::after {
 }
 
 /* The shared lower edge carries identity from navigation into composing. */
-.connection-band {
-  background-color: color-mix(in oklab, var(--connection-agent) 9%, var(--background));
-  border-color: color-mix(in oklab, var(--connection-agent) 22%, var(--border));
+.connection-band,
+[data-composer-extras] {
+  background-color: color-mix(in oklab, var(--connection-agent, var(--background)) 9%, var(--background));
   transition: background-color .55s ease, border-color .55s ease;
+}
+.connection-band {
+  border-color: color-mix(in oklab, var(--connection-agent) 22%, var(--border));
 }
 .conversation-prose {
   font-size: var(--conversation-text-size, 14px);
@@ -298,6 +301,8 @@ html.motion-paused *::after {
 .conversation-prose pre, .conversation-prose :not(pre) > code { background-color: var(--muted); }
 
 [data-bot-palette] {
+  /* Split panes follow their own bot, not the workspace's selected bot. */
+  --connection-agent: var(--bot-accent);
   --user-bubble: color-mix(in srgb, var(--bot-accent) 44%, black);
 }
 /* Keep the bot's hue, but bound lightness and chroma for white text even on neon custom colors. */
@@ -329,10 +334,8 @@ html.motion-paused *::after {
   overscroll-behavior: contain;
 }
 [data-chat-composer] > .safe-composer { flex: none; }
-/* The tray sits one shade beyond the rail, darker in Stone and lighter in dark themes. */
 [data-composer-extras] {
   overflow-y: auto;
-  background-color: var(--muted);
 }
 [data-composer-extras] > * {
   flex: none;
@@ -356,7 +359,7 @@ html.motion-paused *::after {
   [data-read-label], [data-prev-bot] { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .connection-band { transition: none; }
+  .connection-band, [data-composer-extras] { transition: none; }
 }
 
 /* Remote status occupies its own compact row above the app instead of covering controls. */

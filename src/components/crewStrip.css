@@ -6,7 +6,7 @@
   align-content: start;
 }
 .crew-task-grid > [data-crew-brick] {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid color-mix(in oklab, var(--connection-agent, var(--border)) 29%, var(--background));
 }
 .crew-task-history { grid-column: 1 / -1; }
 @container (min-width: 480px) {
