@@ -39,10 +39,10 @@ const askingProvider = (options: { asks?: number; notifyFirst?: boolean } = {}) 
   const asks = options.asks ?? 1;
   const flow: AskingFlow = { asked: [], answers: [], finish: () => {} };
   const provider: LoginProvider = {
-    id: 'antigravity',
+    id: 'openrouter',
     oauth: {
-      loginLabel: 'Sign in with Google (Antigravity)',
-      name: 'Google (Antigravity)',
+      loginLabel: 'Sign in with Browser OAuth',
+      name: 'Browser OAuth',
       async login(interaction: LoginInteraction) {
         if (options.notifyFirst !== false) {
           interaction.notify({ type: 'auth_url', url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' });
@@ -74,13 +74,13 @@ describe('answering a question while a sign-in is running', () => {
     const persisted: unknown[] = [];
     const supervisor = createLoginSupervisor(() => provider, (_id, value) => void persisted.push(value));
 
-    const start = await supervisor.start('antigravity', { prompt: true });
+    const start = await supervisor.start('openrouter', { prompt: true });
     expect(start.status).toBe('pending');
-    const pending = supervisor.poll('antigravity');
+    const pending = supervisor.poll('openrouter');
     expect(pending?.status === 'pending' ? pending.question?.message : '').toContain('Paste the redirect URL');
 
-    expect(supervisor.answer('antigravity', `${REDIRECT}?code=abc&state=xyz`)).toBe(true);
-    await waitFor(() => supervisor.poll('antigravity')?.status === 'complete');
+    expect(supervisor.answer('openrouter', `${REDIRECT}?code=abc&state=xyz`)).toBe(true);
+    await waitFor(() => supervisor.poll('openrouter')?.status === 'complete');
     expect(flow.answers).toEqual([`${REDIRECT}?code=abc&state=xyz`]);
     expect(persisted).toEqual([credential]);
   });
@@ -88,9 +88,9 @@ describe('answering a question while a sign-in is running', () => {
   test('the question is also an event, so a client that only knows events sees it', async () => {
     const { provider } = askingProvider();
     const supervisor = createLoginSupervisor(() => provider, () => {});
-    await supervisor.start('antigravity', { prompt: true });
-    await waitFor(() => supervisor.poll('antigravity')?.status === 'pending');
-    const state = supervisor.poll('antigravity');
+    await supervisor.start('openrouter', { prompt: true });
+    await waitFor(() => supervisor.poll('openrouter')?.status === 'pending');
+    const state = supervisor.poll('openrouter');
     const events = state?.events ?? [];
     expect(events.some((event) => event.type === 'auth_url')).toBe(true);
     const question = events.find((event) => event.type === 'question');
@@ -100,21 +100,21 @@ describe('answering a question while a sign-in is running', () => {
   test('answering a second time is refused rather than resolving a settled question', async () => {
     const { provider } = askingProvider();
     const supervisor = createLoginSupervisor(() => provider, () => {});
-    await supervisor.start('antigravity', { prompt: true });
-    expect(supervisor.answer('antigravity', `${REDIRECT}?code=one`)).toBe(true);
+    await supervisor.start('openrouter', { prompt: true });
+    expect(supervisor.answer('openrouter', `${REDIRECT}?code=one`)).toBe(true);
     // The flow is past its question and has not settled yet; the answer has been delivered once and
     // there is nobody left to deliver it to.
-    expect(supervisor.answer('antigravity', `${REDIRECT}?code=two`)).toBe(false);
-    await waitFor(() => supervisor.poll('antigravity')?.status === 'complete');
+    expect(supervisor.answer('openrouter', `${REDIRECT}?code=two`)).toBe(false);
+    await waitFor(() => supervisor.poll('openrouter')?.status === 'complete');
   });
 
   test('a re-asked question replaces the first, so the newest message is the one shown', async () => {
     const { provider } = askingProvider({ asks: 2 });
     const supervisor = createLoginSupervisor(() => provider, () => {});
-    await supervisor.start('antigravity', { prompt: true });
-    expect(supervisor.answer('antigravity', 'not a url')).toBe(true);
-    await waitFor(() => supervisor.poll('antigravity')?.status === 'pending');
-    const state = supervisor.poll('antigravity');
+    await supervisor.start('openrouter', { prompt: true });
+    expect(supervisor.answer('openrouter', 'not a url')).toBe(true);
+    await waitFor(() => supervisor.poll('openrouter')?.status === 'pending');
+    const state = supervisor.poll('openrouter');
     const questions = (state?.events ?? []).filter((event) => event.type === 'question');
     expect(questions).toHaveLength(2);
     // A client reads the last one; the first is history, not a question still waiting.
@@ -123,25 +123,22 @@ describe('answering a question while a sign-in is running', () => {
 
   test('answering a provider with no running sign-in is refused', () => {
     const supervisor = createLoginSupervisor(() => undefined, () => {});
-    expect(supervisor.answer('antigravity', 'x')).toBe(false);
+    expect(supervisor.answer('openrouter', 'x')).toBe(false);
   });
 
   test('a pending question ends when the human cancels instead of hanging', async () => {
     const { provider } = askingProvider();
     const supervisor = createLoginSupervisor(() => provider, () => {});
-    await supervisor.start('antigravity', { prompt: true });
-    expect(supervisor.poll('antigravity')?.status).toBe('pending');
-    expect(supervisor.cancel('antigravity')).toBe(true);
-    await waitFor(() => supervisor.poll('antigravity')?.status === 'failed');
-    const state = supervisor.poll('antigravity');
+    await supervisor.start('openrouter', { prompt: true });
+    expect(supervisor.poll('openrouter')?.status).toBe('pending');
+    expect(supervisor.cancel('openrouter')).toBe(true);
+    await waitFor(() => supervisor.poll('openrouter')?.status === 'failed');
+    const state = supervisor.poll('openrouter');
     expect(state?.status === 'failed' ? state.error : '').toBe('login cancelled');
-    expect(supervisor.answer('antigravity', `${REDIRECT}?code=late`)).toBe(false);
+    expect(supervisor.answer('openrouter', `${REDIRECT}?code=late`)).toBe(false);
   });
 
   test('a flow started by a client that cannot ask fails with the question quoted', async () => {
-    // Antigravity is offered to every client, so a flow reaching for an answer it cannot be given
-    // is a bug — but the fallback still has to say where the sign-in can be finished, so it is
-    // pinned on a provider whose flow this test drives directly (one Hearth does offer every time).
     const { provider } = askingProvider();
     (provider as { id: string }).id = 'openrouter';
 
@@ -157,10 +154,8 @@ describe('answering a question while a sign-in is running', () => {
 });
 
 describe('which providers a client that can ask is offered', () => {
-  test('Antigravity is a browser sign-in Hearth runs itself, so it is always offered', () => {
-    // It ships in Hearth rather than pi-ai, and its flow asks through `ask`, which the supervisor
-    // supplies whenever the client can carry a question — so the offer does not depend on the ask.
-    expect(loginSupport('antigravity')).toEqual({ supported: true });
+  test('OpenRouter is a browser sign-in Hearth runs itself, so it is always offered', () => {
+    expect(loginSupport('openrouter')).toEqual({ supported: true });
   });
 
   test('OpenAI’s browser flow is offered only to a client that can relay the pasted code', () => {

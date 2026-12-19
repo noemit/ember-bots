@@ -171,10 +171,6 @@ export const CAN_COMPLETE: ReadonlySet<string> = new Set([
   "kimi-coding",
   "openai-codex",
   "radius",
-  // Google Antigravity's flow is Hearth's own (./antigravity-oauth.ts), built for this wire: it
-  // shows the link, then asks through `ask` when the client can carry a question and through the
-  // hand-me-down `prompt` otherwise, so the browser leg can finish either way.
-  "antigravity",
   // Both ask nothing at all: a browser round-trip that reports its own result.
   "meta",
   "openrouter",

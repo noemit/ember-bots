@@ -1548,7 +1548,7 @@ export type PiLoginState = {
 /**
  * What this client can do with a question a sign-in asks mid-flow.
  *
- * A browser-callback sign-in (Google Antigravity, OpenAI's ChatGPT flow) finishes by sending the
+ * A browser-callback sign-in (OpenAI's ChatGPT flow, etc.) finishes by sending the
  * browser to a loopback address on the host running Kiln. When that browser is on another machine —
  * Ember driven over remote access, a container, a box whose port is not reachable — the redirect
  * never arrives, and the only way through is for the person to paste the redirect URL back. Ember

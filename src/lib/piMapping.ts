@@ -1131,7 +1131,12 @@ export const piModelsToModelList = (
           ],
         },
       })
-    );
+    )
+    .sort((a, b) => {
+      const providerCmp = a.details.providerName.localeCompare(b.details.providerName, undefined, { sensitivity: 'base' });
+      if (providerCmp !== 0) return providerCmp;
+      return a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
+    });
   return {
     models: options,
     defaultModelId: defaultModel ? `${defaultModel.provider}/${defaultModel.modelId}` : null,

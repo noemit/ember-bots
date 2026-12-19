@@ -16,6 +16,7 @@ import ProvidersSettings from './ProvidersSettings';
 import ProjectPicker from './ProjectPicker';
 import { withInstanceDefaultModel } from '@/lib/instanceDefaultModel';
 import { cn } from '@/lib/utils';
+import { groupOnboardingModels } from '@/lib/onboardingModels';
 import {
   canDismissOnboarding,
   canFinish,
@@ -116,12 +117,22 @@ export default function OnboardingWizard({
   const setProject = (directory: string) => setProjectChoice({ instanceId: target, directory });
   const defaultModel = target ? instanceDefaults[target]?.model : undefined;
   const [providerCatalog, setProviderCatalog] = React.useState<{ id: string; providers: PiProviderInfo[] } | null>(null);
+  const targetInstance = instances.find((instance) => instance.id === target);
+  const activeCatalog = target && providerCatalog?.id === target ? providerCatalog.providers : null;
+  const groupedModels = React.useMemo(
+    () => groupOnboardingModels(models, activeCatalog, targetInstance?.kind === 'pi'),
+    [models, activeCatalog, targetInstance?.kind]
+  );
+  const visibleModels = React.useMemo(
+    () => groupedModels.flatMap((group) => group.models),
+    [groupedModels]
+  );
   const providersReady = Boolean(target && (
     (providerCatalog?.id === target && providerCatalog.providers.some((provider) => provider.credential || provider.envVar || provider.custom)) ||
     models.some((model) => model.providerID === 'ollama' || model.providerID === 'lmstudio') ||
-    instances.find((instance) => instance.id === target)?.kind !== 'pi'
+    targetInstance?.kind !== 'pi'
   ));
-  const modelReady = providersReady && onboardingModelReady(defaultModel, models);
+  const modelReady = providersReady && onboardingModelReady(defaultModel, visibleModels.length > 0 ? visibleModels : models);
   const canDismiss = canDismissOnboarding(startAtWelcome, modelReady);
   if (updateCheckConsent === 'allowed' || updateCheckConsent === 'declined') marks.updates = { kind: 'done' };
   if (modelReady) marks.providers = { kind: 'done' };
@@ -317,7 +328,15 @@ export default function OnboardingWizard({
                     >
                       <option value="" disabled>Choose a default model</option>
                       {defaultModel && !modelReady ? <option value={modelRefKey(defaultModel)} disabled>{modelRefKey(defaultModel)} (unavailable)</option> : null}
-                      {models.map((model) => <option key={modelRefKey(model)} value={modelRefKey(model)}>{model.label}</option>)}
+                      {groupedModels.map((group) => (
+                        <optgroup key={group.providerId} label={group.label}>
+                          {group.models.map((model) => (
+                            <option key={modelRefKey(model)} value={modelRefKey(model)}>
+                              {model.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
                     </select>
                     {!modelReady ? <p className="text-base text-muted-foreground">Choose an available model, then select Continue. If a model is missing, refresh models or connect another provider below.</p> : null}
                   </div>

@@ -86,7 +86,10 @@ export const handleProviderRoutes = async (ctx: RouteContext): Promise<Response 
   }
 
   const availableModelsResponse = async () => {
-    const available = await models.getAvailable().catch(() => models.getModels());
+    const perProvider = await Promise.allSettled(
+      models.getProviders().map((provider) => models.getAvailable(provider.id))
+    );
+    const available = perProvider.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
     return json({
       models: available.map((model) =>
         model.provider.startsWith("custom-")

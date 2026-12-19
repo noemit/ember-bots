@@ -59,9 +59,9 @@ export function destinationProviders(provider: SharingProvider, destination: Sha
   return destination.providers.filter(row => row.providerId === provider.providerId);
 }
 
-/** API keys are generic; only these two sign-ins may be explicitly opted in. */
+/** API keys are generic; only Codex sign-in may be explicitly opted in. */
 export const experimentalSignIn = (provider: SharingProvider): boolean =>
-  provider.type === 'oauth' && provider.experimental === true && ['openai-codex', 'antigravity'].includes(provider.providerId);
+  provider.type === 'oauth' && provider.experimental === true && ['openai-codex'].includes(provider.providerId);
 
 export function sharingBlock(provider: SharingProvider, destination: SharingHost, experimental: boolean): string | null {
   if (destination.state === 'unsupported') return `${destination.endpoint.label} needs a newer Kiln. Update it, then compare again.`;

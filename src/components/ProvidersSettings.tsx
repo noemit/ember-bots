@@ -151,6 +151,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
   const [openCodeError, setOpenCodeError] = React.useState<string | null>(null);
   const [openCodeNotice, setOpenCodeNotice] = React.useState<string | null>(null);
   const [signIn, setSignIn] = React.useState<PiProviderInfo | null>(null);
+  const [shareOpenCodePair, setShareOpenCodePair] = React.useState(true);
 
   // Stable identity, so the signing dialog's effects don't restart on every parent render.
   const notifyChanged = useStableCallback((id: string, options?: ModelRefreshOptions) => onProviderChange?.(id, options));
@@ -228,11 +229,20 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
     const hostLabel = endpoints.find(endpoint => endpoint.id === id)?.label ?? 'This Kiln';
     const result = await piSetProviderKey(id, provider.id, key);
     if (!mounted.current) return;
-    setBusy(null);
     if (!result.ok) {
+      setBusy(null);
       setError(formatProviderActionError(hostLabel, provider.name, 'save', result.error));
       return;
     }
+    const changedIds = [provider.id];
+    const siblingId = provider.id === 'opencode' ? 'opencode-go' : provider.id === 'opencode-go' ? 'opencode' : null;
+    const sibling = siblingId ? providers?.find((item) => item.id === siblingId && !item.credential) : undefined;
+    if (shareOpenCodePair && sibling) {
+      const pairedResult = await piSetProviderKey(id, sibling.id, key);
+      if (!mounted.current) return;
+      if (pairedResult.ok) changedIds.push(sibling.id);
+    }
+    setBusy(null);
     setDrafts((prev) => {
       const next = { ...prev };
       delete next[provider.id];
@@ -248,7 +258,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
     setRemoveError((current) => (current?.providerId === provider.id ? null : current));
     await load(id);
     if (!mounted.current) return;
-    notifyChanged(id);
+    notifyChanged(id, { upstream: true, providers: changedIds });
     await confirmDefault(id, provider.name, provider.id);
   };
 
@@ -554,6 +564,9 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
               <Button size="sm" variant="destructive" disabled={isBusy} onClick={() => { void remove(provider); }}>{isBusy ? 'Removing…' : 'Remove credential'}</Button>{' '}
               <Button size="sm" variant="outline" disabled={isBusy} onClick={() => { setRemoving(null); setRemoveError(null); }}>Keep credential</Button>
             </div> : null}
+            {provider.id === 'vercel-ai-gateway' ? (
+              <p className="mt-1 text-xs text-muted-foreground">Supports Vercel Token Pass and AI Gateway API keys.</p>
+            ) : null}
             {!inventory || managing === provider.id ? <>
             {provider.signIn ? (
               <div className="mt-2 flex items-center gap-2">
@@ -574,27 +587,43 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
                 ) : null}
               </div>
             ) : null}
-            <div className="mt-2 flex items-center gap-2">
-              <SecretInput
-                ref={credentialField}
-                autoFocus={inventory}
-                value={draft}
-                onChange={(event) => setDrafts((prev) => ({ ...prev, [provider.id]: event.target.value }))}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    void save(provider);
-                  }
-                }}
-                placeholder={provider.credential === 'oauth' ? 'Or paste an API key instead' : provider.credential === 'api_key' ? 'Paste a new API key to replace' : 'Paste API key'}
-                autoComplete="off"
-                aria-label={`API key for ${provider.name}`}
-                className="h-8 flex-1 text-xs"
-              />
-              <Button size="xs" variant="secondary" onClick={() => void save(provider)} disabled={busy !== null || !draft.trim()}>
-                Save key
-              </Button>
-            </div>
+            {provider.id !== 'openai-codex' ? (
+              <>
+                <div className="mt-2 flex items-center gap-2">
+                  <SecretInput
+                    ref={credentialField}
+                    autoFocus={inventory}
+                    value={draft}
+                    onChange={(event) => setDrafts((prev) => ({ ...prev, [provider.id]: event.target.value }))}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        void save(provider);
+                      }
+                    }}
+                    placeholder={provider.credential === 'oauth' ? 'Or paste an API key instead' : provider.credential === 'api_key' ? 'Paste a new API key to replace' : 'Paste API key'}
+                    autoComplete="off"
+                    aria-label={`API key for ${provider.name}`}
+                    className="h-8 flex-1 text-xs"
+                  />
+                  <Button size="xs" variant="secondary" onClick={() => void save(provider)} disabled={busy !== null || !draft.trim()}>
+                    Save key
+                  </Button>
+                </div>
+                {(provider.id === 'opencode' && providers?.some((item) => item.id === 'opencode-go' && !item.credential)) ||
+                (provider.id === 'opencode-go' && providers?.some((item) => item.id === 'opencode' && !item.credential)) ? (
+                  <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={shareOpenCodePair}
+                      disabled={isBusy}
+                      onChange={(event) => setShareOpenCodePair(event.target.checked)}
+                    />
+                    Also use this key for {provider.id === 'opencode' ? 'OpenCode Go' : 'OpenCode Zen'}
+                  </label>
+                ) : null}
+              </>
+            ) : null}
             </> : null}
           </div>
         );

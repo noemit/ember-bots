@@ -52,12 +52,12 @@ test('existing credentials, environment keys, unsupported and unavailable destin
   expect(sharingBlock(provider('env-source', { source: 'environment', shareable: false }), host('empty'), false)).toContain('cannot be exported');
 });
 
-test('only Codex and Antigravity sign-ins can be opted in, each exact selection carries consent', () => {
-  const oauth = ['openai-codex', 'antigravity', 'other-oauth'].map(id => provider(id, { type: 'oauth', experimental: true }));
+test('only Codex sign-ins can be opted in, each exact selection carries consent', () => {
+  const oauth = ['openai-codex', 'other-oauth'].map(id => provider(id, { type: 'oauth', experimental: true }));
   const rows = [host('source', oauth), host('destination')];
   const selected = new Set(oauth.map(p => selectionKey('destination', p.providerId)));
   expect(selectedTargets(rows, 'source', selected, false)).toEqual([]);
-  expect(selectedTargets(rows, 'source', selected, true)[0].providers).toEqual(oauth.slice(0, 2).map(p => ({ providerId: p.providerId, type: 'oauth', experimental: true })));
+  expect(selectedTargets(rows, 'source', selected, true)[0].providers).toEqual(oauth.slice(0, 1).map(p => ({ providerId: p.providerId, type: 'oauth', experimental: true })));
 });
 
 test('custom sharing requires exactly matching binding on both hosts and forwards the reviewed binding', () => {

@@ -1,7 +1,7 @@
 /**
  * What a pasted reply to a sign-in question should be, and whether it can be sent at all.
  *
- * A browser-callback sign-in (Google Antigravity, OpenAI's ChatGPT flow) finishes by sending the
+ * A browser-callback sign-in (OpenAI's ChatGPT flow, etc.) finishes by sending the
  * browser to a loopback address on the machine running Kiln. When the person signed in somewhere
  * else, the redirect fails to load and the address bar still holds the whole answer — so that URL
  * is what gets pasted back. People also paste just the code, or the shorter `code=...&state=...`

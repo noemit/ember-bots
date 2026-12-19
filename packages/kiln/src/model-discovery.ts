@@ -1,5 +1,6 @@
 import { isModelType, type Api, type Model, type ModelCost, type ModelInputLimits, type Provider, type ThinkingLevelMap } from "@earendil-works/pi-ai";
 import { opencodeProvider } from "@earendil-works/pi-ai/providers/opencode";
+import { opencodeGoProvider } from "@earendil-works/pi-ai/providers/opencode-go";
 
 /**
  * Live model discovery for OpenCode's two Hearth providers: **OpenCode Go** (`opencode-go`) and
@@ -69,13 +70,13 @@ export type DiscoverySite = {
 export const OPENCODE_ZEN: DiscoverySite = {
   providerId: "opencode",
   catalogUrl: "https://opencode.ai/inference/v1/models",
-  // The base URLs pi-ai 1.3.0 ships for this provider — the paired URLs are the ones its own Zen
+  // The base URLs pi-ai ships for this provider — the paired URLs are the ones its own Zen
   // catalog uses, so a synthesized model streams exactly like a shipped one.
   baseUrls: {
-    "anthropic-messages": "https://opencode.ai/inference",
-    "google-generative-ai": "https://opencode.ai/inference/v1",
-    "openai-completions": "https://opencode.ai/inference/v1",
-    "openai-responses": "https://opencode.ai/inference/v1",
+    "anthropic-messages": "https://opencode.ai/inference/anthropic",
+    "google-generative-ai": "https://opencode.ai/inference/google/v1beta",
+    "openai-completions": "https://opencode.ai/inference/openai/v1",
+    "openai-responses": "https://opencode.ai/inference/openai/v1",
   },
   protocolsByNpm: {
     "@ai-sdk/anthropic": "anthropic-messages",
@@ -84,6 +85,31 @@ export const OPENCODE_ZEN: DiscoverySite = {
     "@ai-sdk/openai-compatible": "openai-completions",
   },
   defaultApi: "openai-completions",
+};
+
+export const OPENCODE_GO: DiscoverySite = {
+  providerId: "opencode-go",
+  catalogUrl: "https://opencode.ai/inference/go/v1/models",
+  baseUrls: {
+    "anthropic-messages": "https://opencode.ai/inference/go/anthropic",
+    "google-generative-ai": "https://opencode.ai/inference/go/google/v1beta",
+    "openai-completions": "https://opencode.ai/inference/go/openai/v1",
+    "openai-responses": "https://opencode.ai/inference/go/openai/v1",
+  },
+  protocolsByNpm: {
+    "@ai-sdk/anthropic": "anthropic-messages",
+    "@ai-sdk/google": "google-generative-ai",
+    "@ai-sdk/openai": "openai-responses",
+    "@ai-sdk/openai-compatible": "openai-completions",
+  },
+  defaultApi: "openai-completions",
+  routes: [
+    { api: "anthropic-messages", baseUrl: "https://opencode.ai/inference/go/anthropic" },
+    { api: "google-generative-ai", baseUrl: "https://opencode.ai/inference/go/google/v1beta" },
+    { api: "openai-completions", baseUrl: "https://opencode.ai/inference/go/openai/v1" },
+    { api: "openai-responses", baseUrl: "https://opencode.ai/inference/go/openai/v1" },
+  ],
+  probe: true,
 };
 
 /** OpenCode's public model catalog, keyed by provider id (`opencode`, `opencode-go`). */
@@ -570,6 +596,9 @@ export const withDiscovery = <TApi extends Api>(provider: Provider<TApi>, site: 
 
 /** OpenCode Zen: discovery over pi-ai's `opencode` provider. */
 export const openCodeZenWithDiscovery = () => withDiscovery(opencodeProvider(), OPENCODE_ZEN);
+
+/** OpenCode Go: discovery over pi-ai's `opencode-go` provider. */
+export const openCodeGoWithDiscovery = () => withDiscovery(opencodeGoProvider(), OPENCODE_GO);
 
 /** Says what discovery changed, and which of the synthesized ids are guesses. */
 const report = <TApi extends Api>(site: DiscoverySite, overlay: CatalogOverlay<TApi>, staticCount: number): void => {
