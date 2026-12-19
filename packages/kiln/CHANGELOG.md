@@ -1,5 +1,13 @@
 ## Unreleased
 
+## 1.17.0 — 2026-12-20
+
+### Added
+- Custom OpenAI-compatible providers can discover context and output token limits and accept per-model overrides. Each model can also use automatic image detection, accept images or stay text-only.
+
+### Changed
+- Delegation instructions now point to **Helpers** in Ember. The rules for reporting completion have not changed.
+
 ## 1.16.0 — 2026-12-19
 
 ### Added

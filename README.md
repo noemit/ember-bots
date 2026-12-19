@@ -100,9 +100,9 @@ another computer over Tailscale. Enable access, set a password, then open the pr
 Follow the [short Tailscale setup guide](docs/tailscale.md).
 
 The [Android APK](docs/instances.md#android-apk) uses the desktop's remote access password, not a
-standalone Kiln token. The 1.28.0 APK requires private HTTPS. If your tablet has trouble with
-certificates, use the direct Tailscale HTTP address in its browser or
-[build the current Android preview](docs/android.md#build-a-preview).
+standalone Kiln token. Starting with 1.29.0, you can enter the Tailscale HTTP address shown
+in **Settings → Remote access** directly in the app. On 1.28.0, use private HTTPS in the app
+or open the Tailscale HTTP address in your browser.
 
 For bots that should keep working when you quit the desktop app, use a
 [standalone Kiln on an always-on computer](docs/instances.md#standalone-kiln-with-tinder), then

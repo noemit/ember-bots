@@ -170,8 +170,8 @@ address:
 - **No certificate needed:** connect both devices to [Tailscale](#direct-tailscale-http-no-proxy-required)
   and enter the `http://<tailscale-ip>:57821` address shown beside **Listening**. Use the numeric
   Tailscale IPv4 address, not a hostname or Wi-Fi address. Keep Tailscale connected on both devices:
-  it encrypts the connection, not HTTP. The 1.28.0 APK is HTTPS-only; for HTTP use the
-  [current preview](android.md#build-a-preview) or the tablet's browser.
+  it encrypts the connection, not HTTP. This requires the 1.29.0 APK or newer.
+  On 1.28.0, open the HTTP address in your browser instead.
 - **Private HTTPS:** use the [configured proxy address](#private-https-with-an-explicit-reverse-proxy).
   Android must trust its certificate. To switch to HTTP, choose **Return to Tailscale HTTP** on
   the desktop and use the new listening address. Switching signs out connected clients. Changing

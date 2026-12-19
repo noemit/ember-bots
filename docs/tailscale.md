@@ -19,7 +19,7 @@ Your bots and files stay on their existing hosts. Keep the desktop computer awak
    Replace `<tailscale-ip>` with the address from step 4. Sign in with the password you set in Ember.
 
 You should see your existing workspace. Bookmark the address for next time. The
-[Android APK](instances.md#android-apk) built from current source accepts the same HTTP address.
+[Android APK](instances.md#android-apk) accepts the same HTTP address starting with 1.29.0.
 The 1.28.0 APK and installation from a browser require private HTTPS. Follow the
 [explicit private HTTPS setup and install guide](instances.md#private-https-with-an-explicit-reverse-proxy)
 for a reviewed reverse proxy, readiness checks and targeted rollback. Ember never enables a public

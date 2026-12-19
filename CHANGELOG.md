@@ -1,12 +1,26 @@
 ## Unreleased
 
+## 1.29.0 — 2026-12-20
+
+Includes Kiln 1.17.0. If you run Kiln separately, update it to use the new custom model settings.
+
 ### Added
-- Connect Vercel AI Gateway once to see the full model catalog and a separate Vercel Token Pass shortlist. Both lists use the same key.
+- Connect Vercel AI Gateway once to see the full catalog and a **Vercel Token Pass** shortlist. Both lists use the same key. Choosing the shortlist does not change billing.
+- Custom OpenAI-compatible providers can discover token limits. In **Settings → Providers**, select a model to override its context and output limits or choose whether it accepts images.
 - The [Android APK](docs/instances.md#android-apk) can connect without a certificate over Tailscale. With both devices connected, enter the HTTP address shown in the desktop's **Settings → Remote access**. Private HTTPS still checks certificates.
 
 ### Changed
 - Ultra Delegator now says what it’s checking and when it’ll report back. While helpers work, one status chip tells you the chat is available for more work.
-- **Helpers** replaces the Tasks tab above the composer. Helpers now stack in compact rows. Open a helper’s chat to read its report, or expand **Inactive Helpers** to find completed work and older idle chats.
+- **Helpers** replaces Tasks above the composer. Each helper has its own face and status, and the folded tab shows who’s working. Open a helper’s chat to read its report. Right-click or long-press **Helpers** and choose **Show inactive helpers** to find completed work and older idle chats.
+- Copy a message at the end of the message, even with details hidden. The left margin is now reserved for read marks.
+
+### Fixed
+- Marking the last unread reply as read keeps your place in long messages. **Jump to latest** stays hidden when you’re already at the bottom.
+- Tinder now generates valid Linux systemd service files for working directories with spaces or literal `%` signs. Existing service files are unchanged.
+
+**Upgrading from before 1.28.0?** Switch bots and defaults that use Google Antigravity to another model before upgrading. The bundled Kiln no longer offers that provider.
+
+**Windows:** The installer and portable ZIP are unsigned. Windows may warn about an unknown publisher. Download updates manually from [Releases](https://github.com/noemit/ember-bots/releases/latest).
 
 ## 1.28.0 — 2026-12-19
 

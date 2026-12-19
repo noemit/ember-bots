@@ -75,7 +75,8 @@ change your read marks.
 The **Helpers** tab above the composer shows who is working on your bot’s behalf. Open a helper to
 read its conversation, answer a question or review its evidence without leaving the main chat.
 
-Open **Inactive Helpers** to see completed assignments and older, idle chats together.
+Right-click or long-press **Helpers** and choose **Show inactive helpers** to see completed
+assignments and older, idle chats together. With the keyboard, focus **Helpers** and press **Shift+F10**.
 **Completed** means the helper explicitly reported finishing, not that the lead bot verified the work.
 Open the helper’s chat for the summary, evidence and remaining limitations. **Inactive** means an
 older chat is quiet without a completion record. Ending a reply, going idle or retrieving a result
