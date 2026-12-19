@@ -140,6 +140,21 @@ Remote access exposes the agent API with a bearer token; it does not serve a web
 Browser access instead serves the desktop workspace on port **57821**, uses its own password,
 and ends when Ember quits. Keep that computer awake. On macOS, closing its window is not quitting.
 
+### Android APK
+
+The APK connects to an Ember desktop, not directly to a standalone Kiln. On the computer,
+set a **Remote access password** in **Settings → Remote access**, configure
+[private HTTPS](#private-https-with-an-explicit-reverse-proxy) and enable browser access.
+Open that address on the phone first to confirm it is reachable and trusted. In Ember on
+Android, enter that same HTTPS address, tap **Connect** and use the remote access password.
+Do not paste a provider key or **Share this Kiln** token. A direct Tailscale HTTP address
+works in a browser, not in the release APK.
+
+The app remembers the computer. Use **Phone app → Sign out** to end the remote session.
+Use Android Back to minimize the app or change computers. Changing computers clears the local
+sign-in and closes the old page. Copy unsent drafts before leaving. The APK needs the computer
+and a network connection; it does not run bots on the phone. Updates are manual.
+
 ### Direct Tailscale HTTP (no proxy required)
 
 1. Connect Tailscale on the desktop and the device you want to use, with a tailnet policy that

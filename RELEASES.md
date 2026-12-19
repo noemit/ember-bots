@@ -23,17 +23,17 @@ still needs its own authorization.
 Standalone Tinder uses the same prefix: [tinder-macos-arm64](https://github.com/noemit/ember-bots/releases/latest/download/tinder-macos-arm64),
 [tinder-windows-x64.exe](https://github.com/noemit/ember-bots/releases/latest/download/tinder-windows-x64.exe),
 [tinder-linux-x64](https://github.com/noemit/ember-bots/releases/latest/download/tinder-linux-x64).
-All **nine** downloads are required before promoting Latest. Windows Tinder is built by the existing
-Windows pipeline; this is not evidence that a current public release contains it.
+These nine desktop and CLI downloads remain required. From **1.28.0**, also require the Android
+APK below (ten downloads total). Do not add it to older releases or advertise a permanent link
+on the website before the first release containing it is Latest.
 
-## Next release: Android
+## Android
 
-The next release also needs a signed Android APK. It is not one of the existing nine downloads.
-Before promotion, establish the Android build target, application ID, signing identity and
-increasing version code. Verify a clean install, an in-place upgrade, and reconnecting to the
-host after backgrounding and a network change on a device. Add the final APK filename and its
-checksum manifest to `scripts/release-assets.mjs` and the download contract before publishing.
-The current desktop audit and a successful phone web install do not verify an APK.
+`Ember-android.apk` is the universal manual download. It uses the desktop's authenticated
+[private HTTPS browser interface](docs/instances.md#android-apk), not a local Kiln.
+See [Android build and device checks](docs/android.md) for the signing key, verification and
+upgrade requirements. Only the release ID `dev.ember.app` is eligible. Never upload the
+preview, a keystore, a Gradle output directory or an unsigned APK.
 
 ## Rules
 
@@ -45,11 +45,12 @@ The current desktop audit and a successful phone web install do not verify an AP
 - Standard updater metadata is `latest-mac.yml`, `latest.yml` (signed Windows only),
   `latest-linux.yml`. Keep generated URLs, sizes, SHA-512 values and associated `.blockmap` filenames.
   Never rename after hashing. Upload every generated external map; AppImage's map is embedded.
-- Include `SHA256SUMS-macos.txt`, `SHA256SUMS-windows.txt`, `SHA256SUMS-linux.txt` covering final
+- Include `SHA256SUMS-macos.txt`, `SHA256SUMS-windows.txt`, `SHA256SUMS-linux.txt` and, starting
+  with 1.28.0, `SHA256SUMS-android.txt` covering final
   downloads, maps and offered channel metadata. Checksums are not code signatures.
 - Published bytes, metadata and tags are immutable. Fix mistakes in the next patch; no `--clobber`.
   Identical filenames across **different releases** are intentional: GitHub scopes assets by tag.
-- Latest promotion waits for all nine downloads, manifests, applicable updater metadata and native
+- Latest promotion waits for all required downloads, manifests, applicable updater metadata and native
   release checks. Missing Windows downloads block promotion; never publish broken advertised links.
 - Signed automatic updates and manual distribution are separate. An owner-approved **unsigned Windows**
   release must be labelled unsigned, may trigger Windows warnings, and is manual-update-only. It must
@@ -67,9 +68,11 @@ including checking the macOS ZIP as well as the DMG. Give the owner Mac commands
 Generate each platform's manifest (example next release; only after separate release authorization):
 
 ```sh
-node scripts/release-assets.mjs checksums release macos 1.27.0 manual
-node scripts/release-assets.mjs checksums release windows 1.27.0 manual
-node scripts/release-assets.mjs checksums release linux 1.27.0 manual
+node scripts/release-assets.mjs checksums release macos 1.28.0 manual
+node scripts/release-assets.mjs checksums release windows 1.28.0 manual
+node scripts/release-assets.mjs checksums release linux 1.28.0 manual
+# Android: sign, verify and generate the manifest together in release/android/
+bun run dist:android
 ```
 
 Run each command on that platform's staging directory, not with absent platforms. For signed Windows
@@ -77,14 +80,15 @@ use `signed` consistently instead of `manual`. Stage only intended assets; unsig
 must exclude generated `latest.yml`. The Windows CI workflow produces manual/test artifacts without
 publishing or enabling updates; native checks and owner approval still precede distribution.
 
-Create an authorized draft with `gh release create v1.27.0 --draft --title 'Ember 1.27.0' --latest=false`
+Create an authorized draft with `gh release create v1.28.0 --draft --title 'Ember 1.28.0' --latest=false`
 and upload the complete verified set without replacing any existing asset. Assemble/download it into
 one otherwise-empty directory and run:
 
 ```sh
-node scripts/release-assets.mjs audit staging 1.27.0 manual
+# Android checks require the SDK, Java and EMBER_ANDROID_CERT_SHA256, not the private key.
+node scripts/release-assets.mjs audit staging 1.28.0 manual
 # Only after native verification and explicit publication approval:
-node scripts/release-assets.mjs promote 1.27.0 manual
+node scripts/release-assets.mjs promote 1.28.0 manual
 ```
 
 Promotion downloads the **actual draft**, verifies required files, metadata SHA-512/size/URLs and all

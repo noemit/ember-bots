@@ -175,8 +175,9 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   `dist/renderer-licenses.md`. Electron Builder copies production dependencies into `app.asar`,
   so keep modules loaded by the main process at runtime in `dependencies`.
 - `RELEASES.md` is the canonical next-release download contract. Build fixed, architecture-correct
-  filenames before metadata hashing; never rename or replace published assets. All nine downloads
-  and audited manifests are required before explicit Latest promotion. Unsigned Windows is only
+  filenames before metadata hashing; never rename or replace published assets. From 1.28.0, all
+  ten downloads (including the signed Android APK) and audited manifests are required before
+  explicit Latest promotion. Unsigned Windows is only
   owner-approved manual distribution, without `latest.yml` or a stable updater marker. Existing
   release tags/builds keep their original names; this work does not authorize publication.
 
@@ -828,6 +829,9 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
 
 ## Remote phone app
 
+- `bun run dist:android:local` builds the preview with a separate app ID. The release APK
+  connects to the desktop browser UI via private HTTPS, not a Kiln token. Keep the Android
+  signing key outside the repository; see `docs/android.md` for the signing and device gates.
 - Browser UI sharing is separate from **Share this Kiln**. Direct Tailscale HTTP remains supported.
   Optional `remoteAccessProxyOrigin` switches the UI listener to numeric loopback; HTTPS trust
   requires that configured origin's exact Host, a loopback socket peer and overwritten HTTPS proto.

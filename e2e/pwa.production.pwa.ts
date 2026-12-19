@@ -206,6 +206,22 @@ test('waiting update obeys the reload guard and activation never reloads automat
   expect(navigations).toEqual([]);
 });
 
+test('installed Android client uses desktop sign-in and logout without installing a second phone shell', async ({ browser }) => {
+  const page = await browser.newPage({ userAgent: 'Mozilla/5.0 (Linux; Android 16) EmberAndroid/1.0.0' });
+  try {
+    await login(page);
+    await page.getByRole('button', { name: /phone app/i }).click();
+    await expect(page.getByText(/Android Back.*change computers/i)).toBeVisible();
+    await expect(page.getByText(/Add to Home Screen/i)).toHaveCount(0);
+    expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(page).toHaveURL(origin + '/remote/login');
+    await expect(page.getByLabel(/password/i)).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});
+
 test('plain HTTP shows install guidance because it is not a secure context', async ({ managedContext: context }) => {
   const page = await context.newPage();
   await page.route('http://ember-insecure.test/**', async route => {

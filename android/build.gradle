@@ -1,0 +1,51 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+def ember = new JsonSlurper().parse(file('../package.json'))
+def (major, minor, patch) = ember.version.tokenize('.').collect { it.toInteger() }
+if (minor >= 1000 || patch >= 1000 || major >= 2100) {
+    throw new GradleException('This version exceeds the Android version code range.')
+}
+
+android {
+    namespace 'dev.ember.app'
+    compileSdk 36
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'dev.ember.app'
+        minSdk 26
+        targetSdk 36
+        versionName ember.version
+        versionCode major * 1000000 + minor * 1000 + patch
+        resValue 'string', 'app_name', 'Ember'
+    }
+    buildTypes {
+        debug {
+            debuggable false
+            applicationIdSuffix '.preview'
+            versionNameSuffix '-preview'
+            resValue 'string', 'app_name', 'Ember Preview'
+        }
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Use the same artwork as the desktop's phone app.
+def phoneIcon = tasks.register('phoneIcon', Copy) {
+    from '../public/pwa-512.png'
+    into layout.buildDirectory.dir('generated/phoneIcon/drawable-nodpi')
+    rename { 'ember.png' }
+}
+android.sourceSets.main.res.srcDir layout.buildDirectory.dir('generated/phoneIcon')
+preBuild.dependsOn phoneIcon
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

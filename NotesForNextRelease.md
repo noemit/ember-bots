@@ -11,6 +11,9 @@ first stray word" earns more than "session naming improved".
 
 ---
 
+- The Android app opens your desktop bots over private HTTPS. It remembers the computer and
+  uses your remote access password, without another model setup or API key. Keep Ember running
+  on the computer. The phone does not run bots or send messages offline.
 - A second computer can open the bots on another computer or container without a second API key,
   model choice or local workspace. Local setup still asks you to pick a model and confirm a folder.
 - Returning to a 10,000-message chat took 55–57 ms instead of 73 ms in two local browser tests.
