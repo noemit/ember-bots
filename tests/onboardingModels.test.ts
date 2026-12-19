@@ -29,6 +29,21 @@ const makeProvider = (id: string, name: string, overrides: Partial<PiProviderInf
 });
 
 describe('onboarding default model dropdown filtering & sorting', () => {
+  test('one Gateway credential unlocks both model lists with the same default model identity', () => {
+    const gateway = 'vercel-ai-gateway';
+    const { models } = piModelsToModelList([
+      { provider: gateway, id: 'amazon/ergo-1.0', name: 'Ergo 1.0' },
+      { provider: gateway, id: 'moonshotai/kimi-k3-fast', name: 'Kimi K3 Fast' },
+    ], undefined);
+    const provider = makeProvider(gateway, 'Vercel AI Gateway');
+    expect(groupOnboardingModels(models, [provider], true)).toEqual([]);
+    const groups = groupOnboardingModels(models, [{ ...provider, credential: 'api_key' }], true);
+    expect(groups.map(group => group.label)).toEqual(['Vercel Token Pass', 'Vercel AI Gateway']);
+    expect(groups[0].models).toEqual([models[0]]);
+    expect(groups[0].models[0]).toBe(groups[1].models[0]);
+    expect(groups[1].models).toEqual(models);
+  });
+
   test('filters strictly to connected providers and sorts providers & models alphabetically', () => {
     const models = [
       makeModel('openai', 'OpenAI', 'gpt-5', 'GPT-5'),

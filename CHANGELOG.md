@@ -1,6 +1,7 @@
 ## Unreleased
 
 ### Added
+- Connect Vercel AI Gateway once to see the full model catalog and a separate Vercel Token Pass shortlist. Both lists use the same key.
 - The [Android APK](docs/instances.md#android-apk) can connect without a certificate over Tailscale. With both devices connected, enter the HTTP address shown in the desktop's **Settings → Remote access**. Private HTTPS still checks certificates.
 
 ## 1.28.0 — 2026-12-19

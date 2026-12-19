@@ -1577,6 +1577,7 @@ const piRequest = async (
     const providerModels = [
       ...(keyed('openrouter') ? OPENROUTER_MODELS : []),
       ...(keyed('deepinfra') ? DEEPINFRA_MODELS : []),
+      ...(keyed('vercel-ai-gateway') ? VERCEL_MODELS : []),
     ];
     return ok({ models: [...models, ...(ollama?.models ?? []).map(id => ({ type: 'chat', id, name: id, provider: 'ollama', api: 'openai-completions', baseUrl: ollama!.baseUrl + '/v1', contextWindow: 8192, maxTokens: 4096, reasoning: false, input: ['text'], cost: { input: 0, output: 0 } })), ...providerModels, ...custom.flatMap(provider => provider.modelIds.map(id => ({ type: 'chat', id, name: id, provider: provider.id, providerName: provider.name, api: 'openai-completions', contextWindow: 8192, maxTokens: 4096, reasoning: false, input: ['text'], cost: { input: 0, output: 0 } })))], default: { provider: 'faux-hearth', modelId: 'glm-5.3-flash' } });
   }
@@ -2454,6 +2455,17 @@ const DEEPINFRA_MODELS = [
   },
 ];
 
+const VERCEL_MODELS = [
+  { id: 'zai/glm-5.3', name: 'GLM 5.3' },
+  { id: 'zai/glm-5.3-flash', name: 'GLM 5.3 Flash' },
+  { id: 'moonshotai/kimi-k3', name: 'Kimi K3' },
+  { id: 'moonshotai/kimi-k3.1-pro', name: 'Kimi K3.1 Pro' },
+  { id: 'deepseek/deepseek-v4.1-flash-1017', name: 'DeepSeek V4.1 Flash 1017' },
+  { id: 'deepseek/deepseek-v4.1-flash-1214', name: 'DeepSeek V4.1 Flash 1214' },
+  { id: 'amazon/ergo-1.0', name: 'Ergo 1.0' },
+  { id: 'moonshotai/kimi-k3-fast', name: 'Kimi K3 Fast' },
+].map(model => ({ ...model, provider: 'vercel-ai-gateway', type: 'chat' }));
+
 // The providers the mock host reports on `/providers`; a credential map backs set/remove.
 const providers = [
   { id: 'faux-hearth', name: 'Faux Harness', signIn: null },
@@ -2463,6 +2475,7 @@ const providers = [
   // by Hearth itself. The mock mirrors the real rows so a saved key can be seen reaching the picker.
   { id: 'openrouter', name: 'OpenRouter', signIn: null },
   { id: 'deepinfra', name: 'DeepInfra', signIn: null },
+  { id: 'vercel-ai-gateway', name: 'Vercel AI Gateway', signIn: null },
   {
     id: 'xai',
     name: 'xAI',

@@ -1,5 +1,6 @@
 import type { PiProviderInfo } from '../piApi';
 import type { ModelOption } from '../types';
+import { groupModelsByProvider } from './modelGroups';
 
 export type OnboardingModelGroup = {
   providerId: string;
@@ -30,23 +31,13 @@ export function groupOnboardingModels(
         })
       : [...models];
 
-  const grouped = new Map<string, { label: string; models: ModelOption[] }>();
-  for (const model of filtered) {
-    const info = byProviderInfo.get(model.providerID);
-    const baseName = model.details?.providerName || info?.name || model.providerID;
-    const label = info && !info.credential && info.envVar ? `${baseName} (environment key)` : baseName;
-    const existing = grouped.get(model.providerID);
-    if (existing) existing.models.push(model);
-    else grouped.set(model.providerID, { label, models: [model] });
-  }
-
-  return [...grouped.entries()]
-    .map(([providerId, entry]) => ({
-      providerId,
-      label: entry.label,
-      models: [...entry.models].sort((a, b) =>
-        a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
-      ),
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+  return groupModelsByProvider(filtered, id => byProviderInfo.get(id)?.name).map(({ id, title, models }) => {
+    const info = byProviderInfo.get(models[0].providerID);
+    const label = info && !info.credential && info.envVar ? `${title} (environment key)` : title;
+    return {
+      providerId: id,
+      label,
+      models: models.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })),
+    };
+  });
 }

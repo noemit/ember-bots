@@ -156,8 +156,18 @@ the credential type beside its name, and **Remove credential** forgets it. Ember
 provider's models in the composer picker once the key is saved and the instance's catalogue refresh
 completes — usually within a second, in the background.
 
-Sign-in is offered only where the flow can finish. Everything else, including both providers below,
+Sign-in is offered only where the flow can finish. Everything else, including the providers below,
 is an API key.
+
+### Vercel AI Gateway and Token Pass
+
+Add **Vercel AI Gateway** once with an AI Gateway or Token Pass key. The model picker shows
+**Vercel Token Pass** for a short list of featured models and **Vercel AI Gateway** for the full
+catalog. Both use the same key. Choose **Refresh** if a featured model is missing from your computer.
+
+The shortlist filters models, not spending. A standard key can fall back to paid Gateway credits.
+To stay within your pass, select **Restrict to Token Pass only** when you
+[create the key in Vercel](https://vercel.com/docs/ai-gateway/token-pass/getting-started).
 
 ### OpenRouter
 

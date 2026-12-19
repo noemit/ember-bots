@@ -13,6 +13,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useStableCallback } from '@/lib/useStableCallback';
 import { effectiveInstanceDefaultModel, withInstanceDefaultModel } from '@/lib/instanceDefaultModel';
+import { TOKEN_PASS, VERCEL_GATEWAY } from '@/lib/modelGroups';
 import {
   piImportOpenCodeProviders,
   piLoadProviders,
@@ -146,7 +147,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
   const search = query.trim().toLowerCase().replace(/[\s_-]+/g, '');
   const catalog = providers?.filter(provider => !provider.custom && provider.id !== 'ollama') ?? [];
   const matches = catalog.filter(provider =>
-    [provider.id, provider.name, provider.id === 'openai-codex' ? 'ChatGPT' : '']
+    [provider.id, provider.name, provider.id === 'openai-codex' ? 'ChatGPT' : '', provider.id === VERCEL_GATEWAY ? TOKEN_PASS.title : '']
       .some(name => name.toLowerCase().replace(/[\s_-]+/g, '').includes(search)));
   const searchField = <div className="space-y-2">
     <input type="search" className="w-full rounded-md border bg-background px-3 py-2 text-base"
@@ -440,7 +441,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
         </div>
       ) : null}
       {confirmation?.catalog && choosingDefault && onDefaultChange ? (
-        <ModelPicker open recentModels={[]} models={confirmation.catalog.models} value={instanceDefaults[endpointId]?.model ? modelRefKey(instanceDefaults[endpointId].model) : DEFAULT_MODEL} defaultModelId={confirmation.catalog.defaultModelId}
+        <ModelPicker open collapseProviders recentModels={[]} models={confirmation.catalog.models} value={instanceDefaults[endpointId]?.model ? modelRefKey(instanceDefaults[endpointId].model) : DEFAULT_MODEL} defaultModelId={confirmation.catalog.defaultModelId}
           instanceDefaultModelId={effectiveInstanceDefaultModel(instanceDefaults[confirmation.endpointId], confirmation.catalog.defaultModelId)}
           onSetInstanceDefault={(model) => onDefaultChange(confirmation.endpointId, withInstanceDefaultModel(instanceDefaults[confirmation.endpointId], model).model)}
           onRefresh={async () => {
@@ -589,8 +590,11 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
                 <Button variant="ghost" disabled={isBusy} onClick={() => { setRemoving(null); setRemoveError(null); }}>Keep credential</Button>
               </div>
             </div> : null}
-            {provider.id === 'vercel-ai-gateway' ? (
-              <p className="mt-1 text-xs text-muted-foreground">Supports Vercel Token Pass and AI Gateway API keys.</p>
+            {provider.id === VERCEL_GATEWAY ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                One key shows both the full AI Gateway catalog and a Vercel Token Pass shortlist.
+                To avoid spending Gateway credits, use a key restricted to Token Pass in Vercel.
+              </p>
             ) : null}
             {!inventory || managing === provider.id ? <>
             {provider.signIn ? (

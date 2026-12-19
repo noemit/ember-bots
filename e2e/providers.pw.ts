@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
- * Both key-only providers end in the same place: a key saved in Settings → Providers, then the
+ * Key-only providers end in the same place: a key saved in Settings → Providers, then the
  * provider's models in the composer picker. The mock host mirrors Hearth's rule — an unkeyed
  * provider contributes nothing to `/models` — so a picker entry here means the credential reached
  * the catalogue, not merely the settings file.
@@ -43,6 +43,37 @@ const findModel = async (picker: Locator, name: string, absent = false) => {
   if (absent) await expect(row).toHaveCount(0);
   else await expect(row.first()).toBeVisible();
 };
+
+test('one Vercel key offers both lists and saves the real Gateway model as the default', async ({ page }, testInfo) => {
+  await providersTab(page);
+  await page.getByRole('button', { name: 'Add provider', exact: true }).click();
+  const add = page.getByRole('dialog', { name: 'Add provider' });
+  await add.getByRole('searchbox').fill('Token Pass');
+  await add.getByRole('button', { name: /Vercel AI Gateway/ }).click();
+  const field = page.getByLabel('API key for Vercel AI Gateway', { exact: true });
+  await field.fill('mock-vercel-key');
+  await field.press('Enter');
+  await page.getByRole('button', { name: 'Choose default model' }).click();
+
+  const picker = page.getByRole('dialog', { name: 'Choose a model' });
+  const pass = picker.getByRole('button', { name: /Vercel Token Pass\s*7/i });
+  const full = picker.getByRole('button', { name: /Vercel AI Gateway\s*8/i });
+  await expect(pass).toHaveAttribute('aria-expanded', 'true');
+  await expect(full).toHaveAttribute('aria-expanded', 'false');
+  await expect(picker.getByRole('button', { name: 'Kimi K3 Fast', exact: true })).toHaveCount(0);
+  await picker.screenshot({ path: testInfo.outputPath('token-pass.png') });
+  await full.click();
+  await expect(picker.getByRole('button', { name: 'Kimi K3 Fast', exact: true })).toBeVisible();
+  await picker.getByRole('searchbox').fill('token pass');
+  await expect(picker.locator('[data-model-key]')).toHaveCount(7);
+  await picker.getByRole('button', { name: 'Kimi K3.1 Pro', exact: true }).dblclick();
+  await expect.poll(() => page.evaluate(async () => (await window.ember.getSettings()).instanceDefaults['pi:hearth']?.model))
+    .toEqual({ providerID: 'vercel-ai-gateway', modelID: 'moonshotai/kimi-k3.1-pro' });
+
+  const composerPicker = await openPicker(page);
+  await expect(composerPicker.getByRole('region', { name: 'Model details' })).toContainText('moonshotai/kimi-k3.1-pro');
+  await expect(composerPicker.getByRole('button', { name: /Vercel Token Pass/i })).toHaveAttribute('aria-expanded', 'true');
+});
 
 test('a DeepInfra key can be saved and its models reach the picker', async ({ page }) => {
   await providersTab(page);
