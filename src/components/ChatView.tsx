@@ -1578,7 +1578,7 @@ function ChatView({
           style={{ backgroundImage: cornerTint }}
         />
       ) : null}
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <AnimatePresence mode="popLayout" initial={connection.connected}>
         {session ? (
           <motion.div
@@ -1696,7 +1696,7 @@ function ChatView({
         <div className="flex-none">
           <div data-composer-extras className="flex min-w-0 flex-col gap-2 px-2.5 py-2 empty:hidden sm:px-3">
             {draftInstance ? (
-              <div className="flex items-center gap-1.5 px-0.5" aria-label="New bot options">
+              <div className="flex min-w-0 items-center gap-1.5 px-0.5" aria-label="New bot options">
                 {/* Starting a session freezes its destination: the request is already out, so an
                     editable row would invite edits that change nothing. It thaws on failure,
                     because that is when changing the folder is the fix. */}
@@ -1740,7 +1740,7 @@ function ChatView({
                   />
                 </React.Suspense>
                 <div className="flex-1" />
-                <Button variant="ghost" size="icon-sm" className="size-7" onClick={onCancelNewSession} aria-label="Cancel new bot">
+                <Button variant="ghost" size="icon-sm" className="size-7 flex-none" onClick={onCancelNewSession} aria-label="Cancel new bot">
                   <X />
                 </Button>
               </div>

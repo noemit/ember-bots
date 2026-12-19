@@ -39,12 +39,13 @@ export function NewBotEmptyState({
   return (
     <motion.div
       key={newSessionInstanceId ? `new-${newSessionInstanceId}` : 'empty'}
-      className="flex flex-1 flex-col items-center justify-start gap-3 overflow-y-auto py-4 text-muted-foreground sm:justify-center"
+      className="flex min-h-0 min-w-0 flex-1 flex-col items-center overflow-y-auto px-4 py-4 text-muted-foreground"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.16 }}
     >
+      <div className="my-auto flex w-full flex-col items-center gap-3">
       {draftInstance ? (
         <>
           <button
@@ -171,6 +172,7 @@ export function NewBotEmptyState({
           <span className="text-[13px]">Pick a session, or start a new bot.</span>
         </>
       )}
+      </div>
     </motion.div>
   );
 }

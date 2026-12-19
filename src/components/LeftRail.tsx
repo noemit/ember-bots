@@ -693,7 +693,7 @@ export default function LeftRail({
         // Collapsible: the study’s 272px rail, a compact dock, or about half the window so a row can show the
         // latest message. The ceiling keeps the text at a readable measure.
         'md:transition-[width] md:duration-200',
-        mode === 'wide' ? 'md:w-[min(50vw,760px)]' : mode === 'mini' ? 'md:w-[var(--mini-rail-width)]' : 'md:w-[272px]',
+        mode === 'wide' ? 'md:w-[min(calc(100vw-420px),50vw,760px)]' : mode === 'mini' ? 'md:w-[var(--mini-rail-width)]' : 'md:w-[272px]',
         mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
       )}
     >

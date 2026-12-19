@@ -618,7 +618,11 @@ export default function App() {
       });
     apply();
     window.addEventListener('resize', apply);
-    return () => window.removeEventListener('resize', apply);
+    window.visualViewport?.addEventListener('resize', apply);
+    return () => {
+      window.removeEventListener('resize', apply);
+      window.visualViewport?.removeEventListener('resize', apply);
+    };
   }, [settings.conversationFontSize, settings.composerSize, settings.interfaceSize]);
 
   React.useEffect(() => {
