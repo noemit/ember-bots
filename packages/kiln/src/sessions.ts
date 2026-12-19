@@ -36,7 +36,7 @@ import { registerAgentWithSuffix } from "./agents";
  * spawn, one more nudge toward a loop.
  */
 export const WORKER_INSTRUCTIONS =
-  "You own the delegated task in your brief, shown in Ember as a Task. Work toward that concrete outcome. " +
+  "You own the delegated task in your brief, shown under Helpers in Ember. Work toward that concrete outcome. " +
   "For default explicit tasks, call session complete " +
   "with task (the current version from session status without a name), summary, evidence and remaining limitations (say none when appropriate); a final reply or idle run does not complete the task. " +
   "Done is your completion claim, not coordinator verification. A blocker is not completion: use session report with outcome blocked, incomplete, or handoff-needed, plus task, summary, evidence and remaining next steps. It pauses this assignment without marking Done. " +
@@ -682,7 +682,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 /** Shared vocabulary for the direct tool schema and the default agent system prompt. */
 export const TASK_GUIDANCE =
-  "Manage delegated tasks, shown as Tasks in Ember. Each task runs in a worker conversation. " +
+  "Manage delegated tasks, shown under Helpers in Ember. Each task runs in a worker conversation. " +
   "Spawn with a concrete outcome; use complete when that outcome is delivered. Ending a reply does not complete a default worker task. " +
   "Reopen for corrections; create a new task with spawn for unrelated work. ";
 
@@ -1356,7 +1356,7 @@ export const SessionTool = defineTool({
     return reply(
       `Started worker "${sessionTitle}" (conversation ${created.id}; status ${settled.status}). ` +
         ((report ?? "thread") === "thread"
-          ? "It appears in Tasks. Use wait to register a continuation and release this turn, results for its outcome, or read for evidence. "
+          ? "It appears under Helpers. Use wait to register a continuation and release this turn, results for its outcome, or read for evidence. "
           : "Its result follows the legacy report delivery policy. Use results to read it. ") +
         `Refer to it as ${name}.`,
       created.id

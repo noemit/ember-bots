@@ -620,9 +620,9 @@ describe('QuestionAnswerComposer and ChatView Spec Q integration', () => {
         text: 'Verify checksums first',
       });
 
-      // 3. Switching to Tasks tab temporarily restores main chat composer while keeping question draft.
+      // 3. Switching to Helpers temporarily restores the main composer while keeping the question draft.
       await React.act(async () => {
-        (reactPropsOf(tabNamed('Tasks')!).onClick as () => void)();
+        (reactPropsOf(tabNamed('Helpers')!).onClick as () => void)();
       });
       expect(mainComposer()).toBeDefined();
       expect(mainComposer()!.value).toBe('My working chat draft');

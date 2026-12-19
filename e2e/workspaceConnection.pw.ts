@@ -107,7 +107,7 @@ test('trays sit above the composer without moving the input or active bot', asyn
   const column = page.locator('main[data-session-key="pi:hearth::16"]');
   const band = column.locator('[data-connection-composer]');
   const extras = column.locator('[data-composer-extras]');
-  await expect(extras.getByRole('tab', { name: /Tasks/ })).toBeVisible();
+  await expect(extras.getByRole('tab', { name: /^Helpers/ })).toBeVisible();
   await expect(band.getByRole('tab')).toHaveCount(0);
   const expanded = (await band.boundingBox())!;
   const above = (await extras.boundingBox())!;

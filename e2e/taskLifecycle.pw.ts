@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 for (const narrow of [false, true]) {
-  test(`Tasks keeps explicit outcomes and accessible Completed source chats (${narrow ? 'narrow' : 'desktop'})`, async ({ page }, testInfo) => {
+  test(`Helpers groups inactive chats and keeps reports in the source chat (${narrow ? 'narrow' : 'desktop'})`, async ({ page }, testInfo) => {
     await page.goto('/?fixture=task-lifecycle&noDock');
     await page.getByRole('button', { name: /Crew: auth refactor/ }).first().click();
     if (narrow) await page.setViewportSize({ width: 700, height: 900 });
     const leader = page.locator('main[data-session-key="pi:hearth::16"]');
-    const tasks = leader.getByRole('tab', { name: /Tasks/ });
+    const tasks = leader.getByRole('tab', { name: /^Helpers/ });
     await expect(tasks).toBeVisible();
     await expect(tasks).toContainText('active');
     if (await tasks.getAttribute('aria-selected') !== 'true' || !await leader.getByRole('button', { name: 'Parse config outcome', exact: true }).isVisible()) await tasks.click();
@@ -20,38 +20,37 @@ for (const narrow of [false, true]) {
     await expect(leader.locator('[data-task-id="93:1"]')).toContainText('Blocked');
     await expect(leader.locator('[data-task-id="95:1"]')).toContainText('Failed');
     await expect(leader.locator('[data-task-id="95:1"]')).not.toContainText('Stopped');
-    const done = leader.getByRole('button', { name: 'Completed 1', exact: true });
-    await expect(done).toHaveAttribute('aria-expanded', 'false');
+    const toggle = leader.getByRole('button', { name: /^Inactive Helpers/ });
+    await expect(toggle).toHaveText('Inactive Helpers (2)');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(leader.getByRole('button', { name: 'Publish migration guide', exact: true })).toHaveCount(0);
-    await done.focus();
+    await toggle.focus();
     await page.keyboard.press('Enter');
-    await expect(done).toHaveAttribute('aria-expanded', 'true');
-    const doneGroup = leader.getByRole('group', { name: 'Completed tasks', exact: true });
-    await expect(doneGroup).toContainText('not coordinator verification');
-    const source = doneGroup.getByRole('button', { name: 'Publish migration guide', exact: true });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const inactive = leader.getByRole('list', { name: 'Inactive Helpers', exact: true });
+    await expect(inactive.getByRole('button', { name: 'Legacy finished chat', exact: true })).toHaveAccessibleDescription('Inactive');
+    await expect(inactive).not.toContainText(/coordinator verification|Outcome details|Migration guide is ready/);
+    const source = inactive.getByRole('button', { name: 'Publish migration guide', exact: true });
     await expect(source).toHaveAttribute('title', /Open source chat.*Completed/);
-    const outcome = doneGroup.locator('details');
-    await expect(outcome).not.toHaveAttribute('open');
-    await outcome.locator('summary').click();
-    await expect(outcome).toHaveAttribute('open');
-    await expect(outcome.locator('dd').nth(1)).toHaveText('docs/migration.md');
-    await expect(outcome.locator('dd').nth(2)).toHaveText('Manual review remains.');
-    await source.scrollIntoViewIfNeeded();
     await expect(source).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath('tasks-done-expanded.png') });
     await source.click();
     const dialog = page.getByRole('dialog').filter({ has: page.locator('main[data-session-key="pi:hearth::90"]') });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('log', { name: 'Conversation' })).toContainText('Final reply exists');
+    const log = dialog.getByRole('log', { name: 'Conversation' });
+    await expect(log).toContainText('Final reply exists');
+    const report = log.getByRole('region', { name: 'Helper report' });
+    await expect(report).toContainText('Migration guide is ready.');
+    await expect(report).toContainText('docs/migration.md');
+    await expect(report).toContainText('Manual review remains.');
+    await expect(report).toBeInViewport();
     await page.keyboard.press('Escape');
     await expect(source).toBeFocused();
-    await done.click();
-    await expect(done).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(source).toHaveCount(0);
     await expect(idle).toBeVisible();
-    const previous = leader.getByRole('button', { name: /previous/ });
-    await previous.click();
-    await expect(leader.getByRole('button', { name: 'Legacy finished chat', exact: true })).toBeVisible();
+    await expect(leader.getByRole('button', { name: 'Legacy finished chat', exact: true })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('tasks-shelf.png') });
     await tasks.click();
     await expect(leader.getByRole('button', { name: 'Parse config outcome', exact: true })).toHaveCount(0);
@@ -73,8 +72,9 @@ for (const narrow of [false, true]) {
     await expect(completingDialog).toBeVisible();
     await expect(leader.locator('[data-task-id="91:1"]')).toHaveCount(0);
     await expect(completingDialog.getByRole('log', { name: 'Conversation' })).toContainText('Final reply exists');
+    await expect(completingDialog.getByRole('region', { name: 'Helper report' })).toContainText('Explicitly complete now');
     await page.keyboard.press('Escape');
-    await expect(leader.getByRole('button', { name: 'Completed 2', exact: true })).toBeVisible();
+    await expect(toggle).toHaveText('Inactive Helpers (3)');
     await expect(idle).toHaveCount(0);
     // Reopening creates another assignment identity and returns it to active, without human-needed copy.
     await page.evaluate(async () => {
@@ -84,6 +84,9 @@ for (const narrow of [false, true]) {
     });
     await expect(leader.locator('[data-task-id="91:2"]')).toContainText('Waiting');
     await expect(leader.locator('[data-task-id="91:2"]')).not.toContainText('Waiting for you');
-    await expect(leader.getByRole('button', { name: 'Completed 1', exact: true })).toBeVisible();
+    await expect(toggle).toHaveText('Inactive Helpers (2)');
+    await leader.getByRole('button', { name: 'Review revised outcome', exact: true }).click();
+    await expect(completingDialog).toBeVisible();
+    await expect(completingDialog.getByRole('region', { name: 'Helper report' })).toHaveCount(0);
   });
 }

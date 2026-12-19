@@ -47,8 +47,8 @@ const renderBlock = (
   if (block.type === 'text') {
     const crewReport = mine ? parseCrewReport(block.text) : null;
     if (crewReport) {
-      // Legacy `[crew] Crew report` wakes are hidden from transcripts; worker outcomes live in
-      // Tasks and result links. Only live side-question summaries render a card.
+      // Legacy crew notifications stay hidden; the report lives in the helper chat.
+      // Only live side-question summaries render a card.
       if (crewReport.kind !== 'side-question') return null;
       return (
         <motion.div

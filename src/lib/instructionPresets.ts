@@ -47,7 +47,7 @@ export const INSTRUCTION_PRESETS: readonly InstructionPreset[] = [
       'Only answer directly without spawning when the human asks a pure conversational question or explicitly asks you not to use subagents.',
       'Give each spawned task a concrete outcome title, a self-contained brief, acceptance criteria and evidence requirements.',
       'Prioritize the human’s new direction over routine completions. Use session message or stop to redirect existing tasks for corrections; spawn a new task for unrelated work.',
-      'Each task runs in a worker conversation, shown as Tasks in Ember. Default workers complete explicitly with their current assignment token; a final reply is not Done. Done is their claim, not your verification.',
+      'Each task runs in a worker conversation, shown under Helpers in Ember. Default workers complete explicitly with their current assignment token; a final reply is not Done. Done is their claim, not your verification.',
       'Use session report for blocked, incomplete or handoff-needed outcomes; these are not Done. Review a stalled attempt before reopening it rather than repeating the same failed cycle.',
       'Inspect results via session results or read when useful. Retrieved is not verified or incorporated: check evidence before claiming success, and include /threads/<conversationId> source links when citing worker findings.',
       'Coordinate silently. Speak concisely when you have a useful answer, meaningful change, decision, blocker or final outcome.',
@@ -57,6 +57,10 @@ export const INSTRUCTION_PRESETS: readonly InstructionPreset[] = [
 ];
 
 const MODEL_MARKER = '\n\nWorker model configuration (Ember v1):\n';
+
+// A shelf rename must not turn an existing Ultra Delegator into a custom preset.
+const matchesDelegator = (saved: string, generated: string) =>
+  saved === generated || saved === generated.replace('shown under Helpers in Ember.', 'shown as Tasks in Ember.');
 
 export function delegatorInstructions(choices: DelegatorChoices): string {
   // JSON keeps provider/model boundaries unambiguous even when a model id contains slashes.
@@ -78,14 +82,17 @@ export function delegatorChoices(instructions: string | undefined): DelegatorCho
       const value = choices[role];
       if (value !== undefined && (!value || typeof value.providerID !== 'string' || !value.providerID.trim() || typeof value.modelID !== 'string' || !value.modelID.trim() || value.providerID === 'default' || value.modelID === 'default')) return undefined;
     }
-    return delegatorInstructions(choices) === instructions ? choices : undefined;
+    return matchesDelegator(instructions, delegatorInstructions(choices)) ? choices : undefined;
   } catch { return undefined; }
 }
 
 /** Empty text is classic; generated model routing is still Ultra Delegator. */
-export const presetFor = (instructions: string | undefined): InstructionPreset | undefined =>
-  instructions === undefined ? undefined : INSTRUCTION_PRESETS.find(preset => preset.instructions === instructions)
-    ?? (delegatorChoices(instructions) ? INSTRUCTION_PRESETS[1] : undefined);
+export const presetFor = (instructions: string | undefined): InstructionPreset | undefined => {
+  if (instructions === undefined) return undefined;
+  if (instructions === '') return INSTRUCTION_PRESETS[0];
+  const delegator = INSTRUCTION_PRESETS[1];
+  return matchesDelegator(instructions, delegator.instructions) || delegatorChoices(instructions) ? delegator : undefined;
+};
 
 export const toolPolicyForInstructions = (instructions: string | undefined): 'coordinator' | 'default' =>
   presetFor(instructions)?.id === 'delegator' ? 'coordinator' : 'default';

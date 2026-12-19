@@ -230,7 +230,7 @@ export function useShelfSections({
         ? [
             {
               id: 'crew' as const,
-              label: 'Tasks',
+              label: 'Helpers',
               summary: threadStatus.summary,
               summaryLabel: threadStatus.detail,
               count: threadStatus.total,

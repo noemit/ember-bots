@@ -1199,7 +1199,7 @@ function ChatView({
         repairHalt={pane.repairHalt}
         onLoadEarlier={pane.onLoadEarlier}
         onCompact={pane.onCompact}
-        compactionSession={session ?? undefined}
+        session={session ?? undefined}
         compacting={compacting}
         fetchNotice={pane.messages.length === 0 ? fetchNotice : undefined}
         permissions={pane.permissions}

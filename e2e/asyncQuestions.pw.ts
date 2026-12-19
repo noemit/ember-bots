@@ -208,7 +208,7 @@ test('answer mode keeps a single composer and preserves drafts across tasks, tab
   await answerComposer.getByRole('button', { name: 'Keep', exact: true }).click();
   const note = 'Preserve backup snapshot until post-deploy verification finishes completely';
   await answerComposer.getByRole('textbox', { name: 'Add a note' }).fill(note);
-  await leader.getByRole('tab', { name: /Tasks/ }).click();
+  await leader.getByRole('tab', { name: /^Helpers/ }).click();
   await expect(chatInput).toHaveValue('Draft stays intact');
   await expect(chatInput).toBeInViewport();
 

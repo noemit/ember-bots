@@ -6,12 +6,12 @@ export type ShelfSectionId = 'queue' | 'notes' | 'crew' | 'processes' | 'questio
 
 export type ShelfSection = {
   id: ShelfSectionId;
-  /** What the tab says: "Queue", "For later", "Crew", "Processes". */
+  /** What the tab says: "Queue", "For later", "Helpers", "Processes". */
   label: string;
   count: number;
   /** Optional compact status in place of the total. */
   summary?: string;
-  /** The summary spoken in full: "3 of 8 threads running · 1 needs you" beats a bare "3 / 8". */
+  /** The summary spoken in full: "3 of 8 helpers running · 1 needs you" beats a bare "3 / 8". */
   summaryLabel?: string;
   /** Something in here is waiting on the human (a worker needing input, a failed row). */
   alert?: boolean;

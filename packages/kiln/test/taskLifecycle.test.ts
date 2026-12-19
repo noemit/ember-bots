@@ -42,7 +42,7 @@ describe('explicit worker task lifecycle', () => {
     expect(Sessions.tools.map(tool => tool.name)).toEqual(['session']);
     const prompt = Sessions.sections[0].render({} as never, context) as string;
     for (const text of [SessionTool.description, prompt]) {
-      expect(text).toMatch(/Tasks in Ember/);
+      expect(text).toMatch(/Helpers in Ember/);
       expect(text).toMatch(/task runs in a worker conversation/);
       expect(text).toMatch(/reopen.*correction/i);
       expect(text).toMatch(/spawn for unrelated work/);

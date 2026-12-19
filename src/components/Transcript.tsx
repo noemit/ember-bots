@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useStableCallback } from '@/lib/useStableCallback';
 import { cn } from '@/lib/utils';
 import { deriveActivityLabel } from '../lib/activityLabel';
+import { taskIsDone, taskIsUnfinished } from '../lib/crew';
 import { galleryForConversation, sameGallery, type ViewerImage } from '../lib/gallery';
 import { messageNavigationAction } from '../lib/messageNavigation';
 import { entryOrdinal } from '../lib/piMapping';
@@ -110,7 +111,7 @@ type Props = {
    * that is already known to fail.
    */
   repairHalt?: RepairHalt | null;
-  compactionSession?: Session;
+  session?: Session;
   onCompact?: () => void;
   compacting?: boolean;
   permissions: PermissionRequest[];
@@ -218,7 +219,7 @@ function Transcript({
   onLoadEarlier,
   repairHalt = null,
   onCompact,
-  compactionSession,
+  session,
   compacting = false,
   permissions,
   questions,
@@ -940,6 +941,9 @@ function Transcript({
   });
 
   const last = messages[messages.length - 1];
+  // Kiln can save a report without a final text reply. It belongs to the current
+  // assignment, not to the message history or its read marks.
+  const report = session && (taskIsDone(session) || taskIsUnfinished(session)) ? session.task?.completion : undefined;
   const busy = isTurnLive({ sending, state, last });
 
   /**
@@ -1257,6 +1261,16 @@ function Transcript({
             })}
             </div>
 
+            {report ? (
+              <section key={report.requestId} aria-label="Helper report" className="min-w-0 space-y-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {last?.role !== 'assistant' || !last.text.includes(report.summary) ? (
+                  <p className="conversation-prose">{report.summary}</p>
+                ) : null}
+                <p className="text-xs text-muted-foreground">Evidence: {report.evidence}</p>
+                <p className="text-xs text-muted-foreground">{(report.outcome ?? 'done') === 'done' ? 'Remaining' : 'Next steps'}: {report.remaining}</p>
+              </section>
+            ) : null}
+
             {permissions.map((request) => (
               <PermissionCard
                 key={request.id}
@@ -1310,8 +1324,8 @@ function Transcript({
                     activity && 'animate-pulse'
                   )}
                 />
-                {compactionSession && onCompact ? (
-                  <ContextCompactionStatus key={seed} session={compactionSession} host={instanceLabel ?? 'Your computer'}
+                {session && onCompact ? (
+                  <ContextCompactionStatus key={seed} session={session} host={instanceLabel ?? 'Your computer'}
                     onCompact={onCompact} turnBusy={busy || blocked} compacting={compacting}>
                     {activity ? <ActivityLabel label={activity} since={activeSince} /> : botWaitingLabel}
                   </ContextCompactionStatus>
@@ -1330,7 +1344,7 @@ function Transcript({
 
           <SessionStatusLine status={statusLine} className="-mt-0.5 pl-9 pr-5 sm:pl-10 sm:pr-7" />
 
-          {messages.length === 0 && !blocked && !activity ? (
+          {messages.length === 0 && !blocked && !activity && (!report || messagesStatus !== 'ready') ? (
             <div className="flex flex-col items-center gap-2 py-16 text-center text-[12px] text-muted-foreground">
               {messagesStatus === 'loading' ? (
                 <div className="flex w-full max-w-md flex-col items-center gap-3">

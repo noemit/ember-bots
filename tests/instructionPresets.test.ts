@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { INSTRUCTION_PRESETS, presetFor, delegatorInstructions, delegatorChoices } from '../src/lib/instructionPresets';
+import { INSTRUCTION_PRESETS, presetFor, delegatorInstructions, delegatorChoices, toolPolicyForInstructions } from '../src/lib/instructionPresets';
 import retired from './fixtures/retiredInstructionTexts.json';
 
 const text = INSTRUCTION_PRESETS[1].instructions;
@@ -35,6 +35,17 @@ describe('standing instruction presets', () => {
     expect(delegatorChoices(delegatorInstructions({}))).toEqual({});
     text.split('\n').forEach((line, i) => expect(line.startsWith(`${i + 1}. `)).toBe(true));
     expect(text.length).toBeLessThan(3500);
+  });
+
+  test('the Helpers rename preserves existing Ultra Delegator models and policy, not edited prose', () => {
+    const choices = { harder: { providerID: 'provider', modelID: 'model' } };
+    const oldText = text.replace('shown under Helpers in Ember.', 'shown as Tasks in Ember.');
+    expect(oldText).not.toBe(text);
+    const saved = delegatorInstructions(choices).replace(text, oldText);
+    expect(toolPolicyForInstructions(oldText)).toBe('coordinator');
+    expect(toolPolicyForInstructions(saved)).toBe('coordinator');
+    expect(delegatorChoices(saved)).toEqual(choices);
+    expect(presetFor(saved + ' Custom text')).toBeUndefined();
   });
 
   test('coordination keeps durable continuation, explicit completion and evidence rules', () => {

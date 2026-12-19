@@ -67,8 +67,8 @@ test('a direct thread question is answerable in the leader and routes only to it
   ]);
   await expect(page.getByTestId('thread-session-modal')).toHaveCount(0);
   await expectLeaderRetained(page, savedWorkspace);
-  // Settled threads move behind Previous; their source remains openable there.
-  await leader.getByRole('button', { name: /\+1 previous/ }).click();
+  // A settled helper's source remains openable.
+  await leader.getByRole('button', { name: 'Inactive Helpers (1)', exact: true }).click();
   // The host's resulting reply belongs to the worker, not the leader transcript.
   await leader.getByRole('button', { name: 'Migrate schema', exact: true }).click();
   const worker = page.getByTestId('thread-session-modal').locator('main[data-session-key="pi:hearth::18"]');

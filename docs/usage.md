@@ -70,11 +70,17 @@ source in both directions, without marking either read. Selections that cannot b
 are refused rather than attached to the wrong passage. Internal thread-result retrieval does not
 change your read marks.
 
-## Tasks
+## Helpers
 
-The **Tasks** shelf shows the root chat’s assigned work in one flat list. Open a row to read its source conversation, answer a question or follow its evidence without leaving the main chat. Completed tasks fold under **Done**; older crews remain readable too.
+The **Helpers** tab above the composer shows who is working on your bot’s behalf. Open a helper to
+read its conversation, answer a question or review its evidence without leaving the main chat.
 
-Done means the worker explicitly reported its assigned purpose complete, with an outcome, evidence and remaining limitations. It does not mean the coordinator verified that claim. Ending a reply, going idle or retrieving a result never completes a new task. A correction can reopen the same assignment; a different purpose belongs in a new task. An answer to an older question does not silently reopen a completed assignment.
+Open **Inactive Helpers** to see completed assignments and older, idle chats together.
+**Completed** means the helper explicitly reported finishing, not that the lead bot verified the work.
+Open the helper’s chat for the summary, evidence and remaining limitations. **Inactive** means an
+older chat is quiet without a completion record. Ending a reply, going idle or retrieving a result
+never completes a new task. A correction can reopen the same assignment; a different purpose belongs
+in a new task. An answer to an older question does not silently reopen a completed assignment.
 
 Task retrieval and navigation never acknowledge messages on your behalf.
 
@@ -132,9 +138,9 @@ reopening nor compaction repeats the notice. No replacement worker is started au
 Notifications do not impose a spawn cooldown; independent burst-rate and hourly-budget safeguards remain.
 
 A worker can report **Blocked**, **Incomplete**, or **Handoff needed** instead of claiming completion.
-These outcomes pause the assignment without marking it Done. They remain visible in Tasks, outside
-Completed, with evidence and next steps under **Outcome details**. Open the source chat to review the
-work before deciding whether to continue it or assign a fresh worker. An unanswered question alone
+These outcomes pause the assignment without marking it complete. They remain visible in **Helpers**,
+outside **Inactive Helpers**. Open the helper’s chat to review the evidence and next steps
+before deciding whether to continue the work or assign a fresh helper. An unanswered question alone
 still follows the normal Questions flow; an unfinished outcome never silently resumes work when a
 previous question receives an answer.
 
