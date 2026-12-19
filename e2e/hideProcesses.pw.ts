@@ -25,7 +25,7 @@ test('hiding a bot stops its own programs and its worker’s, not another chat�
   await rail.getByRole('button', { name: /Habit onboarding QA/ }).first().click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Hide session', exact: true }).click();
   // Busy crews ask first; this one is idle, so the hide lands straight away.
-  await expect(page.getByText('Session hidden.')).toBeVisible();
+  await expect(page.getByTestId('window-toolbar').getByText('Session hidden.')).toBeVisible();
   await expect(row).toHaveCount(0);
 
   // The bot's own program is stopped, politely. Its worker's program is a separate list row, and
@@ -86,11 +86,12 @@ test('unhiding starts nothing back up', async ({ page }) => {
   const rail = page.locator('aside');
   await rail.getByRole('button', { name: /Habit onboarding QA/ }).first().click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Hide session', exact: true }).click();
-  await expect(page.getByText('Session hidden.')).toBeVisible();
+  const toolbar = page.getByTestId('window-toolbar');
+  await expect(toolbar.getByText('Session hidden.')).toBeVisible();
   const stoppedOnce = (await stops(page)).length;
   // Undo is the same restore path as "Unhide session" in Hidden sessions, from where the row is now.
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByText('Session unhidden.')).toBeVisible();
+  await toolbar.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(toolbar.getByText('Session unhidden.')).toBeVisible();
   // No new stop, and — the point — no start: the API has no "start processes" route to call.
   await page.waitForTimeout(500);
   expect((await stops(page)).length).toBe(stoppedOnce);

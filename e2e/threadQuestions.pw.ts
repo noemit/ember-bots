@@ -43,7 +43,7 @@ async function expectLeaderRetained(page: Page, savedWorkspace: Awaited<ReturnTy
   await expect(leader).toHaveAttribute('data-retention-probe', 'original');
   await expect(leader.locator('textarea')).toHaveValue('Keep my leader draft while I answer');
   await expect.poll(() => workspace(page)).toEqual(savedWorkspace);
-  await expect(page.locator('[data-active-chat]')).toContainText('Crew: auth refactor');
+  await expect(leader.locator('header[data-active=true]')).toContainText('Crew: auth refactor');
 }
 
 test('a direct thread question is answerable in the leader and routes only to its worker', async ({ page }, testInfo) => {

@@ -8,7 +8,6 @@
  * warning for anything missing. The record is client-side only; it never fights the server.
  */
 import type { ChatMessage } from '../types';
-import { outgoingMessageSignature } from './transcriptReconciliation';
 
 export type SentRecord = { id: string; text: string; at: number };
 export type SentLedger = Map<string, SentRecord[]>;
@@ -35,9 +34,6 @@ export const recordSent = (ledger: SentLedger, key: string, record: SentRecord):
   ledger.set(key, list);
 };
 
-/** The outgoing signature of a text-only user message, for matching a server copy. */
-const signatureOfText = (text: string): string => JSON.stringify([text, []]);
-
 /**
  * Sent messages that are past the grace period and no longer present in the transcript — by id or
  * by outgoing shape — so nothing on the wire corroborates them any more. Prunes records older than
@@ -60,17 +56,42 @@ export const missingSent = (
   if (fresh.length !== list.length) ledger.set(key, fresh);
   if (fresh.length === 0) return [];
 
-  const ids = new Set(messages.map((message) => message.id));
-  const signatures = new Set(
-    messages.map((message) => outgoingMessageSignature(message)).filter((value): value is string => value !== null)
-  );
-  return fresh.filter((record) => {
+  const candidates = new Map<string, SentRecord>();
+  const needed = new Map<string, number>();
+  for (const record of fresh) {
     const age = now - record.at;
-    if (age < SENT_LEDGER_GRACE_MS) return false;
+    if (age < SENT_LEDGER_GRACE_MS) continue;
     // Still pending, and young enough that its echo is plausibly on the way.
-    if (pendingIds.has(record.id) && age < PENDING_SEND_TTL_MS) return false;
-    if (ids.has(record.id)) return false;
-    if (signatures.has(signatureOfText(record.text))) return false;
-    return true;
-  });
+    if (pendingIds.has(record.id) && age < PENDING_SEND_TTL_MS) continue;
+    candidates.set(record.id, record);
+    needed.set(record.text, (needed.get(record.text) ?? 0) + 1);
+  }
+  if (!candidates.size) return [];
+
+  // One row covers one send. Reserve exact ids (including sends still in grace)
+  // before matching anonymous echoes by text, without indexing the whole chat.
+  const reserved = fresh.length === candidates.size ? null : new Set(fresh.map(record => record.id));
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    const direct = candidates.get(message.id);
+    if (direct) candidates.delete(message.id);
+    else if (message.role !== 'user' || reserved?.has(message.id)) continue;
+    const text = direct?.text ?? message.text;
+    const count = needed.get(text);
+    if (!count || (!direct && message.parts.some(part => part.type === 'file'))) continue;
+    if (count === 1) needed.delete(text);
+    else needed.set(text, count - 1);
+    if (!needed.size) return [];
+  }
+
+  // Server-assigned ids confirm identical prompts in send order.
+  const missing: SentRecord[] = [];
+  for (let i = fresh.length - 1; i >= 0; i--) {
+    const record = fresh[i];
+    const count = needed.get(record.text);
+    if (!count || !candidates.has(record.id)) continue;
+    missing.push(record);
+    needed.set(record.text, count - 1);
+  }
+  return missing.reverse();
 };

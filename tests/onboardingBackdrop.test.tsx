@@ -18,7 +18,7 @@ const ensureRenderableGlobals = () => {
 
 const state: OnboardingState = {
   localReady: true,
-  canRotate: true,
+  loadedSessionLists: [],
   remoteReady: false,
   targetInstanceId: 'local',
 };

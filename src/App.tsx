@@ -363,19 +363,17 @@ export default function App() {
     refreshMessageSummary: transcriptStore.refreshMessageSummary,
   });
 
-  // ---- Notes, composer drafts, read marks, mute/snooze & quote links ----
+  // ---- Notes, composer drafts, read marks, mute & quote links ----
   const annotations = useAnnotationsAndNotes({
     instances,
     instancesLoaded,
     sessionsByInstance,
     projectsByInstance,
     activeSession,
-    settings,
     settingsLoaded,
     settingsRef,
     handleSettings,
     showActionError,
-    setActionNotice,
     unreadDigests: selectors.unreadDigests,
     messageCacheRef: transcriptStore.messageCacheRef,
     transcriptsRef: transcriptStore.transcriptsRef,
@@ -920,7 +918,6 @@ export default function App() {
     minimizeSession: workspace.minimizeSession,
     activateSession: workspace.activateSession,
     onOpenProviders: handleOpenProviders,
-    handleSnooze: annotations.handleSnooze,
     requestArchive: lifecycle.requestArchive,
     beginNewAgent: workspace.beginNewAgent,
     renameByHuman: lifecycle.renameByHuman,
@@ -1100,8 +1097,6 @@ export default function App() {
                       onMarkAllRead={annotations.handleMarkAllRead}
                       unreadKeys={selectors.unreadKeys}
                       quietKeys={selectors.quietKeys}
-                      snoozedSessions={settings.snoozedSessions}
-                      onSnooze={annotations.handleSnooze}
                       onQuietChange={annotations.handleQuietChange}
                       onNewAgent={(instanceId, directory) => {
                         workspace.beginNewAgent(instanceId, directory);
@@ -1177,6 +1172,7 @@ export default function App() {
                           permissions={[]}
                           questions={[]}
                           models={selectors.selectedModels?.models ?? []}
+                          modelsLoaded={Boolean(selectors.selectedModels)}
                           onModelsRefresh={(options) =>
                             newSessionInstanceId ? streams.refreshModels(newSessionInstanceId, options) : undefined
                           }

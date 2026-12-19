@@ -66,8 +66,8 @@ export function NewBotEmptyState({
           </div>
           {canEditInstructions ? (
             <details className="w-full max-w-[460px] px-4 text-left">
-              <summary className="cursor-pointer rounded-md px-2 py-2 text-center text-xs hover:bg-muted">
-                Standing instructions: <strong className="text-foreground">{instructionsPreset?.name ?? 'Custom'}</strong>
+              <summary className="mx-auto w-fit max-w-full cursor-pointer rounded-md px-2 py-2 text-center text-xs hover:bg-muted">
+                <span>Standing instructions: <strong className="text-foreground">{instructionsPreset?.name ?? 'Custom'}</strong></span>
               </summary>
               <div className="flex flex-col gap-1" role="radiogroup" aria-label="Standing instructions">
                 {INSTRUCTION_PRESETS.map((preset) => {

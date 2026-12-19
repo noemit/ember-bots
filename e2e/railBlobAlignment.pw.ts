@@ -12,7 +12,6 @@ async function fixture(page: Page, compact: boolean) {
     const response = await route.fetch();
     const script = `
 settings.compactRail = ${compact};
-settings.snoozedSessions = ['pi:hearth::11'];
 settings.openSessions = ['pi:hearth::15'];
 settings.activeSession = 'pi:hearth::15';
 `;
@@ -82,22 +81,16 @@ for (const compact of [false, true]) {
       await expectRowGeometry(rowFor(page, 'Habit onboarding QA'), expectedPixels);
       await expectRowGeometry(rowFor(page, 'Wire the pi mock'), expectedPixels);
 
-      // Snoozed session row inside the collapsible Snoozed region
-      const snoozedToggle = page.getByRole('region', { name: 'Snoozed sessions' }).getByRole('button', { name: /^Snoozed 1/ });
-      if ((await snoozedToggle.getAttribute('aria-expanded')) === 'false') {
-        await snoozedToggle.click();
-      }
       await expectRowGeometry(rowFor(page, 'Remote access hardening'), expectedPixels);
 
-      // Docked ComposerIdentity (blob centered beside text stack)
-      const dock = page.locator('[data-composer-identity]');
-      await expect(dock).toBeVisible();
-      const dockCenterDiff = await dock.evaluate((el) => {
-        const blob = el.querySelector('.blob')!.getBoundingClientRect();
-        const title = el.querySelector('[data-composer-title]')!.parentElement!.getBoundingClientRect();
-        return Math.abs(blob.y + blob.height / 2 - (title.y + title.height / 2));
-      });
-      expect(dockCenterDiff).toBeLessThanOrEqual(2);
+      // The active identity stays in the rail and repeats in the chat header on desktop.
+      const selected = rail(page).locator('button[aria-current="true"]');
+      await expectRowGeometry(selected, expectedPixels);
+      const header = page.locator('main[data-session-key="pi:hearth::15"] header');
+      const name = await selected.locator('[data-session-title]').innerText();
+      const title = (await header.getByText(name, { exact: true }).boundingBox())!;
+      const blob = (await header.locator('.blob').boundingBox())!;
+      expect(Math.abs(blob.y + blob.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(2);
 
       if (label === 'Standard') {
         await page.screenshot({ path: `/tmp/ember-rail-alignment-${compact ? 'compact' : 'normal'}.png` });

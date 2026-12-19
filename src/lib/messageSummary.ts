@@ -23,12 +23,12 @@ export function summarizeMessages(
   messages: readonly ChatMessage[],
   options: { previous?: SessionMessageSummary; complete: boolean; version?: number }
 ): SessionMessageSummary {
-  const preview = previewOf([...messages]);
+  const preview = previewOf(messages);
   const failed = isFailedTail(messages);
   return {
     preview: preview || (options.complete ? '' : (options.previous?.preview ?? '')),
     failed,
-    thinking: isThinkingMessages([...messages]),
+    thinking: isThinkingMessages(messages),
     version: options.version,
   };
 }

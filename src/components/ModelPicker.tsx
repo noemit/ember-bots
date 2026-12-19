@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Check, ChevronRight, Loader2, Plus, RefreshCw, Search, Sparkles, X } from 'lucide-react';
+import { Check, Loader2, Plus, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -571,9 +571,9 @@ export function ModelPickerBody({
                       onClick={() => onToggleProvider(group.id)}
                       className="sticky top-0 z-10 flex w-full items-center bg-popover px-2.5 pt-1.5 pb-1 text-left text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
                     >
-                      <ChevronRight className={cn('mr-1 size-3 transition-transform', expanded && 'rotate-90')} />
-                      {group.title}
-                      <span className="ml-auto tabular-nums opacity-70">{group.models.length}</span>
+                      <span className="min-w-0 flex-1 truncate">{group.title}</span>
+                      <span className="mx-2 tabular-nums opacity-70">{group.models.length}</span>
+                      <span aria-hidden="true" className="disclosure-mark" />
                     </button>
                   ) : (
                     <div className="sticky top-0 z-10 bg-popover px-2.5 pt-1.5 pb-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">

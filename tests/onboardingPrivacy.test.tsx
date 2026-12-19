@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import OnboardingPrivacy from '../src/components/OnboardingPrivacy';
 import { stepsFor, stepStates } from '../src/lib/onboarding';
 
-const state = { localReady: true, canRotate: true, remoteReady: false, targetInstanceId: 'local' };
+const state = { localReady: true, loadedSessionLists: [], remoteReady: false, targetInstanceId: 'local' };
 
 test('privacy and support conclude setup without changing its earlier steps', () => {
   const steps = stepsFor(state);

@@ -382,8 +382,8 @@ function Transcript({
     }
   }, [findOpen, hasOlderHistory, messagesStatus, onLoadEarlier]);
   const [focusedId, setFocusedId] = React.useState<string | null>(null);
-  const focusedIndex = items.findIndex(({ message }) => message.id === focusedId);
-  const highlightedIndex = highlightedMessageId ? items.findIndex(({ message }) => message.id === highlightedMessageId) : -1;
+  const focusedIndex = React.useMemo(() => focusedId ? items.findIndex(({ message }) => message.id === focusedId) : -1, [items, focusedId]);
+  const highlightedIndex = React.useMemo(() => highlightedMessageId ? items.findIndex(({ message }) => message.id === highlightedMessageId) : -1, [items, highlightedMessageId]);
   const virtualized = items.length > 80 && !readAll;
   // Kept in refs for the scroll helpers: a dependency on the count would give `scrollToBottom` a new
   // identity per message, and the pin effect would re-install (and scroll) on every append.
@@ -397,10 +397,13 @@ function Transcript({
     return keys;
   }, [items]);
   const itemKey = React.useCallback((index: number) => itemKeys[index], [itemKeys]);
+  const estimatedRowHeight = 110;
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 110,
+    estimateSize: () => estimatedRowHeight,
+    // Start near the newest reply instead of mounting the oldest screen just to discard it.
+    initialOffset: () => focusMessageId ? 0 : Math.max(0, items.length * estimatedRowHeight - (scrollRef.current?.clientHeight ?? 0)),
     getItemKey: itemKey,
     overscan: 8,
     rangeExtractor: React.useCallback((range: Parameters<typeof defaultRangeExtractor>[0]) => {
@@ -413,15 +416,6 @@ function Transcript({
   const latestUserIndex = React.useMemo(() => {
     for (let index = items.length - 1; index >= 0; index--) if (isHumanReadingMessage(items[index].message)) return index;
     return -1;
-  }, [items]);
-  const previousUserIds = React.useRef<string[]>([]);
-  const userMessageIdList = React.useMemo(() => {
-    const ids = items.filter(({ message }) => isHumanReadingMessage(message)).map(({ message }) => message.id);
-    if (ids.length === previousUserIds.current.length && ids.every((id, index) => id === previousUserIds.current[index])) {
-      return previousUserIds.current;
-    }
-    previousUserIds.current = ids;
-    return ids;
   }, [items]);
   const [showLastMessageJump, setShowLastMessageJump] = React.useState(false);
   const [prevBotIndex, setPrevBotIndex] = React.useState(-1);
@@ -441,18 +435,32 @@ function Transcript({
     const scroller = scrollRef.current;
     if (!scroller) return;
     const viewport = scroller.getBoundingClientRect();
-    const latestId = userMessageIdList[userMessageIdList.length - 1];
     let bounds: ReadingBounds | undefined;
     const users: ReadingBounds[] = [];
-    for (const id of userMessageIdList) {
-      const node = messageRefs.current.get(id);
+    // Only mounted rows have geometry. The virtual range includes pinned focus/search rows
+    // in transcript order, unlike the order in which their DOM refs were registered.
+    const rows = virtualized ? virtualizer.getVirtualItems() : null;
+    let nextPrevBot = -1;
+    let nextPrevUser = -1;
+    let anchor: ReadingPosition | undefined;
+    for (let i = 0; i < (rows?.length ?? items.length); i++) {
+      const index = rows ? rows[i].index : i;
+      const item = items[index];
+      if (!item) continue;
+      const node = messageRefs.current.get(item.message.id);
       if (!node) continue;
       const rect = node.getBoundingClientRect();
-      users.push(rect);
-      if (id === latestId) bounds = rect;
+      const human = isHumanReadingMessage(item.message);
+      if (human) users.push(rect);
+      if (index === latestUserIndex) bounds = rect;
+      if (!anchor && rect.bottom > viewport.top && rect.top < viewport.bottom) {
+        anchor = { id: item.message.id, offset: rect.top - viewport.top };
+      }
+      if (rect.top >= viewport.top - 8) continue;
+      if (human) nextPrevUser = index;
+      else if (item.message.role === 'assistant') nextPrevBot = index;
     }
-    const latest = items[latestUserIndex];
-    if (!bounds && virtualized && latest) {
+    if (!bounds && virtualized && latestUserIndex >= 0) {
       const measurement = virtualizer.measurementsCache[latestUserIndex];
       const history = contentRef.current?.querySelector('[data-message-history]');
       if (measurement && history) {
@@ -461,23 +469,6 @@ function Transcript({
       }
     }
     setShowLastMessageJump(shouldOfferLastMessageJump(viewport, bounds, users));
-
-    // Find the nearest assistant and human messages scrolled above the top of the viewport.
-    let nextPrevBot = -1;
-    let nextPrevUser = -1;
-    let anchor: ReadingPosition | undefined;
-    for (let index = 0; index < items.length; index++) {
-      const item = items[index];
-      const node = messageRefs.current.get(item.message.id);
-      if (!node) continue;
-      const rect = node.getBoundingClientRect();
-      if (!anchor && rect.bottom > viewport.top && rect.top < viewport.bottom) {
-        anchor = { id: item.message.id, offset: rect.top - viewport.top };
-      }
-      if (rect.top >= viewport.top - 8) continue;
-      if (isHumanReadingMessage(item.message)) nextPrevUser = index;
-      else if (item.message.role === 'assistant') nextPrevBot = index;
-    }
     setPrevBotIndex(nextPrevBot);
     setPrevUserIndex(nextPrevUser);
     if (!followRef.current && anchor && scroller.clientHeight > 0) savedAnchor.current = anchor;
@@ -488,7 +479,7 @@ function Transcript({
   );
   React.useLayoutEffect(() => {
     readingGeometryScheduler.flush();
-  }, [seed, items.length, userMessageIdList, virtualized, compactSpacing, readingGeometryScheduler]);
+  }, [seed, itemKeys, latestUserIndex, virtualized, compactSpacing, readingGeometryScheduler]);
   React.useEffect(() => {
     const scroller = scrollRef.current;
     const content = contentRef.current;
@@ -534,17 +525,23 @@ function Transcript({
       return computed;
     };
   }, [quoteLinks, quoteSessionKey]);
-  const findMatches = React.useMemo(() => find?.trim() ? items.flatMap((item, index) =>
-    (item.sourceIndices ?? [item.index]).some(source => {
+  const findMatches = React.useMemo(() => {
+    const matches: number[] = [];
+    if (!find?.trim()) return matches;
+    const needle = find.toLowerCase();
+    const match = (source: number) => {
       const message = messages[source];
-      const reasoning = message.parts.filter((part) => part.type === 'reasoning').map((part) => part.text).join('\n');
-      const tools = message.parts
-        .filter((part): part is Extract<typeof part, { type: 'tool' }> => part.type === 'tool')
-        .map((part) => `${part.call.title ?? ''} ${part.call.output ?? ''}`)
-        .join('\n');
-      return `${message.text}\n${reasoning}\n${tools}\n${message.error ?? ''}`.toLowerCase().includes(find.toLowerCase());
-    }) ? [index] : []
-  ) : [], [find, items, messages]);
+      if (message.text.toLowerCase().includes(needle) || message.error?.toLowerCase().includes(needle)) return true;
+      return message.parts.some(part =>
+        part.type === 'reasoning' ? part.text.toLowerCase().includes(needle) :
+        part.type === 'tool' && `${part.call.title ?? ''} ${part.call.output ?? ''}`.toLowerCase().includes(needle)
+      );
+    };
+    items.forEach((item, index) => {
+      if (item.sourceIndices ? item.sourceIndices.some(match) : match(item.index)) matches.push(index);
+    });
+    return matches;
+  }, [find, items, messages]);
   const jumpToIndex = useStableCallback((index: number, align: 'start' | 'center' = 'center', offset: number = 28) => {
     if (!items[index]) return;
     setResume(null);
@@ -570,7 +567,7 @@ function Transcript({
       positionMessage();
     }
   });
-  const findSignature = findMatches.join(',');
+  const findSignature = React.useMemo(() => findMatches.join(','), [findMatches]);
   const jumpToMatch = useStableCallback(() => {
     if (findMatches.length) jumpToIndex(findMatches[findIndex % findMatches.length]);
     else setHighlightedMessageId(null);
@@ -830,7 +827,8 @@ function Transcript({
       ? [index] : []
   ), [items, messages, readMark]);
   const unreadIds = React.useMemo(() => new Set(unreadIndices.map((index) => items[index].message.id)), [items, unreadIndices]);
-  const cursor = unreadIndices.findIndex(index => items[index].message.id === unreadCursor);
+  const cursor = React.useMemo(() => unreadCursor ? unreadIndices.findIndex(index => items[index].message.id === unreadCursor) : -1,
+    [items, unreadIndices, unreadCursor]);
   const cycleUnread = (step: number) => {
     const count = unreadIndices.length;
     const position = cursor < 0 ? (step > 0 ? 0 : count - 1) : (cursor + step + count) % count;

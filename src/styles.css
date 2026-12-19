@@ -27,7 +27,7 @@ html.motion-paused *::after {
   --primary: #efece7;
   --primary-foreground: #151413;
   --user-bubble: #4b4038;
-  --user-bubble-foreground: #efece7;
+  --user-bubble-foreground: #fff;
   --warning: #f0b36b;
   --secondary: #242220;
   --secondary-foreground: #efece7;
@@ -171,6 +171,43 @@ html.motion-paused *::after {
   ::-webkit-scrollbar-track {
     background: transparent;
   }
+
+  /* Native details and controlled disclosures share one trailing chevron. */
+  summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14px;
+    align-items: center;
+    column-gap: 8px;
+    min-height: 24px;
+    list-style: none;
+    border-radius: var(--radius-sm);
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  summary::after { content: ''; }
+  .disclosure-mark { margin-inline-start: auto; }
+  summary::after,
+  .disclosure-mark {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background-color: var(--muted-foreground);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 5.75 8 10.25 12.5 5.75' fill='none' stroke='black' stroke-width='1.55' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: transform 150ms ease-out;
+  }
+  details[open] > summary::after,
+  [aria-expanded='true'] > .disclosure-mark {
+    transform: rotate(180deg);
+  }
+  @media (forced-colors: active) {
+    summary::after, .disclosure-mark {
+      forced-color-adjust: none;
+      background-color: ButtonText;
+    }
+  }
 }
 
 /* Native drag region for the frameless-feeling top bar. */
@@ -217,7 +254,7 @@ html.motion-paused *::after {
     touch-action: manipulation;
   }
 
-  :where(button, [role='button'], a, input, textarea, select, [tabindex]):focus-visible {
+  :where(button, [role='button'], a, input, textarea, select, [tabindex]):not(:where([data-slot='button'])):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
@@ -261,20 +298,24 @@ html.motion-paused *::after {
 .conversation-prose pre, .conversation-prose :not(pre) > code { background-color: var(--muted); }
 
 [data-bot-palette] {
-  --user-bubble: color-mix(in srgb, var(--bot-accent) 28%, white);
-  --user-bubble-foreground: #17202a;
+  --user-bubble: color-mix(in srgb, var(--bot-accent) 44%, black);
 }
-.dark [data-bot-palette] {
-  --user-bubble: color-mix(in srgb, var(--bot-accent) 24%, #181c21);
-  --user-bubble-foreground: #fafafa;
+/* Keep the bot's hue, but bound lightness and chroma for white text even on neon custom colors. */
+@supports (color: oklch(from red l c h)) {
+  [data-bot-palette] {
+    --user-bubble: oklch(from var(--bot-accent) clamp(.39, calc(l * .8), .5) min(c, .135) h);
+  }
 }
-[data-bot-palette] .bg-user-bubble,
-[data-bot-palette] .bot-jump {
-  border: 1px solid var(--bot-accent);
+.bg-user-bubble [data-quote-link] {
+  --muted-foreground: var(--user-bubble-foreground);
+  --muted: rgb(0 0 0 / 16%);
+}
+.bot-jump {
   background-color: var(--user-bubble);
   color: var(--user-bubble-foreground);
 }
 [data-unread-navigation] {
+  --accent: rgb(0 0 0 / 2%);
   background-color: color-mix(in srgb, var(--bot-accent, var(--highlight)) 8%, transparent);
   border-color: color-mix(in srgb, var(--bot-accent, var(--highlight)) 22%, transparent);
 }
@@ -288,8 +329,17 @@ html.motion-paused *::after {
   overscroll-behavior: contain;
 }
 [data-chat-composer] > .safe-composer { flex: none; }
-[data-composer-extras] { overflow-y: auto; }
-[data-composer-extras] > * { flex: none; }
+/* The tray sits one shade beyond the rail, darker in Stone and lighter in dark themes. */
+[data-composer-extras] {
+  overflow-y: auto;
+  background-color: var(--muted);
+}
+[data-composer-extras] > * {
+  flex: none;
+  /* Keep row hovers and badges distinct from the tray itself. */
+  --muted: var(--card);
+  --accent: var(--card);
+}
 [data-reading-pane] {
   container: reading / size;
   overflow: hidden;
@@ -463,16 +513,6 @@ html.motion-paused *::after {
 @media (prefers-reduced-motion: reduce) {
   /* A gradual colour fade has no spatial motion and keeps the destination understandable. */
   .message-jump-highlight { animation-duration: 5s !important; }
-}
-
-/*
- * The composer trays (Queue, For later, Threads) sit on the same surface as the side rail, so the
- * two read as one piece of furniture around the conversation. `bg-card` is what the rail itself
- * uses; keeping the token rather than a second colour means every theme gets it for free, and a
- * session with no trays shows nothing at all (`empty:hidden` on the container).
- */
-[data-composer-extras] {
-  background: var(--card);
 }
 
 /* Contain the blend backdrop to this column's footer. The opaque base is required:

@@ -9,7 +9,7 @@ import type { PiQuestion } from '../lib/piMapping';
  */
 import { longDemoPrompt, longDemoReview, longDemoFollowUp } from './longMessages';
 import { randomId } from '../lib/randomId';
-import { parseDelegatorModels, parseAvatarOverrides, parseAvatarAssignments, mergeAvatarAssignments, parseSnoozedSessions, parseMutedSessions } from '../../electron/transport';
+import { parseDelegatorModels, parseAvatarOverrides, parseAvatarAssignments, mergeAvatarAssignments, parseMutedSessions } from '../../electron/transport';
 import { generateToken } from '../../electron/tokenWords';
 import { localUpdateCheckChoice, storedUpdateCheckConsent } from '../../electron/updateCheckConsent';
 import type { EmberBridge, EmberSettings, EmberSettingsPatch, Instance, UpdateSnapshot } from '../types';
@@ -45,9 +45,7 @@ const firstRunFixture = fixtureParam === 'firstrun';
 /**
  * `?fixture=onboarding` is a healthy install whose guide has not been dismissed yet.
  *
- * The opposite of `firstrun`: here everything works, so the guide should show *five* steps (no
- * container instructions) and open on the provider step. Both paths need to be reachable in a
- * browser, or only one of them ever gets looked at.
+ * The included Kiln is healthy. Connections added during setup are simulated in memory only.
  */
 const onboardingFixture = fixtureParam === 'onboarding';
 const OUTAGE_ENDPOINT: Instance = {
@@ -2540,7 +2538,7 @@ const READ_STATE_KEY = 'ember-pi-read-state';
  */
 const NOTES_KEY = 'ember-pi-notes';
 
-const storedReadState = (): Partial<Pick<EmberSettings, 'readMarks' | 'readSince' | 'mutedSessions' | 'snoozedSessions' | 'instanceDefaults' | 'onboardingDismissedAt' | 'updateCheckConsent' | 'delegatorModels' | 'avatarOverrides' | 'avatarAssignments' | 'theme' | 'blobStyle' | 'conversationFontSize'>> => {
+const storedReadState = (): Partial<Pick<EmberSettings, 'readMarks' | 'readSince' | 'mutedSessions' | 'instanceDefaults' | 'onboardingDismissedAt' | 'updateCheckConsent' | 'delegatorModels' | 'avatarOverrides' | 'avatarAssignments' | 'theme' | 'blobStyle' | 'conversationFontSize'>> => {
   try {
     return JSON.parse(window.localStorage.getItem(READ_STATE_KEY) ?? 'null') ?? {};
   } catch {
@@ -2589,7 +2587,6 @@ let settings: EmberSettings = {
   readMarks: storedRead.readMarks ?? {},
   readSince: storedRead.readSince ?? 0,
   mutedSessions: parseMutedSessions(storedRead.mutedSessions, storedRead.readMarks),
-  snoozedSessions: parseSnoozedSessions(storedRead.snoozedSessions),
   composerDrafts: {},
   scheduledSessionBindings: {},
   autoArchiveScheduledRuns: true,
@@ -2606,7 +2603,7 @@ let settings: EmberSettings = {
     : [
         {
           // The onboarding fixture reports this as the local harness, so `localReady` is true and the
-          // guide shows its five-step, connected-here path. Every other fixture keeps `pi:hearth`, so
+          // guide offers local setup. Every other fixture keeps `pi:hearth`, so
           // the ordinary mock is a *remote* host — which is what the rest of the suite expects.
           id: onboardingFixture ? 'pi:local' : ENDPOINT_ID,
           label: onboardingFixture ? 'This computer' : 'ember-harness (mock)',
@@ -2658,12 +2655,12 @@ export const bridge: EmberBridge = {
   appName: 'Ember',
   capabilities: { dockIcon: false, desktopUpdates: Boolean(updaterFixture) },
   listInstances: async () => {
-    if (firstRunFixture) return [];
+    if (firstRunFixture || onboardingFixture) {
+      return settings.piEndpoints.map(({ id, label, url }) => ({ ...ENDPOINT, id, label, url }));
+    }
     if (outageFixture) return [ENDPOINT, OUTAGE_ENDPOINT];
     if (fixtureParam === 'project-picker' && new URLSearchParams(window.location.search).has('pickerHosts')) return [ENDPOINT, { ...ENDPOINT, id: 'pi:tower', label: 'Tower (mock)' }];
-    // The onboarding fixture reports the mock as the *local* host, so the id has to match the
-    // endpoint it is listed from; a mismatch reads as one working remote and no local host.
-    return [onboardingFixture ? { ...ENDPOINT, id: 'pi:local', label: 'This computer' } : ENDPOINT];
+    return [ENDPOINT];
   },
   // Synthetic only: browser review must never inspect or change the machine's network.
   testPiEndpoint: async draft => ({ outcome: 'ready', host: draft.label, message: 'The mock Kiln accepted the connection.' }),
@@ -2696,11 +2693,11 @@ export const bridge: EmberBridge = {
     }
     if (patch.quoteLinks !== undefined) window.localStorage.setItem('ember-pi-quote-links', JSON.stringify(patch.quoteLinks));
     if (patch.sessionNotes !== undefined) window.localStorage.setItem(NOTES_KEY, JSON.stringify(patch.sessionNotes));
-    settings = { ...settings, ...safe, delegatorModels: patch.delegatorModels === undefined ? settings.delegatorModels : parseDelegatorModels(patch.delegatorModels), mutedSessions: patch.mutedSessions === undefined ? settings.mutedSessions : parseMutedSessions(patch.mutedSessions, undefined), snoozedSessions: patch.snoozedSessions === undefined ? settings.snoozedSessions : parseSnoozedSessions(patch.snoozedSessions), avatarAssignments: mergeAvatarAssignments(settings.avatarAssignments, patch.avatarAssignments), ...(patch.avatarOverrides ? { avatarOverrides: parseAvatarOverrides(patch.avatarOverrides) } : {}), ...(composerDraftChanges ? { composerDrafts: drafts } : {}) };
-    if (consent || patch.onboardingDismissedAt !== undefined || patch.delegatorModels !== undefined || patch.avatarAssignments !== undefined || patch.readMarks !== undefined || patch.readSince !== undefined || patch.mutedSessions !== undefined || patch.snoozedSessions !== undefined || patch.instanceDefaults !== undefined || patch.avatarOverrides !== undefined || patch.theme !== undefined || patch.blobStyle !== undefined || patch.conversationFontSize !== undefined) {
+    settings = { ...settings, ...safe, delegatorModels: patch.delegatorModels === undefined ? settings.delegatorModels : parseDelegatorModels(patch.delegatorModels), mutedSessions: patch.mutedSessions === undefined ? settings.mutedSessions : parseMutedSessions(patch.mutedSessions, undefined), avatarAssignments: mergeAvatarAssignments(settings.avatarAssignments, patch.avatarAssignments), ...(patch.avatarOverrides ? { avatarOverrides: parseAvatarOverrides(patch.avatarOverrides) } : {}), ...(composerDraftChanges ? { composerDrafts: drafts } : {}) };
+    if (consent || patch.onboardingDismissedAt !== undefined || patch.delegatorModels !== undefined || patch.avatarAssignments !== undefined || patch.readMarks !== undefined || patch.readSince !== undefined || patch.mutedSessions !== undefined || patch.instanceDefaults !== undefined || patch.avatarOverrides !== undefined || patch.theme !== undefined || patch.blobStyle !== undefined || patch.conversationFontSize !== undefined) {
       window.localStorage.setItem(
         READ_STATE_KEY,
-        JSON.stringify({ readMarks: settings.readMarks, readSince: settings.readSince, mutedSessions: settings.mutedSessions, snoozedSessions: settings.snoozedSessions, instanceDefaults: settings.instanceDefaults, delegatorModels: settings.delegatorModels, updateCheckConsent: settings.updateCheckConsent, onboardingDismissedAt: settings.onboardingDismissedAt, avatarOverrides: settings.avatarOverrides, avatarAssignments: settings.avatarAssignments, theme: settings.theme, blobStyle: settings.blobStyle, conversationFontSize: settings.conversationFontSize })
+        JSON.stringify({ readMarks: settings.readMarks, readSince: settings.readSince, mutedSessions: settings.mutedSessions, instanceDefaults: settings.instanceDefaults, delegatorModels: settings.delegatorModels, updateCheckConsent: settings.updateCheckConsent, onboardingDismissedAt: settings.onboardingDismissedAt, avatarOverrides: settings.avatarOverrides, avatarAssignments: settings.avatarAssignments, theme: settings.theme, blobStyle: settings.blobStyle, conversationFontSize: settings.conversationFontSize })
       );
     }
     return settings;

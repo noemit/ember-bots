@@ -868,8 +868,6 @@ export type EmberSettings = {
   /** New bot identities only. Never enroll older automaticTitleSeeds or taskTitleSeeds. */
   botTitleSeeds?: Record<string, string>;
   botTopics?: Record<string, string>;
-  /** Manually snoozed session keys (`instance::session`); independent of hide, mute and read state. */
-  snoozedSessions: string[];
   composerDrafts: Record<string, StoredComposerDraft>;
   scheduledSessionBindings: Record<string, string>;
   /** Archive finished scheduled-task runs once they're a day old. */

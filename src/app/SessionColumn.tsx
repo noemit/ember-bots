@@ -124,7 +124,6 @@ export type SessionColumnSharedProps = {
   minimizeSession: (key: string) => void;
   activateSession: (key: string) => void;
   onOpenProviders: (instanceId: string) => void;
-  handleSnooze: (session: Session, snoozed: boolean) => void;
   requestArchive: (session: Session) => void;
   beginNewAgent: (instanceId: string, directory?: string) => void;
   renameByHuman: (session: Session, title: string) => Promise<void>;
@@ -215,7 +214,6 @@ export function SessionColumn({
   minimizeSession,
   activateSession,
   onOpenProviders,
-  handleSnooze,
   requestArchive,
   beginNewAgent,
   renameByHuman,
@@ -387,10 +385,6 @@ export function SessionColumn({
           else annotationNavigationHandlers.current.delete(scope);
         }}
         onOpenProviders={onOpenProviders}
-        snoozed={settings.snoozedSessions.includes(columnKey)}
-        onSnooze={
-          isWorker(session) ? undefined : () => handleSnooze(session, !settings.snoozedSessions.includes(columnKey))
-        }
         onArchive={session.kind === 'worker' ? undefined : () => requestArchive(session)}
         onNewBotInFolder={modal ? undefined : () => beginNewAgent(session.instanceId, session.directory)}
         onRename={(title) => void renameByHuman(session, title)}

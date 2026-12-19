@@ -204,6 +204,7 @@ test('handled keys and transcript controls do not preemptively disengage followi
 test('inactive split history yields only to its own input, not its sibling composer', async ({ page }) => {
   await openLong(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Conversations', exact: true }).click();
   await page.getByRole('button', { name: 'Split view', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Remote access hardening/ }).first().click();

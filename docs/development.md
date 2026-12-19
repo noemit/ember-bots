@@ -32,6 +32,12 @@ bun run dev:web
 Open `http://localhost:5179`. `?threads` demonstrates source links and quiet internal coordination;
 `?legacy` selects the OpenChamber mock. These fixtures do not operate on real accounts or sessions.
 
+For long chats, open `http://localhost:5179/?legacy&fixture=performance&noDock` to exercise
+85 sessions and a 10,000-message conversation. Run `bun scripts/benchmark-transcript.ts` for
+the CPU cost of an unchanged refresh, a fresh 40-message window and a prompt/reply append.
+It reports the median of seven samples after warm-up, in microseconds per operation. This is
+not a measurement of scrolling, drawing a frame, network time or model generation.
+
 ## Kiln's TLS trust store
 
 Bundled Kiln, standalone Kiln/Tinder, and newly generated Tinder services include the host OS's
@@ -158,9 +164,9 @@ self-test before distribution. Preserve this gate in every release path; do not 
 with a direct `bun build --compile` invocation that bypasses it. See the [sandbox verification
 instructions](#packaged-code-mode-sandbox) above for the offline regression.
 
-macOS release signing and notarization
-require the release credentials; a source build alone does not establish that a published binary
-was signed or notarized.
+Use `bun run dist:mac:local` for local checks. Electron Builder's automatic notarization is off.
+Only `dist:mac` sets `EMBER_RELEASE=1` for Ember's `afterSign` hook, which requires release
+credentials, submits the signed app once, and staples and validates the ticket.
 
 The [Windows workflow](../.github/workflows/windows.yml) builds the installer and Tinder, creates
 checksums, and launches the packaged app with a fresh profile to check its included Kiln lifecycle.

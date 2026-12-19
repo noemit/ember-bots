@@ -17,11 +17,11 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('textarea')).toHaveCount(2);
 });
 
-test('double-clicking the docked title renames the session on the instance', async ({ page }) => {
+test('double-clicking the chat title renames the session on the instance', async ({ page }) => {
   await captureMutations(page);
   const column = page.locator('main[data-session-key="local::perf-0"]');
-  await page.locator('[data-active-chat]').getByText('Performance session 0', { exact: true }).dblclick();
-  const input = page.locator('[data-active-chat]').getByRole('textbox', { name: 'Rename session' });
+  await column.locator('header').getByText('Performance session 0', { exact: true }).dblclick();
+  const input = column.getByRole('textbox', { name: 'Rename session' });
   await expect(input).toBeVisible();
   await input.fill('Renamed session');
   await input.press('Enter');
@@ -31,14 +31,14 @@ test('double-clicking the docked title renames the session on the instance', asy
   expect(patch.path).toContain('/api/session/perf-0');
   expect(patch.body.title).toBe('Renamed session');
   // The blob's label chip in the rail follows the rename.
-  await expect(page.locator('[data-active-chat="local::perf-0"]')).toContainText('Renamed session');
+  await expect(page.locator('aside [data-session-key="local::perf-0"]')).toContainText('Renamed session');
 });
 
 test('Escape cancels the rename without touching the instance', async ({ page }) => {
   await captureMutations(page);
   const column = page.locator('main[data-session-key="local::perf-0"]');
-  await page.locator('[data-active-chat]').getByText('Performance session 0', { exact: true }).dblclick();
-  const input = page.locator('[data-active-chat]').getByRole('textbox', { name: 'Rename session' });
+  await column.locator('header').getByText('Performance session 0', { exact: true }).dblclick();
+  const input = column.getByRole('textbox', { name: 'Rename session' });
   await input.fill('Discard me');
   await input.press('Escape');
   await expect(input).toHaveCount(0);

@@ -7,8 +7,9 @@ const startBot = async (page: import('@playwright/test').Page, index: number) =>
   await expect(page.getByRole('button', { name: 'New bot project' })).toBeVisible();
   const draft = page.locator('main').filter({ has: page.getByRole('button', { name: 'New bot project' }) });
   const before = await draft.locator('.blob svg path[fill^="var(--blob-"]').first().getAttribute('fill');
-  await page.locator('textarea').first().fill('Build a distinct bot ' + index);
-  await page.locator('textarea').first().press('Enter');
+  const input = draft.getByRole('textbox', { name: 'Message your bot', exact: true });
+  await input.fill('Build a distinct bot ' + index);
+  await input.press('Enter');
   await expect.poll(async () => Object.keys(await assignments(page)).length).toBe(index + 1);
   await expect(page.getByRole('button', { name: 'New bot project' })).toHaveCount(0);
   if (before) await expect(page.locator('main header[data-active=true] .blob svg path[fill^="var(--blob-"]').first()).toHaveAttribute('fill', before);

@@ -32,6 +32,15 @@ const setBridge = (piRequest: (path: string) => Promise<{ ok: boolean; status: n
 };
 
 describe('the full history read', () => {
+  test('missing entries are not proof of an empty conversation', async () => {
+    const restore = setBridge(async () => ({ ok: true, status: 200, data: {} }));
+    try {
+      await expect(piLoadMessageHistory('pi:test', '42')).rejects.toThrow();
+    } finally {
+      restore();
+    }
+  });
+
   test('a host that repeats its first page for ever costs two requests, not two hundred', async () => {
     calls.length = 0;
     const page = [93, 92, 91, 90].map(entry);

@@ -26,6 +26,15 @@ Standalone Tinder uses the same prefix: [tinder-macos-arm64](https://github.com/
 All **nine** downloads are required before promoting Latest. Windows Tinder is built by the existing
 Windows pipeline; this is not evidence that a current public release contains it.
 
+## Next release: Android
+
+The next release also needs a signed Android APK. It is not one of the existing nine downloads.
+Before promotion, establish the Android build target, application ID, signing identity and
+increasing version code. Verify a clean install, an in-place upgrade, and reconnecting to the
+host after backgrounding and a network change on a device. Add the final APK filename and its
+checksum manifest to `scripts/release-assets.mjs` and the download contract before publishing.
+The current desktop audit and a successful phone web install do not verify an APK.
+
 ## Rules
 
 - Version, tag, release title and packaged version agree. No drafts or prereleases on the stable channel.

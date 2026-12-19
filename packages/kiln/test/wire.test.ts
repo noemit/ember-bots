@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -189,7 +189,7 @@ const openIsolated = async (): Promise<{
 };
 
 beforeAll(async () => {
-  home = await mkdtemp(join(tmpdir(), "hearth-wire-"));
+  home = await realpath(await mkdtemp(join(tmpdir(), "hearth-wire-")));
   faux = fauxProvider();
   faux.setResponses([fauxAssistantMessage([fauxText("Wire ready.")])]);
   stack = await openStack(faux, 0);
@@ -203,6 +203,21 @@ afterAll(async () => {
 });
 
 describe("hearth wire", () => {
+  test("connection probes read at most one id without disclosing bot details or truncating the normal list", async () => {
+    const path = "/conversations?limit=1&probe=1";
+    expect((await fetch(stack.server.url + path)).status).toBe(401);
+    const created = [];
+    for (const title of ["Probe one", "Probe two"]) {
+      const conversation = await body(await api("/conversations", { method: "POST", body: JSON.stringify({ title, cwd: home }) }));
+      created.push(conversation.id);
+    }
+    const probe = await body(await api(path));
+    expect(probe.conversations).toHaveLength(1);
+    expect(Object.keys(probe.conversations[0])).toEqual(["id"]);
+    const list = await body(await api("/conversations"));
+    for (const id of created) expect(list.conversations.find((entry: { id: number }) => entry.id === id)?.title).toMatch(/^Probe /);
+  });
+
   test("metadata-only thread completions preserve a stable summary activity timestamp", async () => {
     const conversation = await body(await api("/conversations", { method: "POST", body: JSON.stringify({ cwd: home }) }));
     const at = 1234567890000;
@@ -2583,10 +2598,16 @@ describe("hearth wire", () => {
     });
     expect(notWorker.status).toBe(400);
 
-    // A busy worker must be waited for or stopped first.
+    // Hold the turn until Stop. A timed tool can finish between the list read and promotion.
     faux.setResponses([
-      toolCall("slowecho", { text: "promotion busy" }),
-      fauxAssistantMessage([fauxText("Slow done.")]),
+      async (_context, options) => {
+        const signal = options?.signal;
+        if (!signal) throw new Error("The worker turn needs an abort signal");
+        if (!signal.aborted) {
+          await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+        }
+        return fauxAssistantMessage([fauxText("Stopped.")]);
+      },
     ]);
     await api(`/conversations/${worker.id}/submit`, {
       method: "POST",
@@ -2601,14 +2622,17 @@ describe("hearth wire", () => {
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    expect(busy).toBe(true);
-    const refusedBusy = await api(`/conversations/${worker.id}/promote`, {
-      method: "POST",
-      body: JSON.stringify({ name: "Wire improver" }),
-    });
-    expect(refusedBusy.status).toBe(409);
-    expect((await body(refusedBusy)).error).toContain("wait or stop it first");
-    await api(`/conversations/${worker.id}/abort`, { method: "POST", body: "{}" });
+    try {
+      expect(busy).toBe(true);
+      const refusedBusy = await api(`/conversations/${worker.id}/promote`, {
+        method: "POST",
+        body: JSON.stringify({ name: "Wire improver" }),
+      });
+      expect(refusedBusy.status).toBe(409);
+      expect((await body(refusedBusy)).error).toContain("wait or stop it first");
+    } finally {
+      await api(`/conversations/${worker.id}/abort`, { method: "POST", body: "{}" });
+    }
     for (let attempt = 0; attempt < 200; attempt += 1) {
       const list = await body(await api("/conversations"));
       if (!list.conversations.find((entry: any) => entry.id === worker.id)?.busy) break;

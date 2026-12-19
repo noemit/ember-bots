@@ -48,8 +48,12 @@ test('two-line previews keep full read-only text and metadata below without list
   expect(await row.evaluate(el => Number.parseFloat(getComputedStyle(el).borderBottomWidth))).toBe(1);
   const model = row.getByText(/faux-hearth/).first();
   await expect(model).toBeVisible();
-  const textBounds = (await preview.boundingBox())!;
-  expect((await model.boundingBox())!.y).toBeGreaterThanOrEqual(textBounds.y + textBounds.height - 1);
+  // The shelf moves as the second item lands. Compare both positions in the same frame.
+  await expect.poll(() => row.evaluate(el => {
+    const text = el.querySelector('[data-tray-preview]')!.getBoundingClientRect();
+    const metadata = el.querySelector('[data-tray-meta]')!.getBoundingClientRect();
+    return metadata.top - text.bottom;
+  })).toBeGreaterThanOrEqual(-1);
   await row.hover();
   await screenshot(page, info, 'desktop-shelf-actions');
   await read.click();

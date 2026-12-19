@@ -54,11 +54,11 @@ test('an unchanged Kiln setting exposes Off instead of an ambiguous Default', as
   await expect(column.getByRole('button', { name: 'Reasoning level: Off', exact: true })).toBeVisible();
 });
 
-test('touch devices expose footer actions without hover', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 430, height: 900 }, hasTouch: true, isMobile: true });
+test('touch devices expose footer actions without hover', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 430, height: 900 }, hasTouch: true, isMobile: true });
   try {
     const page = await context.newPage();
-    await page.goto('http://127.0.0.1:5179/');
+    await page.goto('/');
     const column = page.locator('main[data-session-key]').first();
     const actions = column.locator('[data-footer-actions]').first();
     await expect(actions).toHaveCSS('opacity', '1');

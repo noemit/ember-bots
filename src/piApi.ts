@@ -528,19 +528,16 @@ export const collectHistoryPages = async (
     let added = 0;
     for (const entry of answer.entries) {
       if (seen.has(entry.id)) continue;
+      if (collected.length >= maxEntries) return { entries: collected.reverse(), complete: false };
       seen.add(entry.id);
       collected.push(entry);
       added += 1;
     }
-    // A genuine end: the host says there is nothing older, or answers with an empty page (which is
-    // the same statement in page form).
+    // An entirely repeated page isn't proof of the start, even if it lacks a cursor.
+    if (answer.entries.length > 0 && added === 0) break;
     if (answer.next === undefined || answer.entries.length === 0) {
       return { entries: collected.reverse(), complete: true };
     }
-    // A page with nothing new (a repeated page, or one entirely inside the previous window's
-    // overlap) is treated exactly like an empty one: it ends the walk. But it is *not* evidence of
-    // the start of the conversation, so the walk reports incomplete instead of claiming more.
-    if (added === 0) break;
     cursor = answer.next;
     if (collected.length >= maxEntries) break;
   }
@@ -589,9 +586,12 @@ export const piLoadMessageHistory = async (
           : `Failed to load conversation ${conversationId} history (${response.status || 'no response'}).`
       );
     }
+    if (!Array.isArray(response.data?.entries) || response.data.entries.some(entry => !Number.isSafeInteger(entry?.id))) {
+      throw new Error('Kiln did not return a conversation page. Refresh the chat to try again.');
+    }
     if (cursor === undefined) live = (response.data.docs?.['pi.live'] as PiLive | undefined) ?? undefined;
     return {
-      entries: Array.isArray(response.data.entries) ? response.data.entries : [],
+      entries: response.data.entries,
       next: response.data.next,
     };
   });

@@ -94,9 +94,11 @@ publication checklist.
 ### macOS prerequisites and verification
 
 Build on macOS with the owner's real **Developer ID Application** certificate and private key
-available to electron-builder (keychain or its supported private credential mechanism). The existing
-notarization hook requires `APPLE_ID`, `APPLE_PASSWORD` (app-specific password), and `APPLE_TEAM_ID`
-in the release shell. Credentials and identity values belong in private configuration, never here.
+available to electron-builder (keychain or its supported private credential mechanism). Ember's
+release hook prefers `APPLE_KEYCHAIN_PROFILE` or `NOTARY_KEYCHAIN_PROFILE`. Alternatively set
+`APPLE_ID`, `APPLE_PASSWORD` (or `APPLE_APP_SPECIFIC_PASSWORD`) and `APPLE_TEAM_ID` privately.
+Electron Builder's automatic submission is disabled. The hook requires Apple's `Accepted` response
+before stapling; if the response is missing, check the submission history before trying again.
 Keep the existing entitlements, hardened runtime, signing, notarization and stapling flow.
 
 After packaging, mount the DMG and verify the **app inside it**, not the unsigned DMG container:
@@ -230,8 +232,7 @@ Before publishing a release:
 ## Next-contract macOS commands
 
 After the owner authorizes and tags the next release (example `v1.27.0`), with the signing and
-notarization prerequisites above (`APPLE_ID`, `APPLE_PASSWORD` or `APPLE_APP_SPECIFIC_PASSWORD`,
-and `APPLE_TEAM_ID`) already configured privately:
+notarization prerequisites above already configured privately:
 
 ```sh
 # From your existing repository; leave its branch and working files untouched.
@@ -242,7 +243,7 @@ cd "$HOME/.ember-worktrees/ember-release-1.27.0"
 test "$(uname -m)" = arm64
 bun install --frozen-lockfile
 (cd packages/kiln && bun install --frozen-lockfile)
-bun run dist:mac --arm64 --config.mac.notarize=false
+bun run dist:mac --arm64
 bun run dist:cli
 hdiutil attach release/Ember-macos-arm64.dmg -mountpoint /tmp/ember-release-mount
 codesign --verify --deep --strict /tmp/ember-release-mount/Ember.app

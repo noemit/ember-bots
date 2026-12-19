@@ -71,7 +71,7 @@ test('Retry starts a missing bundled Kiln; isolated profiles have different port
     app = await launch(home, missing);
     const window = await app.firstWindow();
     await expect(window.getByTestId('onboarding')).toBeVisible();
-    await window.getByRole('button', { name: /Connect a computer/ }).click();
+    await window.getByRole('button', { name: /Check this computer/ }).click();
     await expect(window.getByText(/Local engine is not ready/)).toBeVisible();
     expect(await window.evaluate(async () => (await window.ember.getSettings()).piEndpoints)).toEqual([]);
     await symlink(binary, missing);
@@ -89,13 +89,13 @@ test('Retry starts a missing bundled Kiln; isolated profiles have different port
     expect(await otherWindow.evaluate(async () => Boolean((await window.ember.getSettings()).onboardedAt))).toBe(false);
     await otherWindow.reload();
     await expect(otherWindow.getByTestId('onboarding')).toBeVisible();
-    const primary = otherWindow.getByRole('radio', { name: /Primary computer/ });
-    await expect(primary).toBeChecked();
+    const localSetup = otherWindow.getByRole('radio', { name: /Set Ember up on this computer/ });
+    await expect(localSetup).toBeChecked();
     await expect(otherWindow.getByRole('radio')).toHaveCount(2);
     await otherWindow.screenshot({ path: test.info().outputPath('onboarding-introduction.png') });
     const introduction = await otherWindow.getByTestId('onboarding').innerText();
     expect(introduction).not.toMatch(/\b(instance|harness|GUI|credential|NAS)\b/i);
-    expect(introduction).toMatch(/start chats.*manage.*bots/i);
+    expect(introduction).toMatch(/model and workspace.*run bots here/i);
     const surface = await otherWindow.getByTestId('onboarding-surface').evaluate(node => {
       const bounds = node.getBoundingClientRect();
       return { width: bounds.width, height: bounds.height, viewportWidth: innerWidth, viewportHeight: innerHeight,
@@ -104,12 +104,13 @@ test('Retry starts a missing bundled Kiln; isolated profiles have different port
     expect(surface.width).toBe(surface.viewportWidth);
     expect(surface.height).toBe(surface.viewportHeight);
     expect(surface.radius).toBe('0px');
-    await primary.press('ArrowDown');
-    await expect(otherWindow.getByRole('radio', { name: /Secondary computer/ })).toBeChecked();
+    await localSetup.press('ArrowDown');
+    await expect(otherWindow.getByRole('radio', { name: /Connect to Ember on another computer/ })).toBeChecked();
     await otherWindow.getByTestId('onboarding-next').click();
-    await expect(otherWindow.getByRole('button', { name: 'Show it' })).toBeVisible();
+    await expect(otherWindow.getByLabel('Computer or container name')).toBeVisible();
+    await expect(otherWindow.getByTestId('onboarding-next')).toBeDisabled();
     await otherWindow.getByRole('button', { name: 'Back', exact: true }).click();
-    await primary.check();
+    await localSetup.check();
     await otherWindow.getByTestId('onboarding-next').click();
     await expect(otherWindow.getByRole('searchbox').first()).toBeVisible();
     await expect(otherWindow.getByRole('button', { name: /Pick a workspace/ })).toBeDisabled();
@@ -143,6 +144,52 @@ test('Retry starts a missing bundled Kiln; isolated profiles have different port
     if (app) await app.close();
     if (other) await other.close();
     for (const child of [pid, otherPid]) if (child && alive(child)) process.kill(child, 'SIGKILL');
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a second desktop opens an existing Kiln chat without configuring a local model and restores it on relaunch', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ember-client-native-'));
+  const clientHome = join(root, 'client');
+  let host: ElectronApplication | undefined;
+  let client: ElectronApplication | undefined;
+  try {
+    host = await launch(join(root, 'host'));
+    const endpoint = await local(host);
+    const response = await fetch(`${endpoint.url}/conversations`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${endpoint.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Print studio checklist', cwd: root }),
+    });
+    expect(response.status).toBe(201);
+    const { id } = await response.json();
+    client = await launch(clientHome);
+    await local(client);
+    const page = await client.firstWindow();
+    const wizard = page.getByTestId('onboarding');
+    await wizard.getByRole('radio', { name: /Connect to Ember on another/ }).check();
+    const next = wizard.getByTestId('onboarding-next');
+    await next.click();
+    await wizard.getByLabel('Computer or container name').fill('Studio');
+    await wizard.getByLabel('Kiln URL', { exact: true }).fill(endpoint.url);
+    await wizard.getByLabel('Bearer token', { exact: true }).fill(endpoint.token);
+    await wizard.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(wizard.getByRole('heading', { name: 'Connected to Studio' })).toBeVisible();
+    await next.click();
+    if (await wizard.getByRole('radio', { name: 'Check automatically' }).isVisible()) await next.click();
+    await wizard.getByRole('button', { name: 'Finish', exact: true }).click();
+    const key = `pi:studio::${id}`;
+    await expect(page.locator(`main[data-session-key="${key}"]`)).toBeVisible();
+    await expect.poll(() => page.evaluate(async () => (await window.ember.getSettings()).activeSession)).toBe(key);
+    expect(await page.evaluate(async () => (await window.ember.getSettings()).instanceDefaults['pi:local']?.model)).toBeUndefined();
+    await client.close();
+    client = await launch(clientHome);
+    const restored = await client.firstWindow();
+    await expect(restored.locator(`main[data-session-key="${key}"]`)).toBeVisible();
+    await expect(restored.getByTestId('onboarding')).toHaveCount(0);
+  } finally {
+    await client?.close();
+    await host?.close();
     await rm(root, { recursive: true, force: true });
   }
 });

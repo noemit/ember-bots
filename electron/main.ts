@@ -25,7 +25,6 @@ import {
   parseAvatarAssignments,
   mergeAvatarAssignments,
   parseMutedSessions,
-  parseSnoozedSessions,
   parseColorAssignments,
   parseComposerDrafts,
   parseInstanceDefaults,
@@ -455,7 +454,6 @@ const parseStaticEmberSettings = (root: Record<string, unknown>): StaticEmberSet
     quoteLinks: parseQuoteLinks(root.quoteLinks),
     readMarks: stripLegacyQuietFromReadMarks(parseReadMarks(root.readMarks)),
     mutedSessions: parseMutedSessions(root.mutedSessions, root.readMarks),
-    snoozedSessions: parseSnoozedSessions(root.snoozedSessions),
     readSince: typeof root.readSince === 'number' && Number.isFinite(root.readSince) && root.readSince > 0 ? root.readSince : undefined,
     // A separate policy namespace deliberately leaves all pre-update titles untouched.
     botTitleSeeds: parseStringRecord(root.botTitleSeeds),
@@ -1179,7 +1177,6 @@ const applySettingsPatch = async (patch: unknown, localChoice?: UpdateCheckConse
   if (value.sessionNotes !== undefined) settings.sessionNotes = parseSessionNotes(value.sessionNotes);
   if (value.quoteLinks !== undefined) settings.quoteLinks = parseQuoteLinks(value.quoteLinks);
   if (value.mutedSessions !== undefined) settings.mutedSessions = parseMutedSessions(value.mutedSessions, undefined);
-  if (value.snoozedSessions !== undefined) settings.snoozedSessions = parseSnoozedSessions(value.snoozedSessions);
   if (value.readMarks !== undefined) settings.readMarks = parseReadMarks(value.readMarks);
   if (typeof value.readSince === 'number' && Number.isFinite(value.readSince) && value.readSince > 0) {
     settings.readSince = value.readSince;

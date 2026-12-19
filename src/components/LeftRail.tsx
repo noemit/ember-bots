@@ -11,8 +11,6 @@ import ProcessIndicator from './ProcessIndicator';
 import * as React from 'react';
 import { AnimatePresence, LayoutGroup } from 'motion/react';
 import {
-  AlarmClock,
-  AlarmClockOff,
   Box,
   ChevronDown,
   Pencil,
@@ -21,21 +19,18 @@ import {
   EyeOff,
   X,
 } from 'lucide-react';
-import { normalizeDirectory, projectForSession, projectIdentityKey } from '../blob/seed';
+import { normalizeDirectory, projectForSession } from '../blob/seed';
 import { composerMemory, removedDrafts } from '../lib/composerDrafts';
 import type { StoredComposerDraft } from '../types';
 import { cn } from '@/lib/utils';
 import Blob from '../blob/Blob';
 import { useStableCallback } from '@/lib/useStableCallback';
-import { splitSnoozedRail } from '@/lib/snoozedRail';
+import { activeRailSessions } from '@/lib/railSessions';
+import { matchesQuery, railSearchEntries } from '@/lib/railSearch';
 import { isWorker } from '@/lib/crew';
 import { wideRailStripWidth } from '@/lib/railStrip';
 import { endpointState, instanceReady, railEmptyCopy } from '@/lib/instanceHealth';
-import {
-  buildRailEntries,
-  type ProjectEntry,
-  type RailEntry,
-} from '@/lib/projectGroups';
+import { buildRailEntries, type RailEntry } from '@/lib/projectGroups';
 import { instanceMarkerColor } from '../lib/instanceMarker';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -71,8 +66,6 @@ type Props = {
   projectsByInstance: Record<string, Project[]>;
   instanceDefaults: Record<string, InstanceDefaults>;
   sessions: Session[];
-  snoozedSessions?: string[];
-  onSnooze?: (session: Session, snoozed: boolean) => void;
   /** Every session (active and archived, ignoring the recency window) for broadened search. */
   everySession: Session[];
   moods: Record<string, BallMood>;
@@ -132,11 +125,7 @@ type Props = {
 
 /** No-op for callers that render the rail without read state (tests, the archive screen). */
 const NO_MARKS = (_session: Session): void => {};
-const NO_SNOOZE = (_session: Session, _snoozed: boolean): void => {};
 const NO_QUIET = (_session: Session, _quiet: boolean): void => {};
-
-const matchesQuery = (haystack: Array<string | undefined>, query: string): boolean =>
-  haystack.some((value) => value?.toLowerCase().includes(query));
 
 export default function LeftRail({
   instances,
@@ -144,8 +133,6 @@ export default function LeftRail({
   instanceDefaults,
   sessions,
   everySession,
-  snoozedSessions,
-  onSnooze,
   moods,
   previews,
   botTopics,
@@ -262,9 +249,6 @@ export default function LeftRail({
   React.useLayoutEffect(() => {
     if (docked && focusDock.current) { dockElement.current?.focus({ preventScroll: true }); focusDock.current = false; }
   }, [docked, selectedKey]);
-  const [snoozedOpen, setSnoozedOpen] = React.useState(false);
-  const snoozedId = React.useId();
-  const snoozedKeys = React.useMemo(() => new Set(snoozedSessions), [snoozedSessions]);
   const [query, setQuery] = React.useState('');
   // Search starts scoped to the current view; the empty state can widen it to all time/archived.
   const [searchAllTime, setSearchAllTime] = React.useState(false);
@@ -287,7 +271,7 @@ export default function LeftRail({
   const needle = query.trim().toLowerCase();
 
   const activeEverywhere = React.useMemo(
-    () => everySession.filter((session) => !session.archived && !isWorker(session)),
+    () => activeRailSessions(everySession),
     [everySession]
   );
   const archivedEverywhere = React.useMemo(
@@ -295,22 +279,17 @@ export default function LeftRail({
     [everySession]
   );
 
-  // The selected session is pinned into the rail even when a filter would hide it.
   const itemSessions = React.useMemo(
-    () =>
-      selectedSession && !sessions.some((session) => sessionKey(session) === sessionKey(selectedSession))
-        ? [...sessions, selectedSession]
-        : sessions,
+    () => activeRailSessions(sessions, selectedSession),
     [sessions, selectedSession]
   );
-
-  const placement = React.useMemo(
-    () => splitSnoozedRail(itemSessions, everySession, snoozedKeys, selectedKey, docked),
-    [itemSessions, everySession, snoozedKeys, selectedKey, docked]
+  const mainSessions = React.useMemo(
+    () => docked ? itemSessions.filter(session => sessionKey(session) !== selectedKey) : itemSessions,
+    [itemSessions, selectedKey, docked]
   );
   const entries = React.useMemo(
-    () => buildRailEntries(placement.main, projectsByInstance).sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id)),
-    [placement.main, projectsByInstance]
+    () => buildRailEntries(mainSessions, projectsByInstance).sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id)),
+    [mainSessions, projectsByInstance]
   );
 
   const matchesSession = React.useCallback(
@@ -334,49 +313,18 @@ export default function LeftRail({
   // Search pools: active matches keep the project grouping; archived matches stay individual rows.
   const activeMatches = React.useMemo(() => {
     if (!needle) return [];
-    const pool = searchAllTime ? activeEverywhere : [...new Map([...itemSessions, ...placement.snoozed].filter(session => !session.archived && !isWorker(session)).map(session => [sessionKey(session), session])).values()];
-    return pool.filter(matchesSession);
-  }, [needle, searchAllTime, activeEverywhere, itemSessions, matchesSession, placement.snoozed]);
+    return (searchAllTime ? activeEverywhere : itemSessions).filter(matchesSession);
+  }, [needle, searchAllTime, activeEverywhere, itemSessions, matchesSession]);
 
   const archivedMatches = React.useMemo(() => {
     if (!needle || !searchArchived) return [];
     return archivedEverywhere.filter(matchesSession);
   }, [needle, searchArchived, archivedEverywhere, matchesSession]);
 
-  const railEntries = React.useMemo(() => {
-    if (!needle) return entries;
-    // Unsnoozed hits retain their projects; snoozed hits stay individual, as in their section.
-    // The activeMatches pool is keyed, so a selected snoozed chat appears only once.
-    const withSessions: RailEntry[] = [
-      ...buildRailEntries(activeMatches.filter(session => !snoozedKeys.has(sessionKey(session))), projectsByInstance),
-      ...activeMatches.filter(session => snoozedKeys.has(sessionKey(session))).map(session => ({
-        kind: 'session' as const, id: sessionKey(session), session, updated: session.updated ?? 0,
-      })),
-    ];
-    const represented = new Set(
-      withSessions
-        .filter((entry): entry is ProjectEntry => entry.kind === 'project')
-        .map((entry) => entry.id)
-    );
-    const emptyProjects: ProjectEntry[] = [];
-    Object.entries(projectsByInstance).forEach(([instanceId, projects]) => {
-      projects.forEach((project) => {
-        const id = projectIdentityKey(instanceId, project.id);
-        if (represented.has(id) || activeMatches.some(session => session.instanceId === instanceId && projectForSession(session, projects)?.id === project.id)) return;
-        if (!matchesQuery([project.name, project.path], needle)) return;
-        emptyProjects.push({
-          kind: 'project',
-          id,
-          instanceId,
-          project,
-          sessions: [],
-          updated: 0,
-        });
-      });
-    });
-    emptyProjects.sort((a, b) => a.project.name.localeCompare(b.project.name) || a.id.localeCompare(b.id));
-    return [...withSessions, ...emptyProjects];
-  }, [needle, entries, activeMatches, projectsByInstance, snoozedKeys]);
+  const railEntries = React.useMemo(
+    () => needle ? railSearchEntries(activeMatches, projectsByInstance, needle) : entries,
+    [needle, entries, activeMatches, projectsByInstance]
+  );
 
   React.useLayoutEffect(() => {
     if (!scroller.current) return;
@@ -433,8 +381,6 @@ export default function LeftRail({
   const archiveMany = useStableCallback(onArchiveMany);
   const customizeAppearance = useStableCallback(onCustomizeAppearance);
   const markAllRead = useStableCallback(onMarkAllRead ?? NO_MARKS);
-  const snoozeStable = useStableCallback(onSnooze ?? NO_SNOOZE);
-  const snoozeSession = onSnooze ? snoozeStable : undefined;
   const quietStable = useStableCallback(onQuietChange ?? NO_QUIET);
   const quietChange = onQuietChange ? quietStable : undefined;
   const newAgent = useStableCallback(onNewAgent);
@@ -512,7 +458,6 @@ export default function LeftRail({
         onSelect={selectSession}
         onReload={reloadSession}
         onArchive={archiveSession}
-        snoozed={snoozedKeys.has(key)} onSnooze={snoozeSession}
         onCustomizeAppearance={customizeAppearance}
         onMarkAllRead={markAllRead}
         hasUnread={unreadKeys?.has(key) ?? false}
@@ -558,7 +503,6 @@ export default function LeftRail({
           onNewAgent={newAgent}
           onReload={reloadSession}
           onArchive={archiveSession}
-          snoozed={snoozedKeys.has(key)} onSnooze={snoozeSession}
           onCustomizeAppearance={customizeAppearance}
           onMarkAllRead={markAllRead}
           hasUnread={unreadKeys?.has(key) ?? false}
@@ -586,7 +530,6 @@ export default function LeftRail({
         onNewAgent={newAgent}
         onReload={reloadSession}
         onArchive={archiveSession}
-        snoozedKeys={snoozedKeys} onSnooze={snoozeSession}
         onArchiveMany={archiveMany}
         onCustomizeAppearance={customizeAppearance}
         onMarkAllRead={markAllRead}
@@ -624,7 +567,6 @@ export default function LeftRail({
         onSelect={restoreArchivedSession}
         onReload={reloadSession}
         onArchive={archiveSession}
-        snoozed={snoozedKeys.has(key)} onSnooze={snoozeSession}
         onCustomizeAppearance={customizeAppearance}
       />
     );
@@ -635,13 +577,14 @@ export default function LeftRail({
     const key = sessionKey(session);
     const label = session.title?.trim() || projectForSession(session, projectsByInstance[session.instanceId] ?? [])?.name || session.id;
     return (
-      <ContextMenu key={key}><ContextMenuTrigger asChild><span className="group/mini relative block">
+      <ContextMenu key={key}><ContextMenuTrigger asChild><span className="block">
       <Tooltip>
         <TooltipTrigger asChild>
           <button
             type="button"
             onClick={() => openSession(session)}
             aria-label={label}
+            aria-current={key === selectedKey ? 'true' : undefined}
             data-mini-session={key}
             style={{ width: miniAvatarSize + 8, height: miniAvatarSize + 8 }}
             className={cn(
@@ -673,16 +616,9 @@ export default function LeftRail({
           {previews[key] ? <span className="mt-1 block max-w-[280px] text-inherit">{previews[key]}</span> : null}
         </TooltipContent>
       </Tooltip>
-      {snoozeSession ? (
-        <Button variant="ghost" size="icon-xs" className="absolute -right-1 top-0 z-10 bg-card opacity-0 group-hover/mini:opacity-100 group-focus-within/mini:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(hover:none)]:opacity-100"
-          aria-label={snoozedKeys.has(key) ? 'Unsnooze session' : 'Snooze session'}
-          title={snoozedKeys.has(key) ? 'Unsnooze session' : 'Snooze session'}
-          onClick={() => snoozeSession(session, !snoozedKeys.has(key))}>{snoozedKeys.has(key) ? <AlarmClockOff className="size-3" /> : <AlarmClock className="size-3" />}</Button>
-      ) : null}
       </span></ContextMenuTrigger><SessionContextMenuContent session={session}
         reloading={reloadingKeys.has(key)} archiving={archivingKeys.has(key)}
         onReload={reloadSession} onArchive={archiveSession} onCustomizeAppearance={customizeAppearance}
-        snoozed={snoozedKeys.has(key)} onSnooze={snoozeSession}
         hasUnread={unreadKeys?.has(key)} onMarkAllRead={markAllRead}
         quiet={quietKeys?.has(key)} onQuietChange={quietChange} /></ContextMenu>
     );
@@ -826,31 +762,11 @@ export default function LeftRail({
       </div>
 
 
-      {!needle && placement.snoozed.length > 0 ? (
-        <section aria-label="Snoozed sessions" className="flex-none border-b">
-          <button type="button" aria-expanded={snoozedOpen} aria-controls={snoozedId}
-            aria-label={`Snoozed ${placement.snoozed.length}${placement.snoozed.some(session => unreadKeys?.has(sessionKey(session))) ? ', unread messages' : ''}${placement.snoozed.some(session => ['input', 'question'].includes(moods[sessionKey(session)])) ? ', needs input' : ''}`}
-            onClick={() => setSnoozedOpen(open => !open)}
-            className={cn('flex min-h-11 w-full items-center gap-1.5 px-3 text-xs text-muted-foreground hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring', mode === 'mini' && 'flex-wrap justify-center px-1')}>
-            <AlarmClock className="size-3.5 flex-none" aria-hidden="true" />
-            <span className={mode === 'mini' ? 'sr-only' : ''}>Snoozed</span>
-            <span className="tabular-nums">{placement.snoozed.length}</span>
-            {placement.snoozed.some(session => unreadKeys?.has(sessionKey(session))) ? <span aria-hidden="true" className="size-1.5 rounded-full bg-highlight" /> : null}
-            {placement.snoozed.some(session => ['input', 'question'].includes(moods[sessionKey(session)])) ? <span aria-hidden="true" className="font-medium text-attention">?</span> : null}
-            <ChevronDown aria-hidden="true" className={cn('ml-auto size-3 transition-transform', snoozedOpen && 'rotate-180', mode === 'mini' && 'ml-0')} />
-          </button>
-          <div id={snoozedId} hidden={!snoozedOpen} className="max-h-[35vh] overflow-y-auto px-1">
-            {placement.snoozed.every(session => sessionKey(session) === selectedKey) ? <p className="px-2 py-2 text-xs text-muted-foreground">{mode === 'mini' ? 'Current chat' : 'Your current snoozed chat stays visible below.'}</p> : null}
-            {placement.snoozed.filter(session => sessionKey(session) !== selectedKey).map(session => mode === 'mini' ? renderMiniSession(session) : renderSession(session))}
-          </div>
-        </section>
-      ) : null}
-
       <div ref={scroller} data-rail-scroll className={cn('min-h-0 flex-1 overflow-y-auto', mode === 'mini' ? 'px-1 py-1' : 'px-1.5 py-1.5')}>
         <div className="flex min-h-full flex-col">
         {mode === 'mini' ? (
           <div className="flex flex-col items-center gap-1">
-            {[...placement.main]
+            {[...mainSessions]
               .sort((a, b) => (a.updated ?? 0) - (b.updated ?? 0))
               .map(renderMiniSession)}
           </div>
@@ -928,7 +844,7 @@ export default function LeftRail({
           </ContextMenuTrigger><SessionContextMenuContent session={selectedSession}
             reloading={reloadingKeys.has(sessionKey(selectedSession))} archiving={archivingKeys.has(sessionKey(selectedSession))}
             onReload={reloadSession} onArchive={archiveSession}
-        snoozed={snoozedKeys.has(sessionKey(selectedSession))} onSnooze={snoozeSession} onCustomizeAppearance={customizeAppearance}
+            onCustomizeAppearance={customizeAppearance}
             onMarkAllRead={markAllRead} hasUnread={unreadKeys?.has(sessionKey(selectedSession))}
             quiet={quietKeys?.has(sessionKey(selectedSession))} onQuietChange={quietChange}
             scheduledTask={scheduledTaskBySession[sessionKey(selectedSession)]}

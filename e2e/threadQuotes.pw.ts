@@ -20,5 +20,5 @@ test('a quoted thread opens its source while internal coordination stays out of 
   await expect(dialog).toHaveCount(0);
   await expect(leader).toBeVisible();
   await expect(log.getByRole('link', { name: 'Parse config', exact: true })).toBeFocused();
-  await expect(page.locator('[data-active-chat]')).toContainText('Crew: auth refactor');
+  await expect(leader.locator('header[data-active=true]')).toContainText('Crew: auth refactor');
 });

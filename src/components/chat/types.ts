@@ -76,6 +76,7 @@ export type ChatViewProps = {
   asyncQuestions?: QuestionRequest[];
   threadQuestions?: ThreadQuestion[];
   models: ModelOption[];
+  modelsLoaded?: boolean;
   defaultModelId: string | null;
   instanceDefaultModelId?: string | null;
   onSetInstanceDefault?: (model: ModelOption) => void;
@@ -143,8 +144,6 @@ export type ChatViewProps = {
   onAskSideQuestion?: (question: string) => Promise<boolean>;
   onMinimize?: () => void;
   onArchive?: () => void;
-  snoozed?: boolean;
-  onSnooze?: () => void;
   onNewBotInFolder?: () => void;
   onPromote?: () => void;
   onOpenProviders?: (instanceId: string) => void;

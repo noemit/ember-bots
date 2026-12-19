@@ -26,6 +26,13 @@ export class TranscriptCache extends Map<string, ChatMessage[]> {
   }
 
   override set(key: string, messages: ChatMessage[]): this {
+    if (this.get(key) === messages) {
+      // Touch the existing immutable snapshot without recounting every row.
+      super.delete(key);
+      super.set(key, messages);
+      this.prune();
+      return this;
+    }
     this.delete(key);
     super.set(key, messages);
     const bytes = messages.reduce((sum, message) => sum + messageBytes(message), 0);
@@ -48,6 +55,7 @@ export class TranscriptCache extends Map<string, ChatMessage[]> {
   }
 
   prune(): void {
+    if (this.bytes <= this.budget && this.size <= this.capacity) return;
     const protectedKeys = this.protectedKeys();
     for (const key of this.keys()) {
       if (this.bytes <= this.budget && this.size <= this.capacity) break;

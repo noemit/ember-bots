@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Ban, Check, ChevronRight, CircleAlert, FileCode2, FileText, Loader2 } from 'lucide-react';
+import { Ban, Check, CircleAlert, FileCode2, FileText, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   extractNestedCallDocPath,
@@ -205,7 +205,7 @@ export const ToolRow = ({
           aria-expanded={open}
           className={cn(
             'flex min-w-0 items-center gap-2 rounded-md px-1 py-0.5 text-left text-[11.5px] text-muted-foreground',
-            hasDetail && 'hover:bg-muted/60 hover:text-foreground',
+            hasDetail && 'flex-1 hover:bg-muted/60 hover:text-foreground',
             call.status === 'error' && 'text-destructive'
           )}
           title={interrupted ? 'This step was interrupted by the stop' : call.error ?? summary}
@@ -233,9 +233,7 @@ export const ToolRow = ({
               exit {call.exitCode}
             </span>
           ) : null}
-          {hasDetail ? (
-            <ChevronRight className={cn('size-3 flex-none opacity-60 transition-transform', open && 'rotate-90')} />
-          ) : null}
+          {hasDetail ? <span aria-hidden="true" className="disclosure-mark" /> : null}
         </button>
         {headerPreview ? (
           <ToolDocPreviewButton
@@ -323,7 +321,7 @@ export const ToolGroupRow = ({
         {status === 'interrupted' ? (
           <span className="flex-none font-normal italic">[step interrupted]</span>
         ) : null}
-        <ChevronRight className={cn('size-3 flex-none opacity-60 transition-transform', open && 'rotate-90')} />
+        <span aria-hidden="true" className="disclosure-mark" />
       </button>
       {open ? (
         <div className="ml-3 mt-1 flex flex-col gap-1 border-l pl-2">
@@ -383,7 +381,7 @@ export const ToolRollup = ({
           <Loader2 className="size-3 flex-none animate-spin" />
         )}
         <span>{label}</span>
-        <ChevronRight className={cn('size-3 flex-none opacity-60 transition-transform', open && 'rotate-90')} />
+        <span aria-hidden="true" className="disclosure-mark" />
       </button>
       {open ? (
         <div className="ml-3 mt-1 flex flex-col gap-1 border-l pl-2">

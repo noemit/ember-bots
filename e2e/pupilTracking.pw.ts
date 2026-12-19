@@ -6,7 +6,7 @@ const nextFrames = (page: Page) => page.evaluate(() => new Promise<void>(resolve
 
 async function pointNear(page: Page, blob: Locator): Promise<Point> {
   await blob.scrollIntoViewIfNeeded();
-  // Dock handovers/dialog entry can still be moving; acquire the pointer after they settle.
+  // The dialog can still be moving; acquire the pointer after it settles.
   await blob.hover({ trial: true });
   const box = (await blob.boundingBox())!;
   const point = { x: Math.round(box.x + box.width / 2 + 70), y: Math.round(box.y + box.height / 2 - 25) };
@@ -44,7 +44,7 @@ test('thinking Buddy follows nearby pointers and refreshes gaze after stationary
   const point = await pointNear(page, blob);
   await expectGaze(blob, point);
   const beforeScroll = await blob.locator('.blob-pupil').first().getAttribute('transform');
-  await page.evaluate(() => window.scrollBy(0, 100));
+  await page.evaluate(() => document.body.scrollBy(0, 100));
   await expectGaze(blob, point);
   await expect(blob.locator('.blob-pupil').first()).not.toHaveAttribute('transform', beforeScroll!);
 
@@ -61,10 +61,10 @@ test('thinking Buddy follows nearby pointers and refreshes gaze after stationary
   await page.screenshot({ path: '/tmp/ember-pupil-geometry.png' });
 
   // Crossing the radius by scrolling releases tracking without another pointer movement.
-  await page.evaluate(() => window.scrollBy(0, 400));
+  await page.evaluate(() => document.body.scrollBy(0, 400));
   await expectGaze(blob, resizedPoint);
   await expectReleased(blob);
-  await page.evaluate(() => window.scrollBy(0, -400));
+  await page.evaluate(() => document.body.scrollBy(0, -400));
   await expectGaze(blob, resizedPoint);
   await page.mouse.move(1190, 0);
   await expectReleased(blob);
@@ -88,7 +88,7 @@ test('pointer exit, blur and disable release gaze without reviving stale coordin
     window.dispatchEvent(new Event('blur'));
   });
   await expectReleased(blob);
-  await page.evaluate(() => { window.dispatchEvent(new Event('focus')); window.scrollBy(0, 20); });
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')); document.body.scrollBy(0, 20); });
   await page.setViewportSize({ width: 1500, height: 900 });
   await blob.evaluate(node => { node.style.width = '80px'; });
   await nextFrames(page);
@@ -125,22 +125,23 @@ for (const reduced of ['system', 'gallery'] as const) {
   });
 }
 
-test('live composer dock, settings and appearance previews track nearby pointers', async ({ page }) => {
+test('selected rail bot, settings and appearance previews track nearby pointers', async ({ page }) => {
   await page.goto('/?noDock');
   await page.getByRole('button', { name: /Habit onboarding QA/ }).first().click();
-  const dock = page.locator('[data-active-chat]');
-  await expect(dock).toContainText('Habit onboarding QA');
-  // Shared-layout handover lasts 600ms and is not a wrapper resize. Test the settled dock.
-  await page.waitForTimeout(800);
-  await expectGaze(dock.locator('.blob').first(), await pointNear(page, dock.locator('.blob').first()));
+  const row = page.getByTestId('session-rail').locator('button[aria-current=true]');
+  await expect(row).toContainText('Habit onboarding QA');
+  const bot = row.locator('.blob');
+  await expectGaze(bot, await pointNear(page, bot));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Appearance', exact: true }).click();
   const settingsBlob = page.getByRole('dialog').locator('.blob-buddy').first();
+  // Measure settled previews, after the 200ms dialog transform and the 500ms pointer rect cache.
   await page.waitForTimeout(800);
   await expectGaze(settingsBlob, await pointNear(page, settingsBlob));
   await page.keyboard.press('Escape');
-  await dock.click({ button: 'right' });
+  await row.click({ button: 'right' });
   await page.getByRole('menuitem', { name: /Customize appearance/ }).click();
-  const preview = page.getByRole('dialog').locator('.blob-buddy').first();
+  const preview = page.getByTestId('appearance-primary-preview').locator('.blob-buddy').first();
   await page.waitForTimeout(800);
   await expectGaze(preview, await pointNear(page, preview));
   await page.screenshot({ path: '/tmp/ember-pupil-appearance.png' });

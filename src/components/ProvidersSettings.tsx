@@ -414,7 +414,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
         </> : endpoints.length === 1 && endpointId !== 'pi:local' ? <span className="text-sm">Providers on {endpoints[0].label}</span> : null}
         {onboarding ? <span className="mr-auto text-sm text-muted-foreground">Keys stay on {endpoints.find(e => e.id === endpointId)?.label}.</span> : null}
         <Button
-          size="icon-xs"
+          size="icon-sm"
           variant="ghost"
           onClick={() => { setOpenCodeDismissed(false); setOpenCodeError(null); void load(endpointId); }}
           disabled={loading}
@@ -433,9 +433,9 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
           <p className="text-xs">{confirmation.providerName} is connected. Which model should new chats on {endpoints.find((endpoint) => endpoint.id === endpointId)?.label ?? 'this computer'} use?</p>
           <p className="text-xs text-muted-foreground">Current default: {instanceDefaults[endpointId]?.model ? modelRefKey(instanceDefaults[endpointId].model) : onboarding ? 'None chosen yet' : defaultModel ?? 'Server default'}</p>
           <div className="flex flex-wrap gap-2">
-            <Button size="xs" variant="secondary" onClick={() => { setConfirmation(null); setChoosingDefault(false); }}>Keep current default</Button>
-            <Button size="xs" variant="outline" disabled={!confirmation.catalog} onClick={() => setChoosingDefault(true)}>Choose default model</Button>
-            {!confirmation.catalog ? <Button size="xs" variant="ghost" onClick={() => void confirmDefault(endpointId, confirmation.providerName)}>Refresh models</Button> : null}
+            <Button variant="secondary" onClick={() => { setConfirmation(null); setChoosingDefault(false); }}>Keep current default</Button>
+            <Button variant="secondary" disabled={!confirmation.catalog} onClick={() => setChoosingDefault(true)}>Choose default model</Button>
+            {!confirmation.catalog ? <Button variant="ghost" onClick={() => void confirmDefault(endpointId, confirmation.providerName)}>Refresh models</Button> : null}
           </div>
         </div>
       ) : null}
@@ -509,7 +509,6 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
           {openCodeError ? <p role="alert" className="text-destructive">{openCodeError}</p> : null}
           <div className="flex flex-wrap gap-2">
             <Button
-              size="xs"
               variant="secondary"
               disabled={selectedOpenCode.size === 0 || importingOpenCode || busy !== null}
               onClick={() => void importOpenCode()}
@@ -517,8 +516,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
               {importingOpenCode ? 'Importing…' : 'Import selected'}
             </Button>
             <Button
-              size="xs"
-              variant="outline"
+              variant="ghost"
               disabled={importingOpenCode}
               onClick={() => {
                 setOpenCodeDismissed(true);
@@ -552,9 +550,9 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
         const isBusy = busy === provider.id;
         return (
           <div key={provider.id} tabIndex={-1} data-provider-choice="" className="rounded-lg border bg-background px-4 py-4 focus-visible:ring-2 focus-visible:ring-ring">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <KeyRound className="size-3.5 flex-none text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium" title={provider.id}>
+              <span className="min-w-0 flex-1 basis-24 truncate text-sm font-medium" title={provider.id}>
                 {provider.name}
               </span>
               {provider.credential ? (
@@ -564,10 +562,10 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
               ) : provider.envVar ? null : (
                 <span className="flex-none text-[10.5px] text-muted-foreground">No saved credential</span>
               )}
-              {inventory ? <Button size="sm" variant="outline" aria-expanded={managing === provider.id} disabled={busy !== null} onClick={() => { setManaging(managing === provider.id ? null : provider.id); setRemoving(null); setRemoveError(null); }} aria-label={'Manage ' + provider.name}>Manage</Button> : null}
+              {inventory ? <Button variant="secondary" aria-expanded={managing === provider.id} disabled={busy !== null} onClick={() => { setManaging(managing === provider.id ? null : provider.id); setRemoving(null); setRemoveError(null); }} aria-label={'Manage ' + provider.name}>Manage</Button> : null}
               {provider.credential ? (
                 <Button
-                  size="icon-xs"
+                  size="icon"
                   variant="ghost"
                   onClick={() => { setRemoveError(null); setRemoving(provider.id); }}
                   disabled={busy !== null}
@@ -586,21 +584,22 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
               <p>Remove {provider.name}’s saved credential from {hostLabel}? Chat history, other connections, and other apps such as OpenCode stay unchanged.</p>
               {(instanceDefaults[endpointId]?.model?.providerID === provider.id || defaultModel?.startsWith(provider.id + ' / ')) ? <p className="text-warning">This provider supplies the default model. New chats may need another model or a new credential. Ember won’t choose a replacement.</p> : null}
               {removeError?.providerId === provider.id ? <p role="alert" className="text-destructive">{removeError.message}</p> : null}
-              <Button size="sm" variant="destructive" disabled={isBusy} onClick={() => { void remove(provider); }}>{isBusy ? 'Removing…' : 'Remove credential'}</Button>{' '}
-              <Button size="sm" variant="outline" disabled={isBusy} onClick={() => { setRemoving(null); setRemoveError(null); }}>Keep credential</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="destructive" disabled={isBusy} onClick={() => { void remove(provider); }}>{isBusy ? 'Removing…' : 'Remove credential'}</Button>
+                <Button variant="ghost" disabled={isBusy} onClick={() => { setRemoving(null); setRemoveError(null); }}>Keep credential</Button>
+              </div>
             </div> : null}
             {provider.id === 'vercel-ai-gateway' ? (
               <p className="mt-1 text-xs text-muted-foreground">Supports Vercel Token Pass and AI Gateway API keys.</p>
             ) : null}
             {!inventory || managing === provider.id ? <>
             {provider.signIn ? (
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Button
-                  size="xs"
                   variant="secondary"
                   onClick={() => setSignIn(provider)}
                   disabled={isBusy}
-                  className="min-w-0"
+                  className="max-w-full min-w-0"
                 >
                   {isBusy ? <Loader2 className="animate-spin" /> : <LogIn />}
                   <span className="truncate">
@@ -629,9 +628,9 @@ function HostProvidersSettings({ inventory = false, onboarding = false, onConnec
                     placeholder={provider.credential === 'oauth' ? 'Or paste an API key instead' : provider.credential === 'api_key' ? 'Paste a new API key to replace' : 'Paste API key'}
                     autoComplete="off"
                     aria-label={`API key for ${provider.name}`}
-                    className="h-8 flex-1 text-xs"
+                    className="flex-1"
                   />
-                  <Button size="xs" variant="secondary" onClick={() => void save(provider)} disabled={busy !== null || !draft.trim()}>
+                  <Button variant="secondary" onClick={() => void save(provider)} disabled={busy !== null || !draft.trim()}>
                     Save key
                   </Button>
                 </div>

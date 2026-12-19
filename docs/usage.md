@@ -2,10 +2,22 @@
 
 [Back to the README](../README.md)
 
+## Setting up another computer
+
+Choose **Connect to Ember on another computer or container** to use bots that already run
+elsewhere. On the host, go to **Settings → Remote access → Share this Kiln** and copy its
+URL and bearer token. For a container, use its Kiln URL and token. Keep the token private.
+After connecting, Ember opens the most recent visible chat on that host, or a new draft if
+there are no chats. The host keeps the conversations, models and files. You do not need a
+second provider key, local model or workspace. Keep the host running while you use it.
+
+Choose **Set Ember up on this computer** to run bots here instead. Connect a provider or
+local model server, select a default model, then confirm the workspace for new chats.
+
 ## Chats and drafts
 
-Choose a project or chat in the rail. The current chat sits beside the composer; other chats remain
-in the rail. Enable Split view to show more than one conversation. Minimize closes a column without
+Choose a project or chat in the rail. The current bot stays in the list and appears in the chat
+header. Enable Split view to show more than one conversation. Minimize closes a column without
 hiding the chat. **Hide session** (the crossed-out eye) puts the chat away and offers **Undo**;
 a working, queued or input-blocked chat asks for confirmation first. Ember does not send a stop
 command, but hiding a leader also hides its workers and stops any working workers. Open
@@ -14,16 +26,8 @@ command, but hiding a leader also hides its workers and stops any working worker
 If you used manual groups in an earlier version, open those chats individually from the rail or
 from their project cards. Their conversation histories stay with the chats.
 
-The current bot beside the composer keeps both actions: hover it or tab to **Hide session** and
-**New bot in this folder**. New bot opens a draft on that bot’s instance in the same folder; nothing
-is created until you send. These actions also work in the mini rail and beside an undocked composer.
-
-**Snooze session** moves one chat into **Snoozed**, directly below rail search. The section starts
-collapsed and still shows its count, unread messages and requests needing you. Expand it or search
-to open a snoozed chat; opening it does not unsnooze it. **Unsnooze session** returns it to the main list.
-There is no timer or automatic wake-up: work, queues, drafts and notifications continue unchanged,
-and nothing is marked read. Hide is separate; hiding a snoozed chat keeps its snooze preference when
-you unhide it. Snoozing never applies to a whole project or to the **For later** notes tray.
+Use the plus on a chat row to start a bot on the same computer in the same folder.
+The new bot starts as a draft; nothing is created until you send.
 
 Draft text and model choices persist across launches. Attachments and reply context stay in memory.
 An unavailable model or reasoning level keeps your draft and choice visible: refresh the catalogue

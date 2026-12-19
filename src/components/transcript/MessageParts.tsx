@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Brain, ChevronRight, CircleAlert, FileText } from 'lucide-react';
+import { Brain, CircleAlert, FileText } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useStableCallback } from '@/lib/useStableCallback';
 import { cn } from '@/lib/utils';
@@ -50,7 +50,7 @@ export const ReasoningRow = ({
             {reasoningTail(text)}
           </span>
         ) : null}
-        <ChevronRight className={cn('size-3 flex-none opacity-60 transition-transform', open && 'rotate-90')} />
+        <span aria-hidden="true" className="disclosure-mark" />
       </button>
       {open ? (
         <div

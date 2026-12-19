@@ -89,8 +89,8 @@ their existing names; archive references in the implementation notes below descr
 - Home has been removed. Startup restores the workspace or opens a recent chat; an empty install
   starts a draft on an available Kiln. Unread reading remains accessible from the rail.
 - `settings.blobSize` chooses Standard, Large or Extra large on recognition surfaces through
-  `AvatarSizeContext`; transcripts never display bot avatars. ComposerIdentity repeats the current
-  chat’s resolved blob and name beside the input, whose faint tint uses that same colour.
+  `AvatarSizeContext`. The active bot stays in the rail and chat header. Mobile and secondary
+  columns use ComposerIdentity beside the input, whose faint tint uses the same bot colour.
 - Blobs are mnemonic devices for chats. Automatic colours are stable per session, independent of
   project membership and visibility. The appearance picker defaults to one chat and accepts a custom
   hex colour; the blob and soft background glow must use the same resolved identity. Project/task
@@ -155,17 +155,15 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
 
 ## Workspace connection (1.16.0)
 
-- The rail displays older entries above newer entries and pins the current chat beside the input
-  on desktop. `workspaceConnection.tsx` owns the measured geometry shared by LeftRail and ChatView:
-  the active column reports its real footer height and input centre through ResizeObserver, so the
-  rail’s dock aligns through textarea growth and attachments. Trays, side questions and draft options sit in a separate section above the measured composer band; opening them never enlarges the agent/input row. Inputs remain in
+- The desktop rail lists newer entries first. The selected bot stays in its row and repeats in the
+  chat header; the old rail dock is inactive. Trays, side questions and draft options sit in a separate
+  section above the measured composer band; opening them never enlarges the input row. Inputs remain in
   their session’s ChatView DOM; drafts, focus, drag/drop and split columns retain their boundaries.
   Mobile keeps the identity inside the composer and the rail retains its complete session list.
 - `AvatarTransitionContext` enables identity movement only within the rail’s LayoutGroup. Blob
   delegates this optional wrapper to AvatarTransition; transcript, reading, settings and dock-icon
   renderers never participate. Shared ids use the full instance/session key. RailItem immediately
-  makes exiting rows inert and aria-hidden while their visual handover finishes. The active dock
-  keeps session actions in its context menu and renames on double-click; no “you’re talking to” label.
+  makes exiting rows inert and aria-hidden while their visual handover finishes.
 - Agent prose has no bubble fill or wrapping border; user bubbles remain. `conversationFontSize`
   is a persisted, validated whole-pixel size from 12–20, default 14. The CSS variable
   `--conversation-text-size` reaches transcripts, reading sheets and composer text; toolbar and
@@ -173,6 +171,9 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
 
 ## Packaging
 
+- Keep renderer-only packages in `devDependencies`: Vite bundles the code and generates
+  `dist/renderer-licenses.md`. Electron Builder copies production dependencies into `app.asar`,
+  so keep modules loaded by the main process at runtime in `dependencies`.
 - `RELEASES.md` is the canonical next-release download contract. Build fixed, architecture-correct
   filenames before metadata hashing; never rename or replace published assets. All nine downloads
   and audited manifests are required before explicit Latest promotion. Unsigned Windows is only
@@ -294,8 +295,9 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   removes it from `openSessions`, so the view falls back to whatever else is open, or to Home.
   `Cmd/Ctrl+1–9` activates that slot in `openSessions`.
   Startup restores the workspace or opens a recent chat. With no sessions it opens a new-session
-  draft on an available Kiln after session lists finish loading; finishing or dismissing onboarding
-  opens a draft too. No conversation is created until send. Selection
+  draft on an available Kiln after session lists finish loading. Local setup requires an explicit
+  model and workspace. Remote setup waits for the selected host's session list, then opens its latest
+  chat or an empty draft without configuring a local model. No conversation is created until send. Selection
   prefers the included Kiln and excludes hidden or unavailable hosts (`src/lib/emptyHome.ts`).
   The transcript poll and `isLoaded` predicate cover the visible columns. Open keys are
   persisted in Ember settings and pruned when their instance or session is archived/gone
@@ -743,11 +745,11 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   block onto `ToolCall.images`, and `ToolRow` shows it above the expandable detail. Expanding a
   thinking block stops auto-follow and
   nudges the block into view with `block: 'nearest'`, so it doesn't yank the reader to the bottom.
-  Transcripts never draw bot avatars, either beside settled replies or the live activity line;
-  regular bot identities remain in the rail and composer. The old persisted `showAvatars` setting
+  Individual messages never draw avatars. A regular bot has one status face below the messages
+  (`data-bot-anchor`); unpromoted workers do not. The old persisted `showAvatars` setting
   is accepted but ignored, and the View menu no longer offers it. A leader that is idle but still
   has workers in flight gets one extra quiet line there (`SessionStatusLine`, fed by
-  `lib/sessionStatus`): "Waiting on 2 workers…". It is transient (derived, never persisted or
+  `lib/sessionStatus`): "Tackling 2 tasks." It is transient (derived, never persisted or
   logged), a polite live region, and turns nothing off or down: the composer stays live so another
   thought can be sent. The running turn keeps the existing activity line, a resting crew renders
   nothing, and a pending question or approval is left to its card rather than repeated.
@@ -774,7 +776,8 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
 - `src/components/ComposerShelf.tsx` + `TrayRow.tsx` + `TrayItemDialog.tsx` — **the tray above
   the composer is one shelf**, not three stacked cards: quiet underline tabs (`Queue 3 · For later 2 ·
   Tasks 3`, each with its count or summary, a dot when that tray wants the human), and fine-separated
-  rows below. The selected tab, the empty tab-bar space and the chevron each fold/reopen the shelf;
+  rows below. Disclosure chevrons point down when closed and up when open.
+  The selected tab, the empty tab-bar space and the trailing chevron each fold/reopen the shelf;
   another tab switches and opens without collapsing. Arrow keys/Home/End move tab focus, Enter/Space
   activate, and tabs name their panels. A tray with nothing in it has no
   tab, and folding keeps the tabs, so nothing becomes unreachable. Which tray is open is the
@@ -815,7 +818,8 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   none by default.
 - `src/themes.ts` — three neutral palettes (Stone, Clay, Graphite) mapped onto shadcn CSS
   variables; `applyTheme` toggles `.dark`. `--primary` is derived from the text colour so
-  buttons stay neutral, while each palette's softer `userBubble` neighbour keeps chat calm. The
+  buttons stay neutral. User messages and the jump shortcut use white text on a deep shade of
+  the bot color, falling back to the theme's `userBubble` without an active bot color. The
   main accent is `--highlight` (Tailwind `highlight`), reserved for indicators: activity dot,
   focus ring, selection ticks, "Needs input", question cards, the wordmark. Permission cards keep
   semantic amber. Blob question/lock badges share a stronger secondary `--attention` accent with
@@ -942,20 +946,16 @@ activity log's content and rides the same `EmberEvent` hint. Streaming chatter n
 - `bun run test:e2e` runs Playwright against `dev:web`. Install its pinned Chromium with
   `bunx --no-install playwright install chromium` (the project pins `@playwright/test` 1.55.1 —
   run the CLI through `node node_modules/playwright/cli.js` if `bunx` pulls a newer standalone).
-  Tests use `.pw.ts` so Bun's unit runner does not collect them. `e2e/home.pw.ts` covers the Home
-  surface — no rail, a card per session and a row per message, the dot marking exactly one message
-  (and surviving a reload), opening a session marking nothing, right-click Mark all as read on both
-  Home and the rail, ordering, sticky requests and the counter. The pi mock keeps read state in
-  `localStorage` (`ember-pi-read-state`) and only read state, so a reload behaves like a relaunch
-  without letting any other fixture leak between runs. The default mock is the pi
+  Tests use `.pw.ts` so Bun's unit runner does not collect them. `e2e/workspaceConnection.pw.ts`
+  covers handovers, layout and draft continuity. `e2e/railRestore.pw.ts` and
+  `e2e/mutedNotifications.pw.ts` cover legacy profiles, notification settings and read marks.
+  The pi mock stores selected preferences in `localStorage` (`ember-pi-read-state`) so a reload
+  behaves like a relaunch. The default mock is the pi
   mock (Hearth semantics); the legacy OpenCode suites carry `?legacy`, and `e2e/pi.pw.ts`
   covers the pi slice (rail, transcripts, sends, the approvals and questions cards) with
-  `e2e/queueMerge.pw.ts` covering queue editing and merging. The
-  legacy mock also serves the activity home: a fixture history paged 10 at a time (so "load
-  earlier days" is exercised) and milestone hints carrying `id`/`at`/`summary` for live
-  appends; `e2e/activity.pw.ts` covers Home's collapsed Activity section, the Home toggle, and entry
-  links.
-  `?fixture=performance&noDock` supplies 85 sessions and a 10,000-message transcript;
+  `e2e/queueMerge.pw.ts` covering queue editing and merging. Import `e2e/fixtures/react.ts` in
+  browser component fixtures so Vite resolves the same React runtime as the component.
+  `?legacy&fixture=performance&noDock` supplies 85 sessions and a 10,000-message transcript;
   `&slowInstance` holds the second mock instance until `releaseSlowInstance()` is called, and
   `?outage` adds a second endpoint that is down, which is the only way to see the rail's
   "Not answering" row in a browser (`e2e/outageDismiss.pw.ts`).
@@ -990,6 +990,8 @@ activity log's content and rides the same `EmberEvent` hint. Streaming chatter n
   remain for terminal events, reconnects, missing overlap and 60s busy/polling or 5min idle-live safety
   checks. Routine session-list reads use one page between 5min deeper reads. Partial lists merge rather
   than deleting absent sessions. The palette can explicitly request deeper indexing.
+- A bounded refresh must not erase a settled reply. When a tail overlaps but omits a settled
+  row, keep the current transcript and pending sends until a full read resolves the discrepancy.
 - “Missing overlap” is not always a rewrite: `reconcileTranscriptTail` treats a tail whose ids are all
   newer than everything held (Hearth's `e<entry>` ordinals ascend by position) as an ordinary append past
   the window and glues it on — the old answer asked for a full read, which a real long session cannot

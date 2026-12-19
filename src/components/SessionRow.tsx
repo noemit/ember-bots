@@ -2,7 +2,7 @@ import { useAvatarSize } from '../blob/size';
 import ProcessIndicator from './ProcessIndicator';
 import * as React from 'react';
 import { motion } from 'motion/react';
-import { AlarmClock, AlarmClockOff, Eye, Bell, BellOff, CalendarClock, CheckCheck, Loader2, Palette, Pencil, Play, Plus, RefreshCw, Sparkles, EyeOff } from 'lucide-react';
+import { Eye, Bell, BellOff, CalendarClock, CheckCheck, Loader2, Palette, Pencil, Play, Plus, RefreshCw, Sparkles, EyeOff } from 'lucide-react';
 import Blob from '../blob/Blob';
 import ProjectCleanupMenu from './ProjectCleanupMenu';
 import RailDescription from './RailDescription';
@@ -64,9 +64,6 @@ export type SessionRowProps = {
   /** Right-click "Mark all as read": offered for a session Home says has unread messages. */
   onMarkAllRead?: (session: Session) => void;
   hasUnread?: boolean;
-  /** Rail placement only: never changes reading, notifications or host state. */
-  snoozed?: boolean;
-  onSnooze?: (session: Session, snoozed: boolean) => void;
   /** True when notification indicators are muted (`settings.mutedSessions`). */
   quiet?: boolean;
   /** Mute or unmute notification indicators for this session. */
@@ -86,8 +83,6 @@ type SessionMenuProps = {
   onCustomizeAppearance: (session: Session) => void;
   onMarkAllRead?: (session: Session) => void;
   hasUnread?: boolean;
-  snoozed?: boolean;
-  onSnooze?: (session: Session, snoozed: boolean) => void;
   quiet?: boolean;
   onQuietChange?: (session: Session, quiet: boolean) => void;
 };
@@ -108,8 +103,6 @@ export const SessionContextMenuContent = ({
   hasUnread,
   quiet,
   onQuietChange,
-  snoozed,
-  onSnooze,
 }: SessionMenuProps) => {
   const archived = Boolean(session.archived);
   const archiveLabel = archived ? 'Unhide session' : 'Hide session';
@@ -138,12 +131,6 @@ export const SessionContextMenuContent = ({
           ) : null}
           <ContextMenuSeparator />
         </>
-      ) : null}
-      {onSnooze && !archived && session.kind !== 'worker' ? (
-        <ContextMenuItem onSelect={() => onSnooze(session, !snoozed)}>
-          {snoozed ? <AlarmClockOff /> : <AlarmClock />}
-          {snoozed ? 'Unsnooze session' : 'Snooze session'}
-        </ContextMenuItem>
       ) : null}
       <ContextMenuItem disabled={reloading} onSelect={() => onReload(session)}>
         <RefreshCw className={cn(reloading && 'animate-spin')} />
@@ -211,8 +198,6 @@ const SessionRow = React.memo(function SessionRow({
   hasUnread,
   quiet,
   onQuietChange,
-  snoozed,
-  onSnooze,
 }: SessionRowProps) {
   const key = sessionKey(session);
   // Blank is not a title: a `''` (or whitespace) title used to win the `??` chain and render an
@@ -282,7 +267,6 @@ const SessionRow = React.memo(function SessionRow({
                 </div>
                 <div data-rail-title-row="" className="flex min-w-0 items-baseline gap-2">
                   {hasDraft ? <Pencil aria-label="Unsent draft" className="size-3 flex-none text-muted-foreground" /> : null}
-                  {snoozed ? <span className="flex-none text-[10px] text-muted-foreground">Snoozed</span> : null}
                   {/* A run the scheduler started is an ordinary session; this mark is the only thing
                       that says so, and the tooltip names the task so it can be found in the rail's
                       own Scheduled section. */}
@@ -348,8 +332,6 @@ const SessionRow = React.memo(function SessionRow({
           hasUnread={hasUnread}
           quiet={quiet}
           onQuietChange={onQuietChange}
-          snoozed={snoozed}
-          onSnooze={onSnooze}
         />
       </ContextMenu>
 
@@ -362,13 +344,6 @@ const SessionRow = React.memo(function SessionRow({
             : 'pointer-events-none opacity-0 group-focus-within:pointer-events-auto group-hover:pointer-events-auto [@media(pointer:coarse)]:hidden [@media(hover:none)]:hidden'
         )}
       >
-        {onSnooze && !archived && session.kind !== 'worker' ? (
-          <Button variant="ghost" size="icon-xs" aria-label={snoozed ? 'Unsnooze session' : 'Snooze session'}
-            title={snoozed ? 'Unsnooze session' : 'Snooze session'}
-            onClick={() => onSnooze(session, !snoozed)}>
-            {snoozed ? <AlarmClockOff /> : <AlarmClock />}
-          </Button>
-        ) : null}
         {onArchiveMany ? <ProjectCleanupMenu name={title} sessions={[session]} moods={{ [key]: mood }} onArchiveMany={onArchiveMany} /> : null}
         {onNewAgent ? (
           <Tooltip>

@@ -137,10 +137,12 @@ test('path and creation are revealed on demand; invalid, duplicate and missing p
 });
 
 test('mobile search and browse fit the viewport with an explicit choice', async ({ page }) => {
-  await startDraft(page);
-  await picker(page).press('Escape');
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?fixture=project-picker');
+  await page.getByRole('button', { name: 'Toggle sessions sidebar', exact: true }).click();
+  await page.getByTestId('session-rail').getByRole('button', { name: 'New bot', exact: true }).click();
   await project(page).click();
+  await expect(search(page)).toBeVisible();
   await picker(page).evaluate((element) => { element.scrollTop = 0; });
   await page.screenshot({ path: '/tmp/ember-find-anything-mobile-search.png' });
   await search(page).fill('/Users/alex/Experiments/atlas');

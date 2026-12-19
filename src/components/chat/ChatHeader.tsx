@@ -1,6 +1,4 @@
 import {
-  AlarmClock,
-  AlarmClockOff,
   Box,
   EyeOff,
   Folder,
@@ -60,8 +58,6 @@ type SessionHeaderProps = {
   notificationsMuted: boolean;
   onQuietChange?: (quiet: boolean) => void;
   onMinimize?: () => void;
-  onSnooze?: () => void;
-  snoozed: boolean;
   onArchive?: () => void;
   botSeed?: string;
   botIdentity?: AvatarIdentity;
@@ -98,8 +94,6 @@ export function SessionHeader({
   notificationsMuted,
   onQuietChange,
   onMinimize,
-  onSnooze,
-  snoozed,
   onArchive,
   botSeed,
   botIdentity,
@@ -112,7 +106,7 @@ export function SessionHeader({
       className="flex min-h-11 flex-none flex-wrap items-center gap-x-2.5 gap-y-1 border-b px-3 py-1 sm:px-4 data-[active=true]:bg-muted/25"
     >
       {botSeed && blobStyle ? (
-        <span className="flex-none" aria-hidden="true">
+        <span className="flex flex-none" aria-hidden="true">
           <Blob seed={botSeed} identity={botIdentity} style={blobStyle} mood={botMood} size={20} />
         </span>
       ) : null}
@@ -215,7 +209,7 @@ export function SessionHeader({
         quiet={notificationsMuted}
         onQuietChange={onQuietChange}
       />
-      {onMinimize || onArchive || onSnooze ? (
+      {onMinimize || onArchive ? (
         <div className="flex items-center gap-0.5">
           {onMinimize ? (
             <Tooltip>
@@ -225,25 +219,6 @@ export function SessionHeader({
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Close this column: the session stays in the list</TooltipContent>
-            </Tooltip>
-          ) : null}
-          {onSnooze ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={onSnooze}
-                  aria-label={snoozed ? 'Unsnooze session' : 'Snooze session'}
-                  aria-pressed={snoozed}
-                  className={snoozed ? 'text-highlight' : undefined}
-                >
-                  {snoozed ? <AlarmClockOff className="size-3.5" /> : <AlarmClock className="size-3.5" />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {snoozed ? 'Unsnooze session' : 'Snooze session — work and notifications stay on'}
-              </TooltipContent>
             </Tooltip>
           ) : null}
           {onArchive ? (

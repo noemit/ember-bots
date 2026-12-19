@@ -159,6 +159,7 @@ function ChatView({
   threadQuestions,
   asyncQuestions = EMPTY_QUESTIONS,
   models,
+  modelsLoaded,
   defaultModelId,
   instanceDefaultModelId,
   onSetInstanceDefault,
@@ -229,8 +230,6 @@ function ChatView({
   onBeforeNavigate,
   onOpenProviders,
   onArchive,
-  snoozed = false,
-  onSnooze,
   onNewBotInFolder,
   onPromote,
   onRename,
@@ -624,7 +623,12 @@ function ChatView({
     if (next && session && next !== session.title) onRename?.(next);
   };
 
-  const { model, error: modelError } = resolveComposerModel(modelId, variant, models, defaultModelId);
+  const { model, error: selectionError } = resolveComposerModel(modelId, variant, models, defaultModelId);
+  const defaultModel = defaultModelId ? models.find((entry) => modelRefKey(entry) === defaultModelId) : undefined;
+  const needsModel = draftInstance?.kind === 'pi' && modelsLoaded && !defaultModel && modelId === DEFAULT_MODEL;
+  const modelError = selectionError ?? (needsModel
+    ? `${draftInstance.label} has no available default model. Choose a model for this bot or connect a provider on ${draftInstance.label}.`
+    : null);
   /**
    * A send refused *because of a note's own model*, said where the composer's own model errors are
    * said. It is separate from `modelError` so a note that cannot reach its model does not block the
@@ -632,7 +636,6 @@ function ChatView({
    */
   const [noteError, setNoteError] = React.useState<string | null>(null);
   const showNoteError = React.useCallback((message: string) => setNoteError(message), []);
-  const defaultModel = defaultModelId ? models.find((entry) => modelRefKey(entry) === defaultModelId) : undefined;
   /**
    * The reasoning levels this composer can actually choose between.
    *
@@ -1573,8 +1576,6 @@ function ChatView({
               notificationsMuted={notificationsMuted}
               onQuietChange={session && onQuietChange && session.kind !== 'worker' ? stableQuietChange : undefined}
               onMinimize={onMinimize}
-              onSnooze={onSnooze}
-              snoozed={snoozed}
               onArchive={onArchive}
               botSeed={showSessionAvatar ? seed : undefined}
               botIdentity={identity}

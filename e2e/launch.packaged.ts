@@ -8,11 +8,8 @@ import { isolatedNativeEnvironment } from './fixtures/nativeEnvironment';
 // Runs the app produced by electron-builder, including its own bundled Kiln.
 // Never substitutes a checkout binary: a wrong resource filename must fail this check.
 //
-// The setup wizard's steps are welcome → connection → token → providers → first-agent → privacy.
-// On `first-agent` the only control is Continue, held disabled until a workspace and a default model
-// are both chosen; the workspace itself comes from the inline picker (no separate dialog), and the
-// folder actions inside it are the ones this test drives. Paths are compared through `join`, never
-// string literals with "/" in them, because this also runs on `D:\a\...`.
+// Exercise local setup using a keyless catalogue entry. No discovery or model call is needed.
+// Compare paths through `join`, not string literals with "/", on Windows.
 test('the packaged app starts its bundled Kiln in a fresh profile', async () => {
   const executable = process.env.EMBER_PACKAGED_EXECUTABLE;
   test.skip(!executable, 'Set EMBER_PACKAGED_EXECUTABLE to the built app.');
@@ -26,10 +23,22 @@ test('the packaged app starts its bundled Kiln in a fresh profile', async () => 
   const app = await electron.launch({ executablePath: resolve(executable!), env });
   let pid: number | undefined;
   try {
+    const applicationPath = await app.evaluate(({ app }) => app.getAppPath());
+    if (applicationPath.endsWith('.asar')) {
+      // Vite ships the renderer and its notices. Only main-process dependencies need raw modules.
+      const { listPackage } = await import('@electron/asar');
+      const entries = new Set(listPackage(applicationPath).map(name => name.replaceAll('\\', '/')));
+      expect(entries.has('/dist/renderer-licenses.md')).toBe(true);
+      for (const name of ['electron-updater', 'undici', 'yaml']) {
+        expect(entries.has(`/node_modules/${name}/package.json`), name).toBe(true);
+      }
+      for (const name of ['react-dom', 'lucide-react', 'framer-motion']) {
+        expect(entries.has(`/node_modules/${name}/package.json`), name).toBe(false);
+      }
+    }
     if (process.env.EMBER_EXPECT_MANUAL_PACKAGE === '1') {
       // Electron's evaluation context has no dynamic-import callback. Read metadata in the
       // test process, using the ASAR reader for an actual package (plain fs for source rehearsals).
-      const applicationPath = await app.evaluate(({ app }) => app.getAppPath());
       const metadata = JSON.parse(applicationPath.endsWith('.asar')
         ? (await import('@electron/asar')).extractFile(applicationPath, 'package.json').toString()
         : await readFile(join(applicationPath, 'package.json'), 'utf8'));
@@ -47,10 +56,16 @@ test('the packaged app starts its bundled Kiln in a fresh profile', async () => 
     const endpoint = await window.evaluate(async () => (await window.ember.getSettings()).piEndpoints.find(e => e.id === 'pi:local')!);
     const response = await fetch(`${endpoint.url}/health`, { headers: { authorization: `Bearer ${endpoint.token}` } });
     expect(response.ok).toBe(true);
-    await window.getByRole('button', { name: /Where to run Kiln/ }).click();
-    await expect(window.getByText('Kiln is running on this computer and Ember has its token.', { exact: true })).toBeVisible();
+    const wizard = window.getByTestId('onboarding');
+    const next = wizard.getByTestId('onboarding-next');
+    const providers = wizard.getByRole('button', { name: /Choose an AI/ });
+    const folders = wizard.getByRole('button', { name: /Pick a workspace/ });
+    await expect(wizard.getByRole('radio', { name: /Set Ember up on this computer/ })).toBeChecked();
+    await expect(wizard.getByRole('radio', { name: /Connect to Ember on another computer/ })).toBeVisible();
+    await providers.click();
+    await expect(folders).toBeDisabled();
+    await expect(next).toBeDisabled();
     if (process.env.EMBER_VERIFY_OPENAI_LOGIN === '1') {
-      await window.getByRole('button', { name: /Choose an AI/ }).click();
       await window.getByRole('button', { name: 'OpenAI (ChatGPT Plus/Pro)', exact: true }).click();
       await expect(window.getByRole('button', { name: /Copy code/ })).toBeVisible({ timeout: 30000 });
       await expect(window.getByRole('heading', { name: 'Sign in to OpenAI (ChatGPT Plus/Pro)', exact: true })).toBeVisible();
@@ -62,13 +77,20 @@ test('the packaged app starts its bundled Kiln in a fresh profile', async () => 
       expect(cancelled.data.status).toBe('failed');
     }
 
-    // ---- First bot: the workspace picker, and the Continue it unblocks ------------------------
-    await window.getByRole('button', { name: /First bot/ }).click();
-    const continueButton = window.getByTestId('onboarding').getByRole('button', { name: /^Continue$/ });
-    // No workspace yet, so the step cannot be finished. This is the assertion the old `New bot`
-    // button carried, moved to the control that now gates the step.
-    await expect(continueButton).toBeDisabled();
+    await wizard.getByRole('button', { name: 'Add custom provider' }).click();
+    const editor = wizard.getByRole('form', { name: 'Custom provider editor' });
+    await editor.getByLabel('Display name').fill('Offline fixture');
+    await editor.getByLabel('Base URL', { exact: true }).fill('http://127.0.0.1:1/v1');
+    await editor.getByLabel('Model IDs').fill('packaging-fixture');
+    await editor.getByRole('button', { name: 'Save custom provider' }).click();
+    const model = wizard.getByLabel('Default model for');
+    await expect(model).toHaveValue('');
+    await expect(folders).toBeDisabled();
+    const option = model.locator('option').filter({ hasText: 'packaging-fixture' });
+    await model.selectOption((await option.getAttribute('value'))!);
+    await next.click();
     await expect(window.getByRole('heading', { name: 'Where does your work live?' })).toBeVisible();
+    await expect(wizard.getByRole('button', { name: /Yours to use/ })).toBeDisabled();
 
     await window.getByRole('button', { name: 'Choose workspace', exact: true }).click();
     const picker = window.getByRole('dialog', { name: 'Choose your workspace', exact: true });
@@ -105,30 +127,29 @@ test('the packaged app starts its bundled Kiln in a fresh profile', async () => 
     await expect(picker).toHaveCount(0);
     const created = join(workspace, 'New workspace');
     expect((await stat(created)).isDirectory()).toBe(true);
-    await expect.poll(() => window.evaluate(async () => (await window.ember.getSettings()).instanceDefaults['pi:local']?.workspaceDirectory))
-      .toBe(created);
-    // The chosen folder is what the step shows back.
-    await expect(window.getByTestId('onboarding').getByText(created, { exact: true })).toBeVisible();
+    await expect(wizard.getByText(created, { exact: true })).toBeVisible();
+    await expect(next).toContainText(basename(created));
     await window.screenshot({ path: test.info().outputPath('packaged-setup.png') });
-
-    // Continue also needs a default model — the old `New bot` button did too, through "Choose an AI"
-    // — and this profile has none. The step no longer carries its own hint (it was deliberately left
-    // blank); the footer carries the sentence instead, on the last step where it gates Finish.
-    await window.getByRole('button', { name: /Yours to use/ }).click();
-    await expect(window.getByTestId('onboarding').getByText('Choose a default model in Choose an AI before finishing setup.', { exact: true })).toBeVisible();
-    await window.getByRole('button', { name: /First bot/ }).click();
+    await next.click();
+    await expect.poll(() => window.evaluate(async () => (await window.ember.getSettings()).instanceDefaults['pi:local']))
+      .toMatchObject({ workspaceDirectory: created, model: { modelID: 'packaging-fixture' } });
+    await expect(wizard.getByRole('button', { name: /Yours to use/ })).toBeEnabled();
 
     // ---- The choice survives a relaunch ------------------------------------------------------
     await window.evaluate(() => window.ember.setSettings({ theme: 'graphite' }));
     await window.reload();
-    await window.getByRole('button', { name: /First bot/ }).click();
+    await providers.click();
+    await expect(wizard.getByRole('button', { name: 'Change model' })).toBeVisible();
+    await folders.click();
     await expect(window.getByRole('button', { name: 'Choose workspace', exact: true })).toContainText(basename(created));
     await expect(window.getByTestId('onboarding').getByText(created, { exact: true })).toBeVisible();
     expect(isAbsolute(created)).toBe(true);
-    // Nothing was lost and nothing was restarted: the workspace is still the answer, and the button
-    // still waits on the model that this profile never chose.
-    await expect(window.getByTestId('onboarding').getByRole('button', { name: /^Continue$/ })).toBeDisabled();
+    await expect(next).toBeEnabled();
     await window.screenshot({ path: test.info().outputPath('packaged-setup-dark.png') });
+    await wizard.getByRole('button', { name: /Yours to use/ }).click();
+    await wizard.getByRole('button', { name: 'Finish', exact: true }).click();
+    await expect(wizard).toHaveCount(0);
+    await expect(window.getByRole('button', { name: 'New bot project' })).toContainText(basename(created));
   } finally {
     await app.close();
     if (pid) await expect.poll(() => { try { process.kill(pid!, 0); return true; } catch { return false; } }).toBe(false);

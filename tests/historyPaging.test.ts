@@ -61,6 +61,13 @@ describe('the history walk', () => {
     expect(result.complete).toBe(true);
   });
 
+  test('a page crossing the cap keeps only the newest entries, even without another cursor', async () => {
+    const { fetchPage } = pages([4, 3], [2, 1]);
+    const result = await collectHistoryPages(fetchPage, { maxEntries: 3 });
+    expect(result.entries.map((item) => item.id)).toEqual([2, 3, 4]);
+    expect(result.complete).toBe(false);
+  });
+
   test('an empty page ends the walk rather than looping', async () => {
     const { fetchPage } = pages([4, 3], []);
     const result = await collectHistoryPages(fetchPage);
@@ -127,6 +134,13 @@ describe('a host that repeats itself cannot duplicate the transcript', () => {
     const host = repeated();
     await collectHistoryPages(host.fetchPage);
     expect(host.calls()).toBe(2);
+  });
+
+  test('a repeated final page does not prove completeness just because its cursor is gone', async () => {
+    const { fetchPage } = pages([9, 8], [9, 8]);
+    const result = await collectHistoryPages(fetchPage);
+    expect(result.complete).toBe(false);
+    expect(result.entries.map((item) => item.id)).toEqual([8, 9]);
   });
 
   test('a host that cycles the same two pages is caught on the second pass', async () => {

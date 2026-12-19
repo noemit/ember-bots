@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** The trays that live above the composer. One shelf, one open at a time. */
@@ -24,7 +23,7 @@ export type ShelfSection = {
  * What clicking a tab does.
  *
  * A tab is two things at once: "show me this tray" and "put this tray away". So a click on the
- * selected tab folds the shelf, exactly as the chevron beside it would — opening a tray and deciding
+ * selected tab folds the shelf, exactly as the toggle beside it would — opening a tray and deciding
  * against it costs one click, not a reach for a different control. A click on any other tab opens the
  * shelf on that tray.
  */
@@ -155,7 +154,7 @@ const ComposerShelf = ({ sections, active, onActiveChange, open, onOpenChange }:
           title={open ? 'Fold these away (nothing is lost)' : 'Show the trays above the composer'}
           className="flex w-8 flex-none items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          {open ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />}
+          <span aria-hidden="true" className="disclosure-mark mx-auto" />
         </button>
       </div>
       {filled.map((section) => (

@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  canDismissOnboarding,
-  canFinish,
+  connectedRemote,
   onboardingModelReady,
   FREE_MODEL_TIP,
   firstIncompleteStep,
-  isCompactStep,
+  setupComplete,
   needsOnboarding,
   stepStates,
   stepsFor,
@@ -23,7 +22,7 @@ import {
 
 const world = (over: Partial<OnboardingState> = {}): OnboardingState => ({
   localReady: false,
-  canRotate: false,
+  loadedSessionLists: [],
   remoteReady: false,
   targetInstanceId: null,
   ...over,
@@ -58,7 +57,7 @@ describe('needsOnboarding', () => {
 });
 
 describe('which steps to draw', () => {
-  test('primary setup skips connection and token when local is ready', () => {
+  test('local setup skips connection when the included Kiln is ready', () => {
     const steps = stepsFor(world({ localReady: true }));
     expect(steps.map((step) => step.id)).toEqual(['welcome', 'providers', 'first-agent', 'privacy']);
   });
@@ -71,19 +70,19 @@ describe('which steps to draw', () => {
   test('only supported desktop installs offer the optional updates step', () => {
     const remote = world({ remoteReady: true });
     expect(stepsFor(remote, false).some(step => step.id === 'updates')).toBe(false);
-    expect(stepsFor(remote, true).map(step => step.id)).toEqual(['welcome', 'providers', 'first-agent', 'updates', 'privacy']);
-    expect(stepsFor(world({ localReady: true }), true, 'secondary').map(step => step.id)).toEqual(['welcome', 'token', 'providers', 'first-agent', 'updates', 'privacy']);
+    expect(stepsFor(remote, true, 'remote').map(step => step.id)).toEqual(['welcome', 'connection', 'updates', 'privacy']);
+    expect(stepsFor(world({ localReady: true }), true).map(step => step.id)).toEqual(['welcome', 'providers', 'first-agent', 'updates', 'privacy']);
   });
 
   test('only the connection step blocks', () => {
     expect(stepsFor(world(), true).filter((step) => step.blocking).map((step) => step.id)).toEqual(['connection']);
   });
 
-  test('the token step is compact when a host is already running here', () => {
-    expect(isCompactStep('token', world({ localReady: true }))).toBe(true);
-    expect(isCompactStep('token', world())).toBe(false);
-    // Nothing else has a compact form, so the flag never leaks into another step.
-    expect(isCompactStep('welcome', world({ localReady: true }))).toBe(false);
+  test('remote setup always asks which computer, never for a local token, provider or workspace', () => {
+    for (const localReady of [false, true]) {
+      expect(stepsFor(world({ localReady, remoteReady: true }), false, 'remote').map(step => step.id))
+        .toEqual(['welcome', 'connection', 'privacy']);
+    }
   });
 });
 
@@ -99,10 +98,9 @@ describe('the step list ticks', () => {
     expect(stepStates(world()).connection).toEqual({ kind: 'pending' });
   });
 
-  test('connected here ticks the token step; no remote is skipped rather than failed', () => {
-    const states = stepStates(world({ localReady: true }));
-    expect(states.connection).toEqual({ kind: 'done' });
-    expect(states.token).toEqual({ kind: 'done' });
+  test('only the chosen connection can tick the step', () => {
+    expect(stepStates(world({ localReady: true, remoteReady: true })).connection.kind).toBe('pending');
+    expect(stepStates(world({ targetInstanceId: 'pi:tower' })).connection.kind).toBe('done');
   });
 });
 
@@ -112,13 +110,20 @@ describe('where it opens and how it ends', () => {
   });
 
   test('a connected install opens on the provider step: nothing to fix first', () => {
-    expect(firstIncompleteStep(world({ localReady: true }))).toBe('providers');
+    expect(firstIncompleteStep(world({ localReady: true, targetInstanceId: 'pi:local' }))).toBe('providers');
   });
 
-  test('Finish is offered once anything works, so a failed local never traps anyone', () => {
-    expect(canFinish(world({ localReady: true }))).toBe(true);
-    expect(canFinish(world({ remoteReady: true }))).toBe(true);
-    expect(canFinish(world())).toBe(false);
+  test('a remote must match its saved endpoint, not an old address, bundled alias or another healthy host', () => {
+    const endpoint = { id: 'pi:tower', label: 'Tower', url: 'https://tower.example', token: 'fixture' };
+    const instance = { ...endpoint, status: 'ready', kind: 'pi', attachable: true } as const;
+    const check = (change: Partial<typeof instance> & { bundledKiln?: true }) =>
+      connectedRemote(endpoint.id, [endpoint], [{ ...instance, ...change }]);
+    expect(check({})).toEqual(instance);
+    expect(check({ bundledKiln: true })).toBeUndefined();
+    expect(check({ url: 'https://old.example' })).toBeUndefined();
+    expect(check({ id: 'pi:other' })).toBeUndefined();
+    expect(connectedRemote(endpoint.id, [], [instance])).toBeUndefined();
+    expect(connectedRemote(endpoint.id, [endpoint], [{ ...instance, status: 'checking' }])).toBeUndefined();
   });
 });
 
@@ -141,7 +146,7 @@ describe('workspaceHint', () => {
 
 
 test('a new installation keeps onboarding when bundled Kiln is healthy, until explicitly dismissed', () => {
-  const ready = world({ localReady: true, canRotate: true });
+  const ready = world({ localReady: true });
   expect(needsOnboarding(ready, undefined, 123)).toBe(true);
   expect(needsOnboarding(ready, 456, 123)).toBe(false);
   expect(needsOnboarding(ready, undefined)).toBe(false);
@@ -163,11 +168,12 @@ describe('explicit onboarding model choice', () => {
     expect(FREE_MODEL_TIP).toMatch(/OpenCode.*require/i);
     expect(FREE_MODEL_TIP).not.toMatch(/!|undefined|null|OAuth/);
   });
-  test('only fresh setup requires both choices before Skip or Escape can dismiss', () => {
-    expect(canDismissOnboarding(true, false, true)).toBe(false);
-    expect(canDismissOnboarding(true, true, false)).toBe(false);
-    expect(canDismissOnboarding(true, true, true)).toBe(true);
-    expect(canDismissOnboarding(false, false, false)).toBe(true);
+  test('local setup requires both choices; a connected client needs neither', () => {
+    expect(setupComplete('local', true, false, true)).toBe(false);
+    expect(setupComplete('local', true, true, false)).toBe(false);
+    expect(setupComplete('local', true, true, true)).toBe(true);
+    expect(setupComplete('remote', true, false, false)).toBe(true);
+    expect(setupComplete('remote', false, true, true)).toBe(false);
   });
 });
 

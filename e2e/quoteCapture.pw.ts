@@ -5,8 +5,8 @@ const source = 'same **same and *nested* words** [same](https://example.com) end
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async (text) => {
-    const { default: React } = await import('/node_modules/.vite/deps/react.js');
-    const { default: { createRoot } } = await import('/node_modules/.vite/deps/react-dom_client.js');
+    const React = await import('/e2e/fixtures/react.ts');
+    const { createRoot } = React;
     const { default: Markdown } = await import('/src/components/Markdown.tsx');
     const { default: Linkify } = await import('/src/components/Linkify.tsx');
     const region = document.createElement('div'); region.id = 'capture-fixture';
@@ -106,24 +106,25 @@ test('plain Linkify doubleclick preserves the second occurrence offset', async (
   expect(captured).toMatchObject({ ok: true, anchor: { spans: [{ start: 11, end: 15, quote: 'same' }] } });
 });
 
-test('unmapped Markdown and code are refused, not relocated to identical prose', async ({ page }) => {
-  const results = await page.evaluate(async () => {
-    const { default: React } = await import('/node_modules/.vite/deps/react.js');
-    const { default: { createRoot } } = await import('/node_modules/.vite/deps/react-dom_client.js');
+test('inline code keeps its exact offsets; normalized code and Markdown never relocate to identical prose', async ({ page }) => {
+  const [exact, normalized, entity] = await page.evaluate(async () => {
+    const React = await import('/e2e/fixtures/react.ts');
+    const { createRoot } = React;
     const { default: Markdown } = await import('/src/components/Markdown.tsx');
     const { captureQuoteAnchor } = await import('/src/lib/quoteLinks.ts');
     const region = document.createElement('div'); document.body.append(region);
-    const text = 'same `same` &amp; same';
+    const text = 'same `same` and ` same ` &amp; same';
     createRoot(region).render(React.createElement('div', { 'data-message-id': 'm' }, React.createElement('div', { 'data-quote-part-id': 'p' }, React.createElement(Markdown, { text }))));
     await new Promise(resolve => setTimeout(resolve, 100));
     const messages = [{ id: 'm', role: 'assistant' as const, text, parts: [{ id: 'p', type: 'text' as const, text }] }];
-    const results = ['code', '[data-quote-unsupported]'].map(selector => {
+    const results = ['code:first-of-type', 'code[data-quote-unsupported]', 'span[data-quote-unsupported]'].map(selector => {
       const range = document.createRange(); range.selectNodeContents(region.querySelector(selector)!);
       return captureQuoteAnchor({ range, transcript: region, sessionKey: 'host::chat', messages });
     });
     region.remove(); return results;
   });
-  for (const result of results) expect(result).toMatchObject({ ok: false, reason: 'unsupported-content' });
+  expect(exact).toMatchObject({ ok: true, anchor: { spans: [{ start: 6, end: 10, quote: 'same' }] } });
+  for (const result of [normalized, entity]) expect(result).toMatchObject({ ok: false, reason: 'unsupported-content' });
 });
 
 test('tripleclick-style end at next row offset zero trims the empty boundary, not another message', async ({ page }) => {
@@ -147,8 +148,8 @@ for (const [label, value] of [
 ]) {
   test('native full-paragraph tripleclick whitespace: ' + label, async ({ page }) => {
     await page.evaluate(async text => {
-      const { default: React } = await import('/node_modules/.vite/deps/react.js');
-      const { default: { createRoot } } = await import('/node_modules/.vite/deps/react-dom_client.js');
+      const React = await import('/e2e/fixtures/react.ts');
+      const { createRoot } = React;
       const { default: Markdown } = await import('/src/components/Markdown.tsx');
       const region = document.querySelector('#capture-fixture')!;
       const fixture = document.createElement('div'); fixture.id = 'whitespace-fixture'; fixture.style.width = '210px';

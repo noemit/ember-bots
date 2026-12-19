@@ -28,6 +28,15 @@ test('missingSent flags a send absent from the transcript, past grace and not pe
   ]);
 });
 
+test('a file-bearing message with the same caption is not proof that a text-only send arrived', () => {
+  const ledger: SentLedger = new Map();
+  recordSent(ledger, 'k', { id: 'c1', text: 'review', at: 0 });
+  const withFile = user('old', 'review');
+  withFile.parts.push({ type: 'file', id: 'attachment', file: { mime: 'image/png', filename: 'photo.png', url: 'blob:photo' } });
+  expect(missingSent(ledger, 'k', [withFile], new Set(), 20_000).map(record => record.id)).toEqual(['c1']);
+  expect(missingSent(ledger, 'k', [withFile, user('echo', 'review')], new Set(), 20_000)).toEqual([]);
+});
+
 test('missingSent clears when present by id or outgoing shape, or still pending', () => {
   const ledger: SentLedger = new Map();
   recordSent(ledger, 'k', { id: 'c1', text: 'hello', at: 0 });
@@ -44,6 +53,21 @@ test('missingSent prunes records older than the TTL', () => {
   recordSent(ledger, 'k', { id: 'old', text: 'x', at: 0 });
   expect(missingSent(ledger, 'k', [], new Set(), 10 * 60_000)).toEqual([]);
   expect(ledger.get('k')).toEqual([]);
+});
+
+test('only one ledger record is covered by each echo, with exact ids taking precedence', () => {
+  const ledger: SentLedger = new Map();
+  const first = { id: 'first', text: 'again', at: 0 };
+  const second = { id: 'second', text: 'again', at: 15_000 };
+  recordSent(ledger, 'k', first);
+  recordSent(ledger, 'k', second);
+  const missing = (messages: ChatMessage[], now = 30_000) => missingSent(ledger, 'k', messages, new Set(), now);
+  expect(missing([user('second', 'again')], 16_000)).toEqual([first]);
+  expect(missing([user('second', 'again')])).toEqual([first]);
+  expect(missing([user('first', 'again')])).toEqual([second]);
+  expect(missing([user('server-1', 'again')])).toEqual([second]);
+  expect(missing([user('first', 'again'), user('server-2', 'again')])).toEqual([]);
+  expect(missing([user('server-1', 'again'), user('server-2', 'again')])).toEqual([]);
 });
 
 /**

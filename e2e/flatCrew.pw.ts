@@ -8,7 +8,9 @@ test('root lists helper siblings flat; requester links open only authorized work
   const rows = root.locator('[data-crew-brick]');
   await expect(rows).toHaveCount(4);
   for (const row of await rows.all()) await expect(row).toHaveAttribute('data-thread-depth', '1');
-  const offsets = await rows.evaluateAll((nodes) => nodes.map((node) => node.querySelector('button')!.getBoundingClientRect().left));
+  // Siblings occupy different grid columns; check indentation within each cell.
+  const offsets = await rows.evaluateAll((nodes) => nodes.map((node) =>
+    node.querySelector('button')!.getBoundingClientRect().left - node.getBoundingClientRect().left));
   expect(new Set(offsets).size).toBe(1);
   await expect(root.getByRole('button', { name: 'Migrate schema', exact: true })).toBeVisible();
   await expect(root.getByRole('button', { name: 'Inspect migration', exact: true })).toBeVisible();

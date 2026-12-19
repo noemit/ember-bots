@@ -141,7 +141,7 @@ export default function AvatarPicker({
               <span className="flex items-center gap-1.5 text-muted-foreground">
                 <span className="size-2 rounded-full bg-[var(--bot-accent)]" /> Ready
               </span>
-              <span className="self-end rounded-xl rounded-br-sm bg-user-bubble px-3 py-2">What's on my list today?</span>
+              <span className="self-end rounded-xl rounded-br-sm bg-user-bubble px-3 py-2 text-user-bubble-foreground">What's on my list today?</span>
               <span className="bot-jump self-center rounded-full px-2 py-1">↑ Jump to your last message</span>
               {colorOverridden ? (
                 <span className="text-xs text-muted-foreground">

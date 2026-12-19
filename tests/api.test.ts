@@ -166,6 +166,29 @@ describe('session loading', () => {
     expect(await loadMessages('local', 'session')).toEqual([]);
   });
 
+  test('a failed or repeating later page cannot pass as authoritative history', async () => {
+    const first = { ok: true, status: 200, data: { data: [{ id: 'm1', type: 'user', text: 'old' }], cursor: { next: 'next-page' } } };
+    setRequest(async (_instanceId, _method, path) =>
+      path.includes('cursor=') ? { ok: false, status: 503, data: null } : first);
+    await expect(loadMessages('local', 'session')).rejects.toThrow();
+    setRequest(async () => first);
+    await expect(loadMessages('local', 'session')).rejects.toThrow();
+    for (const data of [{ messages: null }, { data: first.data.data }]) {
+      setRequest(async (_instanceId, _method, path) =>
+        path.includes('cursor=') ? { ok: true, status: 200, data } : first);
+      await expect(loadMessages('local', 'session')).rejects.toThrow();
+    }
+  });
+
+  test('a valid page of non-rendered records does not interrupt message history', async () => {
+    setRequest(async (_instanceId, _method, path) => ({
+      ok: true, status: 200, data: path.includes('cursor=')
+        ? { data: [{ id: 'u1', type: 'user', text: 'hello' }] }
+        : { data: [{ id: 's1', type: 'system' }], cursor: { next: 'next-page' } },
+    }));
+    expect((await loadMessages('local', 'session')).map(message => message.id)).toEqual(['u1']);
+  });
+
   test('full loads page in ascending order; tail loads take the newest records', async () => {
     const paths: string[] = [];
     setRequest(async (_instanceId, _method, path) => {
