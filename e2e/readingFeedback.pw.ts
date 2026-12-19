@@ -29,6 +29,26 @@ test('one scoped receipt, keyboard parity, latest-only undo and background witho
   await expect(column.locator('[data-read-toast]')).toHaveCount(0, { timeout: 5500 });
 });
 
+test('acknowledging a long reply keeps the passage in place even when the unread bar closes', async ({ page }) => {
+  await page.goto('/?fixture=long-messages');
+  const column = page.locator('main[data-session-key="pi:hearth::10"]');
+  const history = column.getByLabel('Conversation history', { exact: true });
+  for (const id of ['e2', 'e4']) {
+    await column.getByRole('button', { name: /New unread messages/ }).click();
+    const reply = column.locator(`[data-message-id="${id}"]`);
+    await history.hover();
+    await page.mouse.wheel(0, 310);
+    const top = () => reply.evaluate(el => el.getBoundingClientRect().top);
+    await expect.poll(top).toBeLessThan(0);
+    const before = await top();
+    const box = (await history.boundingBox())!;
+    await page.mouse.click(box.x + 240, box.y + 255);
+    await expect(reply).toHaveAttribute('data-read-highlighted', 'true');
+    await expect(column.locator('[data-unread-navigation]')).toHaveCount(id === 'e2' ? 1 : 0);
+    expect(Math.abs(await top() - before)).toBeLessThan(1);
+  }
+});
+
 test('last human message pill follows viewport geometry and navigation stays passive', async ({ page }) => {
   await page.goto('/?fixture=long-messages');
   const column = page.locator('main[data-session-key="pi:hearth::10"]');

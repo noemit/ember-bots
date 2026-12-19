@@ -829,6 +829,20 @@ function Transcript({
       ? [index] : []
   ), [items, messages, readMark]);
   const unreadIds = React.useMemo(() => new Set(unreadIndices.map((index) => items[index].message.id)), [items, unreadIndices]);
+  const showUnreadBanner = showUnreadControls && unreadIndices.length > 0;
+  const unreadBanner = React.useRef<HTMLDivElement>(null);
+  const previousBanner = React.useRef<{ seed: string; height: number } | null>(null);
+  React.useLayoutEffect(() => {
+    // The banner sits outside the scroller. Reclaim its space above the visible text,
+    // not below it, when the last acknowledgement removes it.
+    const previous = previousBanner.current;
+    const height = unreadBanner.current?.offsetHeight ?? 0;
+    previousBanner.current = { seed, height };
+    const scroller = scrollRef.current;
+    if (scroller && previous?.seed === seed && previous.height !== height && scroller.scrollTop > 0) {
+      scroller.scrollTop += height - previous.height;
+    }
+  }, [seed, showUnreadBanner]);
   const cursor = React.useMemo(() => unreadCursor ? unreadIndices.findIndex(index => items[index].message.id === unreadCursor) : -1,
     [items, unreadIndices, unreadCursor]);
   const cycleUnread = (step: number) => {
@@ -1058,8 +1072,8 @@ function Transcript({
         <Button size="xs" variant="ghost" onClick={() => { setFind(null); setHighlightedMessageId(null); }}>Close</Button>
       </div> : null}
       {navigationUnavailable ? <p role="status" className="px-3 py-2 text-xs text-muted-foreground">Ember could not find this linked message in the available history. Use Refresh in the session menu to try again, or select an available passage for a new annotation.</p> : null}
-      {showUnreadControls && unreadIndices.length > 0 ? (
-        <div data-unread-navigation="" className="flex flex-none items-center gap-1 border-b px-2 py-1 text-foreground">
+      {showUnreadBanner ? (
+        <div ref={unreadBanner} data-unread-navigation="" className="flex flex-none items-center gap-1 border-b px-2 py-1 text-foreground">
           {unreadIndices.length > 1 ? (
             <Button size="icon-sm" variant="ghost" aria-label="Previous unread reply" onClick={() => cycleUnread(-1)}>
               <ChevronLeft />
