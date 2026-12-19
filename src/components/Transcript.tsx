@@ -441,12 +441,13 @@ function Transcript({
       if (elapsed >= 220) return;
     }
     const bubble = messageRefs.current.get(latestUserId)?.querySelector('.bg-user-bubble');
-    bubble?.animate([
+    bubble?.animate?.([
       { transform: 'translateY(16px) scale(.98)', transformOrigin: 'right bottom', opacity: 0 },
       { transform: 'none', transformOrigin: 'right bottom', opacity: 1 },
     ], { duration: 220, delay: -elapsed, easing: 'cubic-bezier(.22,.75,.28,1)' });
   }, [seed, latestUserIndex, latestUserId, userSending]);
   const [showLastMessageJump, setShowLastMessageJump] = React.useState(false);
+  const [hasContentBelow, setHasContentBelow] = React.useState(false);
   const [prevBotIndex, setPrevBotIndex] = React.useState(-1);
   const [prevUserIndex, setPrevUserIndex] = React.useState(-1);
   const [jumpBarVisible, setJumpBarVisible] = React.useState(false);
@@ -497,6 +498,8 @@ function Transcript({
         bounds = { top: origin + measurement.start, bottom: origin + measurement.end };
       }
     }
+    // Opening reasoning can pause following even when the whole conversation fits.
+    setHasContentBelow(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop >= 1);
     setShowLastMessageJump(shouldOfferLastMessageJump(viewport, bounds, users));
     setPrevBotIndex(nextPrevBot);
     setPrevUserIndex(nextPrevUser);
@@ -1429,7 +1432,7 @@ function Transcript({
 
       {/* Bottom navigation remains separate from explicit read acknowledgement. */}
       <AnimatePresence>
-        {!following ? (
+        {!following && hasContentBelow ? (
           <motion.div
             key="float-row"
             initial={{ opacity: 0, y: 8 }}
@@ -1439,17 +1442,15 @@ function Transcript({
             data-float-row=""
             className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-wrap items-center justify-center gap-1.5 px-3"
           >
-            {!following ? (
-              <Button
-                size="xs"
-                variant="secondary"
-                className="pointer-events-auto rounded-full shadow-md"
-                onClick={jumpToLatest}
-              >
-                <ArrowDown />
-                Jump to latest
-              </Button>
-            ) : null}
+            <Button
+              size="xs"
+              variant="secondary"
+              className="pointer-events-auto rounded-full shadow-md"
+              onClick={jumpToLatest}
+            >
+              <ArrowDown />
+              Jump to latest
+            </Button>
           </motion.div>
         ) : null}
       </AnimatePresence>
