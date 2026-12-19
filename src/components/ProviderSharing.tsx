@@ -163,7 +163,7 @@ export default function ProviderSharing({ endpoints, instances, onProviderChange
               {sourceProviders.filter(provider => provider.configIdentity).map(provider => <ConfigReview key={provider.providerId} config={provider.configIdentity!} label={`Source configuration for ${provider.providerId}`} />)}
             </details> : null}
             {step === 2 && sourceProviders.some(experimentalSignIn) ? <div className="rounded border p-2">
-              <label className="flex items-start gap-2"><input type="checkbox" className={checkboxControlClass} checked={experimental} disabled={busy} onChange={event => { setExperimental(event.target.checked); setSelected(new Set()); }} />Enable experimental Codex and Antigravity sign-in sharing</label>
+              <label className="flex items-start gap-2"><input type="checkbox" className={checkboxControlClass} checked={experimental} disabled={busy} onChange={event => { setExperimental(event.target.checked); setSelected(new Set()); }} />Enable experimental Codex sign-in sharing</label>
               <p className="mt-1 text-muted-foreground">Independent Kilns refresh sign-in tokens separately, which can sign out either Kiln or conflict with provider policies. Signing in on each Kiln separately is safer.</p>
             </div> : null}
             {!sourceProviders.length ? <p>{sourceHost.endpoint.label} has no provider credentials to share. Add a key or sign in there, then compare again.</p> : null}

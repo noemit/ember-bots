@@ -356,7 +356,6 @@ describe('LeftRail SessionRow memoization', () => {
         'local::c': seedIdentity('local::c'),
       };
       const emptySet = new Set<string>();
-      const snoozed: string[] = [];
       const instanceDefaults = {};
       const scheduledTaskBySession = {};
 
@@ -374,8 +373,6 @@ describe('LeftRail SessionRow memoization', () => {
                 instanceDefaults={instanceDefaults}
                 sessions={sessions}
                 everySession={sessions}
-                snoozedSessions={snoozed}
-                onSnooze={() => undefined}
                 moods={moods}
                 previews={previews}
                 selectedKey={null}

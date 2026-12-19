@@ -11,6 +11,7 @@ import { ThreadLinkContext } from './threadLinkContext';
 import { useComposerConnection } from './workspaceConnection';
 import ComposerIdentity from './ComposerIdentity';
 import YoloLabel from './YoloLabel';
+import { toolPolicyForInstructions } from '../lib/instructionPresets';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -72,13 +73,7 @@ import type {
   SessionNote,
 } from '../types';
 import type { RepairHalt } from '../lib/repairBudget';
-import type { CrewCostState } from '../lib/crewCost';
 import { transcriptNotice } from '../lib/transcriptStatus';
-import ContextMeter from './ContextMeter';
-import ContextCompactionStatus from './ContextCompactionStatus';
-import ContextRecommendation from './ContextRecommendation';
-import { contextMeterState } from '../lib/contextMeter';
-import { hostReportsCost, sessionCostState } from '../lib/sessionCost';
 import ComposerShelf, { type ShelfSectionId } from './ComposerShelf';
 import type { StopProcessesResult } from './SessionProcessesNotice';
 import SelectionCommentBar from './SelectionCommentBar';
@@ -138,6 +133,7 @@ function ChatView({
   delegatorModels,
   onDelegatorModelsChange,
   newSessionPrefill,
+  scheduleExample,
   instances,
   mentionNames = EMPTY_STRINGS,
   projectsByInstance,
@@ -163,6 +159,7 @@ function ChatView({
   threadQuestions,
   asyncQuestions = EMPTY_QUESTIONS,
   models,
+  modelsLoaded,
   defaultModelId,
   instanceDefaultModelId,
   onSetInstanceDefault,
@@ -233,14 +230,11 @@ function ChatView({
   onBeforeNavigate,
   onOpenProviders,
   onArchive,
-  snoozed = false,
-  onSnooze,
   onNewBotInFolder,
   onPromote,
   onRename,
   active = true,
   crew = EMPTY_SESSIONS,
-  crewCost,
   threadRows = EMPTY_THREAD_ROWS,
   workerState,
   threadTargets,
@@ -347,7 +341,7 @@ function ChatView({
   const composerKey = session
     ? `${session.instanceId}::${session.id}`
     : draftInstanceId
-      ? `new::${draftInstanceId}`
+      ? `${scheduleExample ? 'schedule' : 'new'}::${draftInstanceId}`
       : null;
   const [draftDirectory, setDraftDirectory] = React.useState('');
   const [draftBypass, setDraftBypass] = React.useState(false);
@@ -377,6 +371,7 @@ function ChatView({
     openInstructions,
     saveInstructions,
   } = useInstructionsEditor({
+    initialPreset: newSessionPrefill?.instructionPreset,
     composerKey,
     loadedComposerKey,
     session,
@@ -522,15 +517,6 @@ function ChatView({
     onRestoreMainFocus: restoreMainFocus,
   });
   const { openQuestion, revealHistory } = questionComposer;
-  const resolveQuestionLink = React.useCallback((id: string) => {
-    const request = asyncQuestions.find((item) => !item.replyTo && item.id === id && item.sessionId === session?.id);
-    if (!request) return undefined;
-    return () => {
-      const closed = request.status && request.status !== 'pending';
-      if (closed) revealHistory();
-      openQuestion(request, closed ? 'view' : 'answer');
-    };
-  }, [asyncQuestions, session?.id, openQuestion, revealHistory]);
 
   const offerReload = React.useMemo(
     () =>
@@ -607,7 +593,7 @@ function ChatView({
     const sessionModelKey = session?.model ? modelRefKey(session.model) : undefined;
     const prefill = draftInstanceId ? newSessionPrefill?.model ?? undefined : undefined;
     const next: ComposerState = saved ?? {
-      text: '',
+      text: draftInstanceId ? scheduleExample ?? '' : '',
       modelId: created?.key ?? sessionModelKey ?? prefill?.key ?? defaultModelId ?? DEFAULT_MODEL,
       variant: created?.variant ?? session?.model?.variant ?? prefill?.variant ?? '',
       attachments: [],
@@ -637,7 +623,12 @@ function ChatView({
     if (next && session && next !== session.title) onRename?.(next);
   };
 
-  const { model, error: modelError } = resolveComposerModel(modelId, variant, models, defaultModelId);
+  const { model, error: selectionError } = resolveComposerModel(modelId, variant, models, defaultModelId);
+  const defaultModel = defaultModelId ? models.find((entry) => modelRefKey(entry) === defaultModelId) : undefined;
+  const needsModel = draftInstance?.kind === 'pi' && modelsLoaded && !defaultModel && modelId === DEFAULT_MODEL;
+  const modelError = selectionError ?? (needsModel
+    ? `${draftInstance.label} has no available default model. Choose a model for this bot or connect a provider on ${draftInstance.label}.`
+    : null);
   /**
    * A send refused *because of a note's own model*, said where the composer's own model errors are
    * said. It is separate from `modelError` so a note that cannot reach its model does not block the
@@ -645,7 +636,6 @@ function ChatView({
    */
   const [noteError, setNoteError] = React.useState<string | null>(null);
   const showNoteError = React.useCallback((message: string) => setNoteError(message), []);
-  const defaultModel = defaultModelId ? models.find((entry) => modelRefKey(entry) === defaultModelId) : undefined;
   /**
    * The reasoning levels this composer can actually choose between.
    *
@@ -784,8 +774,11 @@ function ChatView({
   // A steer is in the queue because the host is holding it for the running turn, not because a
   // follow-up is waiting. Counting it as one would keep the composer in queue mode after the turn
   // it was steering has finished, and offer to "send the next queued message" one already running.
+  const isCoordinatorMode =
+    session?.toolPolicy === 'coordinator' ||
+    (!session && toolPolicyForInstructions(instructions) === 'coordinator');
   const queuedFollowUps = queueItems.filter((item) => item.mode !== 'steer');
-  const shouldQueue = Boolean(session && !yeet && (busy || stoppingNow || queuedFollowUps.length > 0));
+  const shouldQueue = Boolean(session && !yeet && !isCoordinatorMode && (busy || stoppingNow || queuedFollowUps.length > 0));
   // The host has not said whether this session is busy. The composer still sends — a message that
   // arrives during a turn waits its turn rather than being lost — but nothing here may claim to know
   // which one it is, so the labels stay neutral and the tooltip says why.
@@ -849,41 +842,6 @@ function ChatView({
   const sessionFolder = session?.directory
     ? normalizeDirectory(session.directory).split(/[\\/]/).filter(Boolean).pop() ?? ''
     : '';
-  // The cost badge: "never ran", "spent something the ledger can price" and "ran, ledger reported
-  // nothing" are three different facts and used to be one blank space. `messages.length` is how we
-  // know the session has run at all — there is nothing to report about a session that hasn't.
-  /**
-   * The badge's state: the crew-aware total when the caller supplied one, else this session's own
-   * ledger. The fallback keeps the old shape, so a draft or a caller with no siblings behaves as
-   * before — including "Cost unknown" for a session that ran without priced turns.
-   */
-  /**
-   * Whether this column's host reports spend at all.
-   *
-   * Hearth prices every turn from its own ledger; OpenChamber's per-message figure is an estimate
-   * from the model's rate, and the badge cannot say which it is showing — so an OpenChamber session
-   * shows no cost. Not "Cost unknown" either: that claims the host tried, and it did not.
-   */
-  const costShown = hostReportsCost(instance?.kind);
-  // `none` — not `unknown` — when the host doesn't report spend: "Cost unknown" would claim it tried
-  // and reported nothing, which is a different fact from "this host has no cost to report".
-  const legacyCost = costShown
-    ? sessionCostState(session?.cost, messages.length > 0)
-    : ({ kind: 'none' } as const);
-  const costState: CrewCostState =
-    crewCost ??
-    (legacyCost.kind === 'priced'
-      ? { kind: 'priced', total: legacyCost.cost, own: legacyCost.cost, crew: 0, workers: 0, partial: false }
-      : legacyCost.kind === 'unknown'
-        ? { kind: 'unknown' }
-        : { kind: 'none' });
-  // Kiln's active, epoch-anchored estimate takes precedence over old turn usage. Legacy hosts
-  // retain their same-model last-turn fallback; missing Kiln snapshots stay unknown.
-  const contextMeter = React.useMemo(
-    () => contextMeterState(messages, model ?? defaultModel, instance?.kind === 'pi' ? { tokens: session?.currentContextTokens, epoch: session?.currentContextEpoch } : undefined),
-    [messages, model, defaultModel, instance?.kind, session?.currentContextTokens, session?.currentContextEpoch]
-  );
-  const turnBusy = sending || state === 'active';
 
   // Up-arrow history: recall the most recent thing the user sent, like a shell.
   const lastSentMessage = React.useMemo(() => {
@@ -908,7 +866,7 @@ function ChatView({
       replyContext: submitted.replyContext ? messageContextText(submitted.replyContext) : undefined,
       // A forced send (Alt+Enter / "send now") always steers; YEET makes that the default rather
       // than a per-message decision.
-      steer: options?.forceSend === true || yeet,
+      steer: options?.forceSend === true || yeet || isCoordinatorMode,
     };
     let result: Promise<boolean>;
     if (draftInstanceId) {
@@ -1144,6 +1102,7 @@ function ChatView({
   const stableOpenQuestionSource = useStableCallback((request: QuestionRequest) => {
     const messageId = questionSourceMessage(request);
     if (session && request.sessionId === session.id) {
+      setShelfOpen(false);
       if (messageId) jumpToMessage(messageId);
       return;
     }
@@ -1157,6 +1116,24 @@ function ChatView({
       messageId
     );
   });
+
+  const { handleMutationSuccess } = questionComposer;
+  const resolveQuestionLink = React.useCallback((id: string) => {
+    const request = asyncQuestions.find((item) => !item.replyTo && item.id === id && item.sessionId === session?.id);
+    if (!request) return undefined;
+    return {
+      request,
+      followups: questionFollowups(request, asyncQuestions),
+      hostLabel: instanceLabel ?? 'Kiln',
+      onAnswer: stableQuestion,
+      onMutationSuccess: handleMutationSuccess,
+      openInShelf: () => {
+        const closed = request.status && request.status !== 'pending';
+        if (closed) revealHistory();
+        openQuestion(request, closed ? 'view' : 'answer');
+      },
+    };
+  }, [asyncQuestions, session?.id, instanceLabel, stableQuestion, handleMutationSuccess, openQuestion, revealHistory]);
 
   // A jump asked for from outside the column (a link's context bar on Home). Token-keyed, so the
   // same message can be asked for again and a fresh request is never swallowed.
@@ -1184,6 +1161,12 @@ function ChatView({
    * ways out of a failed send. Everything a session supplies but a draft cannot (history, prompts,
    * crew, pins) is simply empty for the draft.
    */
+  const botWaitingLabel = permissions.length > 0
+    ? 'Waiting for your decision'
+    : questions.length > 0
+      ? 'Waiting for your answer'
+      : 'Waiting for next steps';
+
   const renderTranscript = React.useCallback((pane: {
     messages: ChatMessage[];
     messagesStatus: MessagesStatus;
@@ -1216,6 +1199,7 @@ function ChatView({
         repairHalt={pane.repairHalt}
         onLoadEarlier={pane.onLoadEarlier}
         onCompact={pane.onCompact}
+        compactionSession={session ?? undefined}
         compacting={compacting}
         fetchNotice={pane.messages.length === 0 ? fetchNotice : undefined}
         permissions={pane.permissions}
@@ -1233,7 +1217,6 @@ function ChatView({
         showQuestions={view.showQuestions}
         expandToolCalls={view.expandToolCalls}
         toolDisplay={view.toolDisplay}
-        showCost={costShown}
         {...(readMark ? { readMark } : {})}
         notificationsMuted={notificationsMuted}
         {...(hasMarkMessageRead && session ? { onMarkRead: handleMarkMessageRead } : {})}
@@ -1259,11 +1242,17 @@ function ChatView({
         pendingSendLabels={pane.pendingSendLabels}
         onPermission={stablePermission}
         onQuestion={stableQuestion}
+        botSeed={session && showSessionAvatar ? seed : undefined}
+        botIdentity={identity}
+        blobStyle={blobStyle}
+        botMood={mood}
+        botWaitingLabel={botWaitingLabel}
       />
     </React.Suspense>
   ), [
+    blobStyle,
+    botWaitingLabel,
     compacting,
-    costShown,
     crew,
     draftInstance?.label,
     fetchNotice,
@@ -1279,7 +1268,9 @@ function ChatView({
     hasMarkMessageUnread,
     hasUndoMarkMessageRead,
     hideToolCalls,
+    identity,
     instanceLabel,
+    mood,
     notificationsMuted,
     onMarkMessageRead,
     onMarkMessageUnread,
@@ -1292,6 +1283,7 @@ function ChatView({
     replyToMessage,
     seed,
     session,
+    showSessionAvatar,
     stableNavigateQuote,
     stablePermission,
     stableQuestion,
@@ -1461,8 +1453,9 @@ function ChatView({
   const connection = useComposerConnection(session ? seed : null, {
     detached: questionComposer.isChildTaskAnswer,
   });
-  const cornerTint = session && showSessionAvatar
-    ? `radial-gradient(125% 100% at -6% -8%, color-mix(in oklab, ${blobColor(blobStyle, identity ?? seed)} 10%, transparent), transparent 56%)`
+  const activeBotColor = session && showSessionAvatar ? blobColor(blobStyle, identity ?? seed) : undefined;
+  const cornerTint = activeBotColor
+    ? `radial-gradient(125% 100% at -6% -8%, color-mix(in oklab, ${activeBotColor} 10%, transparent), transparent 56%)`
     : undefined;
 
   const threadLinks = React.useMemo(() => {
@@ -1493,6 +1486,8 @@ function ChatView({
       ref={columnRef}
       className="relative flex min-w-0 flex-1 overflow-hidden"
       data-session-key={session ? seed : undefined}
+      data-bot-palette={activeBotColor ? '' : undefined}
+      style={activeBotColor ? { '--bot-accent': activeBotColor } as React.CSSProperties : undefined}
       {...dropHandlers}
       onPointerDownCapture={(event) => {
         // Buttons carry their own intent. Activating here would start the column-width
@@ -1541,7 +1536,7 @@ function ChatView({
           style={{ backgroundImage: cornerTint }}
         />
       ) : null}
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <AnimatePresence mode="popLayout" initial={connection.connected}>
         {session ? (
           <motion.div
@@ -1555,6 +1550,7 @@ function ChatView({
             <SessionHeader
               session={session}
               instance={instance}
+              showComputer={instances.length > 1 || instance?.id !== 'pi:local'}
               active={active}
               connected={connection.connected}
               editingTitle={editingTitle}
@@ -1570,8 +1566,8 @@ function ChatView({
               permissions={permissions}
               questions={questions}
               sessionFolder={sessionFolder}
-              costShown={costShown}
-              costState={costState}
+              onCompact={onCompact}
+              compactDisabled={busy || compacting || session.compacting}
               view={view}
               onViewChange={onViewChange}
               canEditInstructions={canEditInstructions}
@@ -1580,9 +1576,11 @@ function ChatView({
               notificationsMuted={notificationsMuted}
               onQuietChange={session && onQuietChange && session.kind !== 'worker' ? stableQuietChange : undefined}
               onMinimize={onMinimize}
-              onSnooze={onSnooze}
-              snoozed={snoozed}
               onArchive={onArchive}
+              botSeed={showSessionAvatar ? seed : undefined}
+              botIdentity={identity}
+              blobStyle={blobStyle}
+              botMood={mood}
             />
 
             <div ref={transcriptRef} className="flex min-h-0 flex-1 flex-col">
@@ -1652,14 +1650,14 @@ function ChatView({
         onSave={saveAnnotationNote}
       />
       {composerKey ? (
-        <div className="flex-none">
+        <div className="flex-none" data-chat-composer="">
           <div data-composer-extras className="flex min-w-0 flex-col gap-2 px-2.5 py-2 empty:hidden sm:px-3">
             {draftInstance ? (
-              <div className="flex items-center gap-1.5 px-0.5" aria-label="New bot options">
+              <div className="flex min-w-0 items-center gap-1.5 px-0.5" aria-label="New bot options">
                 {/* Starting a session freezes its destination: the request is already out, so an
                     editable row would invite edits that change nothing. It thaws on failure,
                     because that is when changing the folder is the fix. */}
-                <Select value={draftInstance.id} onValueChange={onNewSessionInstanceChange} disabled={creatingSession}>
+                {draftInstance.id !== 'pi:local' || instances.length > 1 ? <Select value={draftInstance.id} onValueChange={onNewSessionInstanceChange} disabled={creatingSession}>
                   <SelectTrigger
                     size="sm"
                     aria-label="New bot instance"
@@ -1675,7 +1673,7 @@ function ChatView({
                       </SelectItem>
                     ))}
                   </SelectContent>
-                </Select>
+                </Select> : null}
                 <React.Suspense fallback={null}>
                   <ProjectPicker
                     projects={draftProjects}
@@ -1699,7 +1697,7 @@ function ChatView({
                   />
                 </React.Suspense>
                 <div className="flex-1" />
-                <Button variant="ghost" size="icon-sm" className="size-7" onClick={onCancelNewSession} aria-label="Cancel new bot">
+                <Button variant="ghost" size="icon-sm" className="size-7 flex-none" onClick={onCancelNewSession} aria-label="Cancel new bot">
                   <X />
                 </Button>
               </div>
@@ -1785,20 +1783,6 @@ function ChatView({
               </form>
             ) : null}
           </div>
-          {session ? <ContextCompactionStatus key={`compaction:${sessionKey(session)}`} session={session} host={instance?.label ?? 'Kiln'} onCompact={onCompact} turnBusy={busy} compacting={compacting} /> : null}
-          {session ? (
-            <ContextRecommendation
-              key={sessionKey(session)}
-              scope={sessionKey(session)}
-              tokens={session.currentContextTokens}
-              historyTokens={session.currentContextHistoryTokens}
-              epoch={session.currentContextEpoch}
-              window={(model ?? defaultModel)?.details?.contextTokens}
-              compacting={compacting}
-              busy={turnBusy}
-              onCompact={onCompact}
-            />
-          ) : null}
           <div ref={connection.footer} data-connection-composer={connection.connected || undefined} className={cn("safe-composer relative border-t p-2.5 sm:p-3", connection.connected && "connection-band")}>
             {connection.connected ? <span key={seed} data-connection-trace aria-hidden="true" /> : null}
             <motion.div
@@ -1912,11 +1896,15 @@ function ChatView({
                   ? 'Type the next message…'
                   : pendingFailed
                     ? 'Try again or edit above to change this'
-                    : yeet
-                      ? 'Steer the running turn…'
-                      : shouldQueue
-                        ? 'Queue a follow-up…'
-                        : 'Message your bot..'
+                    : isCoordinatorMode
+                      ? busy
+                        ? 'Message your coordinator right away…'
+                        : 'Message your bot…'
+                      : yeet
+                        ? 'Steer the running turn…'
+                        : shouldQueue
+                          ? 'Queue a follow-up…'
+                          : 'Message your bot..'
               }
               aria-label={
                 creatingSession
@@ -2214,23 +2202,25 @@ function ChatView({
                 <YoloLabel labelClassName="hidden @[490px]:inline" />
               </Toggle>
 
-              <Toggle
-                pressed={yeet}
-                disabled={creatingSession}
-                onPressedChange={toggleYeet}
-                variant="outline"
-                size="sm"
-                aria-label={yeet ? 'YEET mode on: messages steer the running turn instead of queueing' : 'YEET mode off: messages queue behind the running turn'}
-                title={
-                  yeet
-                    ? 'YEET mode: every message steers the running turn, interrupting what the bot is doing'
-                    : 'YEET mode: send every message straight into the running turn instead of queueing it'
-                }
-                className="h-7 flex-none gap-1 px-1.5 text-xs data-[state=on]:border-destructive/60 data-[state=on]:bg-destructive/10 data-[state=on]:text-destructive @[490px]:pr-2"
-              >
-                <Zap className="size-3.5 flex-none" />
-                <span className="hidden @[490px]:inline">YEET</span>
-              </Toggle>
+              {!isCoordinatorMode ? (
+                <Toggle
+                  pressed={yeet}
+                  disabled={creatingSession}
+                  onPressedChange={toggleYeet}
+                  variant="outline"
+                  size="sm"
+                  aria-label={yeet ? 'YEET mode on: messages steer the running turn instead of queueing' : 'YEET mode off: messages queue behind the running turn'}
+                  title={
+                    yeet
+                      ? 'YEET mode: every message steers the running turn, interrupting what the bot is doing'
+                      : 'YEET mode: send every message straight into the running turn instead of queueing it'
+                  }
+                  className="h-7 flex-none gap-1 px-1.5 text-xs data-[state=on]:border-destructive/60 data-[state=on]:bg-destructive/10 data-[state=on]:text-destructive @[490px]:pr-2"
+                >
+                  <Zap className="size-3.5 flex-none" />
+                  <span className="hidden @[490px]:inline">YEET</span>
+                </Toggle>
+              ) : null}
 
               <input
                 ref={fileRef}
@@ -2283,16 +2273,6 @@ function ChatView({
                   <span className="flex-none text-[11px] text-destructive">{attachmentError}</span>
                 ) : null}
               </div>
-
-              {active && session && contextMeter.kind !== 'none' ? (
-                // Fourth rung, and the last control to go — the column is close to
-                // MIN_COLUMN_WIDTH when this hides, and context is still readable from the
-                // session details view. ContextMeter takes no className, so the width condition
-                // lives on a wrapper.
-                <div className="hidden @[440px]:flex">
-                  <ContextMeter state={contextMeter} compacting={compacting} turnBusy={turnBusy} onCompact={onCompact} />
-                </div>
-              ) : null}
 
               {active && session && onAskSideQuestion ? (
                 <Tooltip>

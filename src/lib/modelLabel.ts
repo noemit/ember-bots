@@ -17,7 +17,10 @@ import type { ModelRef } from '../types';
  */
 export const modelLabel = (ref: ModelRef | undefined, fallback = 'Model unavailable'): string => {
   if (!ref) return fallback;
-  const base = `${ref.providerID} / ${ref.modelID}`;
+  // Custom provider UUIDs are storage identifiers, not names a reader can recognize.
+  const base = /^custom-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(ref.providerID)
+    ? ref.modelID
+    : `${ref.providerID} / ${ref.modelID}`;
   const level = (ref.variant ?? '').trim();
   if (!level || level.toLowerCase() === 'default') return base;
   return `${base} · ${level}`;

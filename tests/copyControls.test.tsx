@@ -34,17 +34,21 @@ describe('the message footer', () => {
     expect(footerMarkup(message(), true)).toContain('Model unavailable');
   });
 
-  test('a message with cost and timestamp draws one line carrying them', () => {
+  test('the footer accounts for cache once and shows tokens rather than spend', () => {
     const markup = footerMarkup(
       message({
         model: { providerID: 'hearth', modelID: 'big-window' },
         cost: 0.042,
+        tokens: { input: 50, cacheRead: 30, cacheWrite: 20, output: 25, reasoning: 10 },
         createdAt: 1_000,
         completedAt: 121_000,
       }),
       true
     );
-    expect(markup).toContain('$0.04');
+    expect(markup).not.toContain('$');
+    expect(markup).toContain('100 in');
+    expect(markup).toContain('25 out');
+    expect(markup).toContain('10 reasoning');
     expect(markup).toContain('2m');
     // A message without copyable parts offers no empty copy action.
     expect(markup).not.toContain('aria-label="Copy"');

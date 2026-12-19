@@ -54,7 +54,7 @@ export default function MessageReadButton({
           )}
         </button>
       </TooltipTrigger>
-      {!confirming ? <TooltipContent side="top" sideOffset={6}>Mark as read</TooltipContent> : null}
+      {!confirming ? <TooltipContent side="right" sideOffset={6}>Mark as read</TooltipContent> : null}
     </Tooltip>
   );
 }

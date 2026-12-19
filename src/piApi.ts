@@ -11,6 +11,7 @@ import type { PiQuestion } from './lib/piMapping';
  */
 import { liveToolOutputs, piConversationToSession, piEntriesToMessages, piInboxToQueuedMessages, piModelsToModelList, piApprovalToPermissionRequest, piQuestionToQuestionRequest, toolResultSettlements } from './lib/piMapping';
 import { randomId } from './lib/randomId';
+import { toolPolicyForInstructions } from './lib/instructionPresets';
 import type { DirectoryAgent } from './lib/agentDirectory';
 import { abortReceiptOf, submitOutcomeOf } from './lib/sendDelivery';
 import { SessionCreateError } from './lib/sessionCreateError';
@@ -527,19 +528,16 @@ export const collectHistoryPages = async (
     let added = 0;
     for (const entry of answer.entries) {
       if (seen.has(entry.id)) continue;
+      if (collected.length >= maxEntries) return { entries: collected.reverse(), complete: false };
       seen.add(entry.id);
       collected.push(entry);
       added += 1;
     }
-    // A genuine end: the host says there is nothing older, or answers with an empty page (which is
-    // the same statement in page form).
+    // An entirely repeated page isn't proof of the start, even if it lacks a cursor.
+    if (answer.entries.length > 0 && added === 0) break;
     if (answer.next === undefined || answer.entries.length === 0) {
       return { entries: collected.reverse(), complete: true };
     }
-    // A page with nothing new (a repeated page, or one entirely inside the previous window's
-    // overlap) is treated exactly like an empty one: it ends the walk. But it is *not* evidence of
-    // the start of the conversation, so the walk reports incomplete instead of claiming more.
-    if (added === 0) break;
     cursor = answer.next;
     if (collected.length >= maxEntries) break;
   }
@@ -588,9 +586,12 @@ export const piLoadMessageHistory = async (
           : `Failed to load conversation ${conversationId} history (${response.status || 'no response'}).`
       );
     }
+    if (!Array.isArray(response.data?.entries) || response.data.entries.some(entry => !Number.isSafeInteger(entry?.id))) {
+      throw new Error('Kiln did not return a conversation page. Refresh the chat to try again.');
+    }
     if (cursor === undefined) live = (response.data.docs?.['pi.live'] as PiLive | undefined) ?? undefined;
     return {
-      entries: Array.isArray(response.data.entries) ? response.data.entries : [],
+      entries: response.data.entries,
       next: response.data.next,
     };
   });
@@ -634,7 +635,10 @@ export const piSetSessionInstructions = async (
 ): Promise<boolean> => {
   const response = await request(endpointId, `/conversations/${encodeURIComponent(conversationId)}/configure`, {
     method: 'POST',
-    body: { instructions },
+    body: {
+      instructions,
+      toolPolicy: toolPolicyForInstructions(instructions ?? undefined),
+    },
   });
   return response.ok;
 };
@@ -1064,6 +1068,7 @@ export const piCreateSession = async (
      * its own metadata, so the conversation is never briefly nameless — and every client agrees.
      */
     title?: string;
+    toolPolicy?: 'default' | 'coordinator';
   }
 ): Promise<Session | null> => {
   const instructions = input?.instructions?.trim();
@@ -1075,6 +1080,7 @@ export const piCreateSession = async (
       ...(input?.variant ? { thinkingLevel: input.variant } : {}),
       ...(instructions ? { instructions } : {}),
       ...(input?.title ? { title: input.title } : {}),
+      ...(input?.toolPolicy ? { toolPolicy: input.toolPolicy } : {}),
     },
   });
   if (!response.ok) {
@@ -1548,7 +1554,7 @@ export type PiLoginState = {
 /**
  * What this client can do with a question a sign-in asks mid-flow.
  *
- * A browser-callback sign-in (Google Antigravity, OpenAI's ChatGPT flow) finishes by sending the
+ * A browser-callback sign-in (OpenAI's ChatGPT flow, etc.) finishes by sending the
  * browser to a loopback address on the host running Kiln. When that browser is on another machine —
  * Ember driven over remote access, a container, a box whose port is not reachable — the redirect
  * never arrives, and the only way through is for the person to paste the redirect URL back. Ember
@@ -1782,4 +1788,39 @@ export async function piOllamaSettings(endpointId: string, method: 'GET' | 'PUT'
     throw new Error('Kiln returned an unreadable Ollama status. Update Kiln, then Test / Refresh again.');
   }
   return state;
+}
+
+export type PiHostUsageModel = {
+  providerID: string;
+  modelID: string;
+  calls: number;
+  /** Older Kilns send totals but no count of calls reporting tokens. */
+  tokenCalls?: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  cost: number;
+  costSamples: number;
+  subscriptionIncluded: boolean;
+  errors: number;
+  aborted: number;
+  medianDurationMs?: number;
+  medianRateTokPerSec?: number;
+  lastUsedAt: number;
+};
+
+export type PiHostUsageReport = {
+  sinceMs: number | null;
+  models: PiHostUsageModel[];
+  totalCalls: number;
+  totalCost: number;
+};
+
+/** Fetch authoritative host-wide usage from Kiln's SQLite ledger (returns null on legacy Kilns). */
+export async function piLoadUsage(endpointId: string, sinceMs?: number): Promise<PiHostUsageReport | null> {
+  const query = sinceMs !== undefined && sinceMs > 0 ? `&since=${Math.floor(sinceMs)}` : '';
+  const response = await request<PiHostUsageReport>(endpointId, `/usage?report=models${query}`);
+  if (!response.ok || !response.data || !Array.isArray(response.data.models)) return null;
+  return response.data;
 }

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Check, ChevronRight, Loader2, Plus, RefreshCw, Search, Sparkles, X } from 'lucide-react';
+import { Check, Loader2, Plus, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,6 +10,7 @@ import { DEFAULT_MODEL, modelRefKey } from '../types';
 import type { ModelOption } from '../types';
 import ModelScorecard from './ModelScorecard';
 import { refreshModelStats } from '@/lib/modelStats';
+import { groupModelsByProvider, TOKEN_PASS, VERCEL_GATEWAY, type ModelGroup as Group } from '@/lib/modelGroups';
 import { canonicalVariant, resolveComposerModel } from '@/lib/modelSelection';
 import { useStableCallback } from '@/lib/useStableCallback';
 
@@ -50,8 +51,6 @@ type Props = {
   instanceLabel?: string;
 };
 
-export type Group = { id: string; title: string; models: ModelOption[] };
-
 export type NavigableItem = {
   key: string;
   expandProviderId: string | null;
@@ -79,7 +78,6 @@ export type PickerContext = {
 const formatTokens = (value: number): string =>
   value >= 1_000_000 ? `${(value / 1_000_000).toFixed(value % 1_000_000 ? 1 : 0)}M` : `${Math.round(value / 1000)}k`;
 
-const formatCost = (value: number): string => (value === 0 ? 'free' : `$${value < 1 ? value.toFixed(2) : value.toFixed(value % 1 ? 2 : 0)}`);
 
 const matches = (model: ModelOption, needle: string): boolean =>
   [model.details.name, model.modelID, model.details.providerName, model.providerID, model.details.family]
@@ -96,18 +94,17 @@ export const initialExpandedProviders = (
   defaultModelId?: string | null,
   instanceDefaultModelId?: string | null,
 ): Set<string> => {
-  const providers = [...new Set(models.map((model) => model.providerID))];
-  if (providers.length <= 2) return new Set(providers);
+  const groups = groupModelsByProvider(models);
   const targetKey = value && value !== DEFAULT_MODEL ? value : defaultModelId ?? instanceDefaultModelId ?? null;
-  if (targetKey) {
-    const matched = models.find((model) => modelRefKey(model) === targetKey)?.providerID;
-    if (matched) return new Set([matched]);
-    const prefix = targetKey.split('/')[0];
-    if (prefix && providers.includes(prefix)) return new Set([prefix]);
-  }
-  const firstSorted = [...models]
-    .sort((a, b) => a.details.providerName.localeCompare(b.details.providerName))[0]?.providerID;
-  return firstSorted ? new Set([firstSorted]) : new Set();
+  const target = groups.find(group => group.models.some(model => modelRefKey(model) === targetKey));
+  // Start with the shortlist instead of hundreds of rows, unless the selection needs the full list.
+  const hidden = target?.id === VERCEL_GATEWAY ? TOKEN_PASS.id : VERCEL_GATEWAY;
+  const providers = groups.some(group => group.id === TOKEN_PASS.id)
+    ? groups.filter(group => group.id !== hidden) : groups;
+  if (providers.length <= 2) return new Set(providers.map(group => group.id));
+  const prefix = targetKey?.split('/')[0];
+  const active = target ?? providers.find(group => group.models[0].providerID === prefix);
+  return new Set([active?.id ?? providers[0].id]);
 };
 
 export const buildModelGroups = (
@@ -117,22 +114,17 @@ export const buildModelGroups = (
   query: string,
 ): Group[] => {
   const needle = query.trim().toLowerCase();
-  const visible = needle ? models.filter((model) => matches(model, needle)) : models;
-  const visibleSet = needle ? new Set(visible) : null;
+  const groups = groupModelsByProvider(models);
+  const providers = !needle ? groups : groups.flatMap(group => {
+    // A name or model ID search should not return a second copy of every featured result.
+    if (group.id === TOKEN_PASS.id) return group.title.toLowerCase().includes(needle) ? [group] : [];
+    const matching = group.models.filter(model => matches(model, needle));
+    return matching.length ? [{ ...group, models: matching }] : [];
+  });
+  const visibleSet = needle ? new Set(providers.flatMap(group => group.models)) : null;
   const recent = recentModels
     .map((key) => byKey.get(key))
     .filter((model): model is ModelOption => model !== undefined && (!visibleSet || visibleSet.has(model)));
-  const byProvider = new Map<string, Group>();
-  visible.forEach((model) => {
-    const group = byProvider.get(model.providerID) ?? {
-      id: model.providerID,
-      title: model.details.providerName,
-      models: [],
-    };
-    group.models.push(model);
-    byProvider.set(model.providerID, group);
-  });
-  const providers = [...byProvider.values()].sort((a, b) => a.title.localeCompare(b.title));
   return recent.length ? [{ id: 'recent', title: 'Recent', models: recent }, ...providers] : providers;
 };
 
@@ -249,7 +241,10 @@ export const stepSelectionInState = (
   const groups = buildModelGroups(context.models, context.recentModels, context.byKey, state.query);
   const defaultModel = context.defaultModelId ? context.byKey.get(context.defaultModelId) ?? null : null;
   const includeDefault = !state.query && !(context.requireConcreteModel && !defaultModel);
-  const items = buildNavigableItems(groups, includeDefault);
+  // A collapsed shortlist must not steal the next arrow key from the expanded Gateway list.
+  const fullGateway = !state.query.trim() && state.expandedProviders.has(VERCEL_GATEWAY) &&
+    !state.expandedProviders.has(TOKEN_PASS.id);
+  const items = buildNavigableItems(fullGateway ? groups.filter(group => group.id !== TOKEN_PASS.id) : groups, includeDefault);
   const next = stepModelSelection(items, state.selectedKey, delta);
   if (!next) return { state, targetKey: null };
   let nextState = pickModelInState(state, next.key, context);
@@ -411,16 +406,6 @@ const Details = ({ model, instanceId, directory, isDefault, onSetDefault }: {
         <div className="flex flex-col gap-1.5">
           {details.contextTokens ? <Fact label="Context" value={`${formatTokens(details.contextTokens)} tokens`} /> : null}
           {details.outputTokens ? <Fact label="Max output" value={`${formatTokens(details.outputTokens)} tokens`} /> : null}
-          {details.costInput !== undefined && details.costOutput !== undefined ? (
-            <Fact
-              label="Cost / 1M tokens"
-              value={
-                details.costInput === 0 && details.costOutput === 0
-                  ? 'free'
-                  : `${formatCost(details.costInput)} in · ${formatCost(details.costOutput)} out`
-              }
-            />
-          ) : null}
           {details.family ? <Fact label="Family" value={details.family} /> : null}
           {details.releaseDate ? <Fact label="Released" value={details.releaseDate} /> : null}
           {details.variants.length ? <Fact label="Effort levels" value={details.variants.join(' · ')} /> : null}
@@ -509,7 +494,8 @@ export function ModelPickerBody({
   const activeKey = hovered === DEFAULT_MODEL ? defaultModelId
     : hovered && byKey.has(hovered) ? hovered : selectedKey !== DEFAULT_MODEL ? selectedKey : defaultModelId;
   const activeModel = activeKey ? byKey.get(activeKey) ?? null : null;
-  const total = groups.reduce((sum, group) => sum + (group.id === 'recent' ? 0 : group.models.length), 0);
+  const total = query.trim() ? new Set(groups.flatMap(group => group.models)).size : models.length;
+  const providerCount = new Set(groups.map(group => group.models[0].providerID)).size;
 
   return (
     <>
@@ -582,9 +568,9 @@ export function ModelPickerBody({
                       onClick={() => onToggleProvider(group.id)}
                       className="sticky top-0 z-10 flex w-full items-center bg-popover px-2.5 pt-1.5 pb-1 text-left text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
                     >
-                      <ChevronRight className={cn('mr-1 size-3 transition-transform', expanded && 'rotate-90')} />
-                      {group.title}
-                      <span className="ml-auto tabular-nums opacity-70">{group.models.length}</span>
+                      <span className="min-w-0 flex-1 truncate">{group.title}</span>
+                      <span className="mx-2 tabular-nums opacity-70">{group.models.length}</span>
+                      <span aria-hidden="true" className="disclosure-mark" />
                     </button>
                   ) : (
                     <div className="sticky top-0 z-10 bg-popover px-2.5 pt-1.5 pb-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -634,9 +620,14 @@ export function ModelPickerBody({
             ) : null}
           </div>
 
-          {activeModel ? <div className="max-h-64 overflow-auto border-t p-3 sm:hidden"><ModelScorecard model={{ ...activeModel, variant: activeKey === selectedKey ? selectedVariant : undefined }} instanceId={instanceId} directory={directory} /></div> : null}
+          {activeModel ? (
+            <details className="max-h-[min(16rem,30dvh)] overflow-auto border-t px-3 sm:hidden">
+              <summary className="cursor-pointer py-2 text-xs">Model stats</summary>
+              <ModelScorecard model={{ ...activeModel, variant: activeKey === selectedKey ? selectedVariant : undefined }} instanceId={instanceId} directory={directory} />
+            </details>
+          ) : null}
           <div className="flex-none border-t px-3 py-1.5 text-[10.5px] text-muted-foreground">
-            {total} models from {groups.filter((group) => group.id !== 'recent').length} connected providers
+            {total} {total === 1 ? 'model' : 'models'} from {providerCount} connected {providerCount === 1 ? 'provider' : 'providers'}
           </div>
         </div>
 
@@ -712,7 +703,7 @@ export function ModelPickerBody({
             onClick={onRefresh}
           >
             {refreshing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-            {refreshing ? 'Refreshing…' : 'Refresh'}
+            <span className="hidden sm:inline">{refreshing ? 'Refreshing…' : 'Refresh'}</span>
           </Button>
         ) : null}
         <Button variant="ghost" size="sm" onClick={onCancel}>
@@ -957,7 +948,7 @@ export default function ModelPicker({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex h-[calc(100dvh-1rem)] max-h-[560px] w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:h-[min(560px,80vh)] sm:w-[min(820px,92vw)] sm:max-w-[820px]"
+        className="flex h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:h-[min(560px,80vh)] sm:w-[min(820px,92vw)] sm:max-w-[820px]"
         showCloseButton={false}
         // First Escape clears the search, the next one closes — like a native combobox.
         onEscapeKeyDown={(event) => {

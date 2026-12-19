@@ -23,7 +23,6 @@ export type ModelObservation = {
 let records: ModelObservation[] = [];
 let load: Promise<void> | undefined;
 let lastLoadedAt = 0;
-let revision = 0;
 let error: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let writes: Promise<void> = Promise.resolve();
@@ -41,14 +40,20 @@ export const observationId = (instanceId: string, sessionId: string, messageId: 
 export const observationsFor = (instanceId: string, sessionId: string, directory: string | undefined, messages: readonly ChatMessage[]): ModelObservation[] =>
   messages.flatMap((message) => {
     const model = message.model;
-    const completedAt = message.completedAt ?? (message.error ? message.createdAt : undefined);
-    if (message.role !== 'assistant' || !message.completed || !model || completedAt === undefined) return [];
+    const completedAt = message.stepCompletedAt ?? message.completedAt ?? (message.error ? message.createdAt : undefined);
+    if (message.role !== 'assistant' || !model || completedAt === undefined) return [];
+    if (!message.completed && message.stepCompletedAt === undefined) return [];
     const tokens = message.tokens;
+    const durationMs =
+      message.completedAt !== undefined && message.createdAt !== undefined && message.completedAt >= message.createdAt
+        ? message.completedAt - message.createdAt
+        : message.stepCompletedAt !== undefined && message.createdAt !== undefined && message.stepCompletedAt > message.createdAt
+          ? message.stepCompletedAt - message.createdAt
+          : undefined;
     return [{
       id: observationId(instanceId, sessionId, message.id), instanceId, sessionId, messageId: message.id,
       providerID: model.providerID, modelID: model.modelID, variant: model.variant, directory, completedAt,
-      durationMs: message.completedAt !== undefined && message.createdAt !== undefined && message.completedAt >= message.createdAt
-        ? message.completedAt - message.createdAt : undefined,
+      durationMs,
       output: tokens?.output,
       prompt: tokens ? tokens.input + tokens.cacheRead + tokens.cacheWrite : undefined,
       cacheRead: tokens?.cacheRead, cost: message.cost, error: Boolean(message.error), aborted: Boolean(message.aborted),
@@ -57,11 +62,14 @@ export const observationsFor = (instanceId: string, sessionId: string, directory
 
 export const refreshModelStats = async (): Promise<void> => {
   if (typeof window === 'undefined' || !window.ember?.getModelStats) return;
-  const startedAt = revision;
   load ??= window.ember.getModelStats().then((next) => {
-    if (revision !== startedAt) return;
     lastLoadedAt = Date.now();
-    records = next;
+    const merged = new Map(next.map((record) => [record.id, record]));
+    for (const record of records) merged.set(record.id, record);
+    records = [...merged.values()]
+      .filter((record) => record.completedAt >= Date.now() - 90 * 86_400_000)
+      .sort((a, b) => b.completedAt - a.completedAt)
+      .slice(0, 10_000);
     error = null;
     emit();
   }).catch(fail).finally(() => { load = undefined; });
@@ -75,7 +83,6 @@ const flush = (): Promise<void> => {
   pending.clear();
   if (!batch.length || !window.ember.observeModels) return writes;
   writes = writes.catch(() => {}).then(async () => {
-    revision += 1;
     const confirmed = await window.ember.observeModels!(batch);
     const merged = new Map(records.map((record) => [record.id, record]));
     for (const record of confirmed) merged.set(record.id, record);
@@ -108,7 +115,6 @@ export const observeModels = (observations: ModelObservation[]): void => {
 export const clearModelStats = async (): Promise<void> => {
   await flush();
   const mutation = writes.catch(() => {}).then(async () => {
-    revision += 1;
     await window.ember.clearModelStats?.();
     records = [];
     pending.clear();
@@ -163,6 +169,10 @@ export type ModelUsage = ReturnType<typeof summarizeModel> & {
   providerID: string;
   modelID: string;
   totalCost: number;
+  tokenCalls: number;
+  promptTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
   lastUsed: number;
   /** Call counts, most used first. '' is the model default / unknown effort. */
   variants: [string, number][];
@@ -188,13 +198,24 @@ export const summarizeUsage = (
     if (group) group.push(row);
     else groups.set(key, [row]);
   });
-  return [...groups.values()].map((group) => ({
-    ...summarizeModel(group),
-    providerID: group[0].providerID,
-    modelID: group[0].modelID,
-    totalCost: group.reduce((sum, row) => sum + (row.cost ?? 0), 0),
-    lastUsed: Math.max(...group.map((row) => row.completedAt)),
-    variants: countsOf(group.map((row) => row.variant ?? '')),
-    instances: countsOf(group.map((row) => row.instanceId)),
-  })).sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed);
+  return [...groups.values()].map((group) => {
+    let tokenCalls = 0, promptTokens = 0, outputTokens = 0, cacheReadTokens = 0;
+    for (const row of group) {
+      if (row.prompt === undefined || row.output === undefined) continue;
+      tokenCalls++;
+      promptTokens += row.prompt;
+      outputTokens += row.output;
+      cacheReadTokens += row.cacheRead ?? 0;
+    }
+    return {
+      ...summarizeModel(group),
+      providerID: group[0].providerID,
+      modelID: group[0].modelID,
+      totalCost: group.reduce((sum, row) => sum + (row.cost ?? 0), 0),
+      tokenCalls, promptTokens, outputTokens, cacheReadTokens,
+      lastUsed: Math.max(...group.map((row) => row.completedAt)),
+      variants: countsOf(group.map((row) => row.variant ?? '')),
+      instances: countsOf(group.map((row) => row.instanceId)),
+    };
+  }).sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed);
 };

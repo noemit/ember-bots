@@ -45,7 +45,7 @@ test('the promote control reads as a persistent bot, and fits a narrow header', 
 
   await dialog.getByLabel('Name', { exact: true }).fill('Schema guardian');
   await dialog.getByRole('button', { name: 'Make persistent', exact: true }).click();
-  await expect(page.getByText('“Schema guardian” is persistent now', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('window-toolbar').getByText('“Schema guardian” is persistent now', { exact: false })).toBeVisible();
   await expect(page.locator('aside').getByRole('button', { name: /Schema guardian/ }).first()).toBeVisible({ timeout: 10_000 });
   // The promoted thread's former column is gone; its crew row now says bot.
   await expect(worker).toHaveCount(0);

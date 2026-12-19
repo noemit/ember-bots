@@ -704,6 +704,7 @@ export const createSession = async (
     variant?: string;
     /** A display name derived from the first message; Hearth stores it with the conversation. */
     title?: string;
+    toolPolicy?: 'default' | 'coordinator';
   } = {}
 ): Promise<Session | null> => {
   if (isPiInstance(instanceId)) {
@@ -712,6 +713,7 @@ export const createSession = async (
       ...(options.model ? { model: options.model } : {}),
       ...(options.variant ? { variant: options.variant } : {}),
       ...(options.title ? { title: options.title } : {}),
+      ...(options.toolPolicy ? { toolPolicy: options.toolPolicy } : {}),
     });
   }
   // OpenChamber has no per-session prompt, so `instructions` is not sent there. Callers only offer
@@ -951,20 +953,26 @@ export const loadMessages = async (
       params.set('limit', String(MESSAGE_PAGE_SIZE));
     }
     const response = await window.ember.request(instanceId, 'GET', messagesPath(sessionId, params));
-    if (!response.ok) {
-      if (page === 0) throw new Error(`Failed to load messages for ${sessionId}: ${response.status}`);
-      return messages;
-    }
-    normalizeMessages(response.data).forEach((message) => {
+    // Pages run oldest first. A partial prefix must never replace the newer replies on screen.
+    if (!response.ok) throw new Error('OpenChamber did not return the conversation. Refresh the chat to try again.');
+    const envelope = asRecord(response.data);
+    const records = Array.isArray(response.data) ? response.data : envelope.data ?? envelope.messages;
+    if (!Array.isArray(records)) break;
+    const pageMessages = normalizeMessages(records);
+    const count = messages.length;
+    pageMessages.forEach((message) => {
       if (seen.has(message.id)) return;
       seen.add(message.id);
       messages.push(message);
     });
+    // A page of system records may legitimately have no visible turns.
+    if (pageMessages.length > 0 && messages.length === count) break;
     const next = nextCursorOf(response.data);
-    if (!next || next === cursor) break;
+    if (!next) return messages;
+    if (next === cursor) break;
     cursor = next;
   }
-  return messages;
+  throw new Error('OpenChamber returned only part of the conversation. Refresh the chat to try again.');
 };
 
 /**
@@ -1627,12 +1635,12 @@ export const stripMarkdown = (text: string): string =>
     .replace(/(\*\*|__|[*_~])/g, '');
 
 /** One-line preview from the latest message that has any text (tool-only turns are skipped). */
-export const previewOf = (messages: ChatMessage[]): string => {
-  const last = [...messages].reverse().find(
-    (message) => message.text.trim().length > 0 || Boolean(message.error)
-  );
-  const text = last?.text.trim() || last?.error || '';
-  return stripMarkdown(text).replace(/\s+/g, ' ').trim().slice(0, 160);
+export const previewOf = (messages: readonly ChatMessage[]): string => {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const text = messages[i].text.trim() || messages[i].error;
+    if (text) return stripMarkdown(text).replace(/\s+/g, ' ').trim().slice(0, 160);
+  }
+  return '';
 };
 
 /**

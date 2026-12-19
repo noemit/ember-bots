@@ -3,16 +3,14 @@ import type { AutoAcceptPolicy, ModelList, ScheduledTask } from '../api';
 import { useUnreadDigests } from '../hooks/useUnreadDigests';
 import { isAsyncQuestion } from '../lib/asyncQuestions';
 import { crewByLeader, crewNeedsInputKeySet, isWorker, workerKeySet } from '../lib/crew';
-import { crewCostsByKey } from '../lib/crewCost';
 import { reconcileOutageDismissals, silentInstances } from '../lib/instanceHealth';
 import type { SessionMessageSummary } from '../lib/messageSummary';
 import { newSessionDirectoryPrefill, newSessionModelPrefill } from '../lib/newSessionDefaults';
-import { needsOnboarding, type OnboardingState } from '../lib/onboarding';
+import { isLocalKiln, needsOnboarding, type OnboardingState } from '../lib/onboarding';
 import { projectUsageForHost } from '../lib/projectUsage';
 import { buildScheduledRuns, countUnseenScheduledRuns, scheduledReadSessions } from '../lib/scheduledView';
 import { instancesWithFreshStates, sessionStates } from '../lib/sessionState';
 import { notificationUnreadKeys } from '../lib/sessionUnread';
-import type { TranscriptCache } from '../lib/transcriptCache';
 import { startupNotice } from '../lib/transcriptStatus';
 import { parseSessionKey } from '../lib/workspace';
 import { sessionKey } from '../types';
@@ -53,7 +51,6 @@ type Options = {
   archiveConfirmKey: string | null;
   newSessionInstanceId: string | null;
   newSessionDirectory: string | null;
-  messageCacheRef: React.RefObject<TranscriptCache>;
 };
 
 /**
@@ -84,7 +81,6 @@ export function useSessionSelectors({
   archiveConfirmKey,
   newSessionInstanceId,
   newSessionDirectory,
-  messageCacheRef,
 }: Options) {
   // A coarse clock so an answer that is no longer being refreshed can age into `unknown` even when
   // every poll is failing: a failing poll changes no state, so nothing else would re-render.
@@ -174,26 +170,15 @@ export function useSessionSelectors({
    * build that introduced the guide does not lecture someone who has used Ember for months.
    */
   const onboardingState: OnboardingState = React.useMemo(() => {
-    const localView = settings.localHarnessState;
-    const localEndpoint = instances.find((instance) => instance.id === 'pi:local');
-    const localReady = localEndpoint?.status === 'ready';
-    const remoteReady = instances.some((instance) => instance.id !== 'pi:local' && instance.status === 'ready');
-    const target =
-      localEndpoint?.status === 'ready'
-        ? localEndpoint.id
-        : instances.find((instance) => instance.status === 'ready')?.id ?? null;
+    const local = instances.find(instance => isLocalKiln(instance) && instance.status === 'ready');
+    const remote = instances.find(instance => !isLocalKiln(instance) && instance.status === 'ready');
     return {
-      localReady,
-      canRotate: settings.localHarnessCanRotate === true,
-      remoteReady,
-      targetInstanceId: target,
-      // A harness that answered is also "ready" before the instance list catches up; the state
-      // written by the launcher is the earlier signal and avoids a flash of the failure copy.
-      ...(localView?.kind === 'started' || localView?.kind === 'restarted' || localView?.kind === 'attached'
-        ? {}
-        : {}),
+      localReady: Boolean(local),
+      remoteReady: Boolean(remote),
+      targetInstanceId: local?.id ?? null,
+      loadedSessionLists: Object.keys(sessionsByInstance),
     };
-  }, [instances, settings.localHarnessCanRotate, settings.localHarnessState]);
+  }, [instances, sessionsByInstance]);
 
   /**
    * The dev fixture that walks the *connected* path.
@@ -240,22 +225,24 @@ export function useSessionSelectors({
    */
   const knownIds = React.useMemo(() => new Set(instances.map((instance) => instance.id)), [instances]);
 
+  /** Crew and task lookups also need workers; all human session views share the same scope. */
+  const everyKnownSession = React.useMemo(
+    () => Object.entries(sessionsByInstance)
+      .filter(([instanceId]) => knownIds.has(instanceId) && !hidden.has(instanceId))
+      .flatMap(([, list]) => list),
+    [knownIds, sessionsByInstance, hidden]
+  );
+  const everySession = React.useMemo(() => everyKnownSession.filter(session => !isWorker(session)), [everyKnownSession]);
+  const archivedSessions = React.useMemo(() => everySession.filter(session => session.archived), [everySession]);
+
   // The rail lists active sessions only; archived sessions live behind the top-bar archive
   // screen. The recency window still trims the active list. Date.now() is read inside the memo,
   // so the cut-off refreshes with every session poll rather than needing a timer.
   const { sessionWindowHours } = settings;
   const sessions = React.useMemo(() => {
     const cutoff = sessionWindowHours > 0 ? Date.now() - sessionWindowHours * 3_600_000 : 0;
-    return Object.entries(sessionsByInstance)
-      .filter(([instanceId]) => knownIds.has(instanceId) && !hidden.has(instanceId))
-      .flatMap(([, list]) => list)
-      .filter((session) => {
-        // Crew workers are hidden from the rail: they surface only in their leader's strip.
-        if (isWorker(session)) return false;
-        // A scheduled run is an ordinary session: same list, same window, same archive rules.
-        return !session.archived && (!cutoff || (session.updated ?? 0) >= cutoff);
-      });
-  }, [sessionsByInstance, knownIds, hidden, sessionWindowHours]);
+    return everySession.filter(session => !session.archived && (!cutoff || (session.updated ?? 0) >= cutoff));
+  }, [everySession, sessionWindowHours]);
 
   /**
    * What the launch is still waiting on, in one neutral line. The rail's skeleton rows were the only
@@ -298,67 +285,6 @@ export function useSessionSelectors({
     return map;
   }, [settings.scheduledSessionBindings, scheduledTasksByKey]);
 
-  const archivedSessions = React.useMemo(
-    () =>
-      Object.entries(sessionsByInstance)
-        .filter(([instanceId]) => knownIds.has(instanceId) && !hidden.has(instanceId))
-        .flatMap(([, list]) => list)
-        .filter((session) => Boolean(session.archived) && !isWorker(session)),
-    [knownIds, sessionsByInstance, hidden]
-  );
-
-  // Active + archived, ignoring the recency window, for the rail's broadened search.
-  const everySession = React.useMemo(
-    () =>
-      Object.entries(sessionsByInstance)
-        .filter(([instanceId]) => knownIds.has(instanceId) && !hidden.has(instanceId))
-        .flatMap(([, list]) => list)
-        .filter((session) => !isWorker(session)),
-    [knownIds, sessionsByInstance, hidden]
-  );
-
-  const allSessions = React.useMemo(
-    () =>
-      Object.entries(sessionsByInstance)
-        .filter(([instanceId]) => knownIds.has(instanceId) && !hidden.has(instanceId))
-        .flatMap(([, list]) => list)
-        .filter((session) => !isWorker(session)),
-    [knownIds, sessionsByInstance, hidden]
-  );
-
-  /**
-   * Every known session, **workers included**.
-   *
-   * The rail hides workers, but their summaries are what the cost badge needs: a worker is a separate
-   * conversation with its own ledger, so a leader's own `cost` is only its own turns. This is the
-   * list the crew walk reads — not `allSessions`, which is deliberately worker-free.
-   */
-  const everyKnownSession = React.useMemo(
-    () =>
-      Object.entries(sessionsByInstance)
-        .filter(([instanceId]) => knownIds.has(instanceId) && !hidden.has(instanceId))
-        .flatMap(([, list]) => list),
-    [knownIds, sessionsByInstance, hidden]
-  );
-
-  /**
-   * What each session has actually cost, its crew included (`lib/crewCost`). Keyed by session, so a
-   * column can look its own up without walking the tree again on every render of the list.
-   */
-  const crewCostByKey = React.useMemo(
-    () =>
-      crewCostsByKey(
-        everyKnownSession,
-        (session) =>
-          // "Has this run at all?" — the summary's newest entry id answers it without a transcript read;
-          // a priced ledger or a cached transcript covers the instances that send no entry ids.
-          session.lastEntryId !== undefined ||
-          (typeof session.cost === 'number' && session.cost > 0) ||
-          (messageCacheRef.current.get(sessionKey(session))?.length ?? 0) > 0
-      ),
-    [everyKnownSession, messageCacheRef]
-  );
-
   /**
    * Configured hosts that are not answering, with the sessions Ember still lists from each one's
    * last answer. The rail renders one honest row per entry and nothing pretends the sessions were
@@ -366,8 +292,8 @@ export function useSessionSelectors({
    * purpose, not silent.
    */
   const silentInstancesList = React.useMemo(
-    () => silentInstances(instances, allSessions, hidden, dismissedOutages),
-    [instances, allSessions, hidden, dismissedOutages]
+    () => silentInstances(instances, everySession, hidden, dismissedOutages),
+    [instances, everySession, hidden, dismissedOutages]
   );
 
   /**
@@ -594,6 +520,7 @@ export function useSessionSelectors({
         newSessionDirectory ??
         newSessionDirectoryPrefill(list, projectsByInstance[newSessionInstanceId] ?? [], defaults),
       model: newSessionModelPrefill(defaults),
+      instructionPreset: defaults.instructionPreset,
       bypass: defaults.bypass === true,
     };
   }, [newSessionInstanceId, newSessionDirectory, newSessionInstanceDefaults, sessionsByInstance, projectsByInstance]);
@@ -614,16 +541,13 @@ export function useSessionSelectors({
     );
   }, [sessionsByInstance, settings.scheduledSessionBindings]);
 
-  const modelInstanceSessions = modelInstanceId ? sessionsByInstance[modelInstanceId] : undefined;
-  const recentModels = React.useMemo(
-    () => recentModelKeys(modelInstanceSessions ?? []),
-    [modelInstanceSessions]
-  );
   const recentModelsByInstance = React.useMemo(() => {
     const out: Record<string, string[]> = {};
     for (const [id, list] of Object.entries(sessionsByInstance)) out[id] = recentModelKeys(list);
     return out;
   }, [sessionsByInstance]);
+  const recentModels = React.useMemo(() => (modelInstanceId && recentModelsByInstance[modelInstanceId]) || [],
+    [modelInstanceId, recentModelsByInstance]);
   const selectedPermissions = React.useMemo(() => forSession(permissions, selected), [permissions, selected]);
   const selectedQuestions = React.useMemo(
     () => forSession(questions.filter((request) => !isAsyncQuestion(request)), selected),
@@ -673,9 +597,8 @@ export function useSessionSelectors({
     scheduledTaskBySession,
     archivedSessions,
     everySession,
-    allSessions,
+    allSessions: everySession,
     everyKnownSession,
-    crewCostByKey,
     silentInstancesList,
     allInstanceSessions,
     crewWorkers,

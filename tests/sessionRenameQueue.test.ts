@@ -71,9 +71,9 @@ describe('which sessions are worth upgrading', () => {
     expect(name).toBe('Login redirect');
   });
 
-  test('a request that named its own subject is left alone', () => {
+  test('the requested topic beats an unrelated detail in a reply', () => {
     const specific = candidate({ request: 'fix the tray tint on the rail' });
-    expect(renameFor(specific, REPLY, [])).toBeNull();
+    expect(renameFor(specific, REPLY, [])).toBe('Tray Tint Fixer');
   });
 });
 
@@ -156,6 +156,6 @@ describe('evidence boundaries', () => {
 test('refinement collisions preserve the informative object', () => {
   const title = 'Login 2';
   expect(renameFor({ key: 'chat', provisional: true, request: 'fix login', currentTitle: title, expectedTitle: title },
-    'I fixed the login redirect so returning users reach their original page after signing in.', ['Login redirect']))
-    .toBe('Login redirect 2');
+    'I fixed the login redirect so returning users reach their original page after signing in.', ['Login Fixer']))
+    .toBe('Login Mechanic');
 });

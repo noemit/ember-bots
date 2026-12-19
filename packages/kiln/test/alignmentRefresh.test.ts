@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import { createModels, InMemoryCredentialStore, type OAuthCredential } from '@earendil-works/pi-ai';
 import { registerBunOAuthFlows } from '@earendil-works/pi-ai/bun-oauth';
 import { openaiCodexProvider } from '@earendil-works/pi-ai/providers/openai-codex';
-import { antigravityOAuth } from '../src/antigravity-oauth';
 import { importCredentials } from '../src/alignment';
 
 registerBunOAuthFlows();
@@ -33,30 +32,6 @@ test('actual Codex refresh rotates copied hosts independently and rebuilds accou
     expect(await dest.read('openai-codex')).toEqual(initial);
     await expect(dest.modify('openai-codex', async current => flow.refresh(current as OAuthCredential, signal))).rejects.toThrow();
     expect(await dest.read('openai-codex')).toEqual(initial);
-    expect(calls).toBe(2);
-  } finally { globalThis.fetch = originalFetch; }
-});
-
-test('actual Antigravity copied refresh retains project/email/unknown metadata and supports nonrotating response', async () => {
-  const source = new InMemoryCredentialStore();
-  const dest = new InMemoryCredentialStore();
-  const initial: OAuthCredential = { type: 'oauth', access: 'fake-access', refresh: 'fake-shared-refresh', expires: 1, projectId: 'fake-project', email: 'fake@example.test', extra: { preserved: true } };
-  await source.modify('antigravity', async () => initial);
-  await importCredentials(dest, [{ providerId: 'antigravity', experimental: true, credential: initial }]);
-  const originalFetch = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = (async (url: unknown, init: RequestInit) => {
-    expect(String(url)).toBe('https://oauth2.googleapis.com/token');
-    expect(new URLSearchParams(String(init.body)).get('refresh_token')).toBe('fake-shared-refresh');
-    calls++;
-    return Response.json({ access_token: 'fake-new-access-' + calls, expires_in: 3600, ...(calls === 1 ? { refresh_token: 'fake-rotated-refresh' } : {}) });
-  }) as typeof fetch;
-  try {
-    await source.modify('antigravity', async current => antigravityOAuth.refresh(current as OAuthCredential, signal));
-    expect(await dest.read('antigravity')).toEqual(initial);
-    await dest.modify('antigravity', async current => antigravityOAuth.refresh(current as OAuthCredential, signal));
-    expect(await source.read('antigravity')).toMatchObject({ ...initial, access: 'fake-new-access-1', refresh: 'fake-rotated-refresh', expires: expect.any(Number) });
-    expect(await dest.read('antigravity')).toMatchObject({ ...initial, access: 'fake-new-access-2', expires: expect.any(Number) });
     expect(calls).toBe(2);
   } finally { globalThis.fetch = originalFetch; }
 });

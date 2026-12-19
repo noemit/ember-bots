@@ -7,7 +7,7 @@ import type { Instance, InstanceDefaults, ModelOption, PiEndpoint } from '../src
 
 const baseState: OnboardingState = {
   localReady: true,
-  canRotate: true,
+  loadedSessionLists: [],
   remoteReady: false,
   targetInstanceId: 'pi:local',
 };
@@ -76,7 +76,7 @@ function renderWizard(overrides: {
         initialStepOverride={overrides.initialStepOverride}
         state={overrides.state ?? baseState}
         instanceDefaults={overrides.instanceDefaults ?? {}}
-        models={overrides.models ?? offeredModels}
+        modelsByInstance={{ [overrides.state?.targetInstanceId ?? 'pi:local']: { models: overrides.models ?? offeredModels, defaultModelId: null } }}
         onRefreshModels={() => undefined}
         localProblem={null}
         instances={overrides.instances ?? [piInstance]}
@@ -109,12 +109,11 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
     expect(html).toContain('tabindex="-1"');
     expect(html).toMatch(/<span class="sr-only" id="radix-[^"]+">/);
     expect(html).toContain('Skip for now');
-    expect(html).toContain('1. Ember and Kiln');
-    expect(html).toContain('2. Where to run Kiln');
-    expect(html).toContain('3. Your token');
-    expect(html).toContain('4. Choose an AI');
-    expect(html).toContain('5. First bot');
-    expect(html).toContain('6. Yours to use');
+    expect(html).toContain('1. Welcome to Ember');
+    expect(html).toContain('2. Choose an AI');
+    expect(html).toContain('3. Pick a workspace');
+    expect(html).toContain('4. Yours to use');
+    expect(html).toContain('What are Kilns?');
   });
 
   test('stacks step pills above content below 768px with tightened mobile padding instead of a 260px sidebar squeeze', () => {
@@ -133,14 +132,13 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
     expect(html).toContain('min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7');
   });
 
-  test('points remote sharing copy at Settings → Remote access → Share this Kiln', () => {
-    const html = renderWizard({
-      startAtWelcome: false,
-      state: { localReady: false, canRotate: false, remoteReady: false, targetInstanceId: null },
-    });
-
-    expect(html).toContain('Settings → Remote access → Share this Kiln');
-    expect(html).not.toContain('Settings → Instances → Share this Kiln');
+  test('Welcome distinguishes local setup from access to existing bots', () => {
+    const html = renderWizard({ startAtWelcome: true });
+    expect(html.match(/name="computer-role"/g)).toHaveLength(2);
+    expect(html).toContain('Set Ember up on this computer');
+    expect(html).toContain('Connect to Ember on another computer or container');
+    expect(html).toMatch(/no local model or API key/i);
+    expect(html).toContain('What are Kilns?');
   });
 
   test('styles #onboarding-default-model as the single default-model summary on Choose an AI', () => {
@@ -151,14 +149,13 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
 
     const wizardHtml = renderWizard({
       startAtWelcome: false,
-      state: { localReady: true, canRotate: true, remoteReady: false, targetInstanceId: 'local' },
+      state: { ...baseState, targetInstanceId: 'local' },
       instances: [openchamberInstance, piInstance],
       instanceDefaults: defaults,
     });
 
-    expect(wizardHtml).toContain('id="onboarding-default-model"');
-    expect(wizardHtml).toContain('Default model for This computer');
-    expect(wizardHtml).toContain('Refresh models');
+    expect(wizardHtml).toContain('Change model');
+    expect(wizardHtml).toContain('Add another provider');
     // OnboardingWizard suppresses ProvidersSettings' duplicate "New chats default to ..." line.
     expect(wizardHtml).not.toContain('New chats default to');
 
@@ -175,10 +172,10 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
     expect(settingsHtml).toContain('New chats default to anthropic/claude-sonnet-4-5.');
   });
 
-  test('simplifies disconnected-Kiln steps 4 and 5 and clarifies bundled Kiln failure copy', () => {
+  test('disconnected setup offers local recovery or a remote connection', () => {
     const disconnected: OnboardingState = {
       localReady: false,
-      canRotate: false,
+      loadedSessionLists: [],
       remoteReady: false,
       targetInstanceId: null,
     };
@@ -190,8 +187,8 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
       endpoints: [],
       models: [],
     });
-    expect(connectionHtml).toContain('Included Kiln is not ready on this computer');
-    expect(connectionHtml).toContain('Ember ships with a local Kiln');
+    expect(connectionHtml).toContain('Local engine is not ready yet');
+    expect(connectionHtml).toContain('Ember’s local engine isn’t answering yet');
     expect(connectionHtml).toContain('Retry');
 
     const providersHtml = renderWizard({
@@ -203,7 +200,6 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
       models: [],
     });
     expect(providersHtml).toContain('data-testid="onboarding-providers-disconnected"');
-    expect(providersHtml).toContain('Where to run Kiln');
     expect(providersHtml).toContain('Connect a Kiln first');
     expect(providersHtml).not.toContain('Open OpenCode');
 

@@ -38,15 +38,15 @@ describe('standing instruction presets', () => {
   });
 
   test('coordination keeps durable continuation, explicit completion and evidence rules', () => {
-    expect(text).toMatch(/session wait.*durable continuation/);
-    expect(text).toMatch(/Do not poll/);
+    expect(text).toMatch(/always call session wait/);
+    expect(text).toMatch(/without shell, write, edit, or codemode tools/);
     expect(text).toMatch(/self-contained brief, acceptance criteria and evidence/);
     expect(text).toMatch(/assignment token.*final reply is not Done/);
     expect(text).toMatch(/claim, not your verification/);
     expect(text).toMatch(/Retrieved is not verified or incorporated.*check evidence/);
     expect(text).toContain('/threads/<conversationId>');
     expect(text).toMatch(/Coordinate silently/);
-    expect(text).toMatch(/without subagents.*yourself/);
+    expect(text).toMatch(/answer directly without spawning/);
     expect(text).toMatch(/report.*incomplete.*not Done/);
     expect(text).toMatch(/stalled attempt.*reopening/);
     expect(text).toMatch(/corrections.*spawn a new task for unrelated work/);

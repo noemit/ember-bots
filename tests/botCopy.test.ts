@@ -23,7 +23,10 @@ describe('bot product terminology', () => {
   });
 
   test('setup names the bot while keeping the persisted step id', () => {
-    expect(ONBOARDING_STEPS.find(step => step.id === 'first-agent')?.title).toBe('First bot');
+    const step = ONBOARDING_STEPS.find(s => s.id === 'first-agent');
+    expect(step?.title).toBe('Pick a workspace');
+    expect(step?.title).not.toMatch(/\bagents?\b/i);
+    expectBotCopy(step?.summary ?? '');
     expectBotCopy(workspaceHint(null));
   });
 

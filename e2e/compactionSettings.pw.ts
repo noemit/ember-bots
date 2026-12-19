@@ -6,13 +6,8 @@ test('production compaction component saves host-owned targets, resets and repor
   await page.goto('/');
   await page.getByRole('button', { name: /Habit onboarding QA/ }).first().waitFor();
   await page.evaluate(async () => {
-    const reactPath = '/node_modules/.vite/deps/react.js';
-    const clientPath = '/node_modules/.vite/deps/react-dom_client.js';
+    const { createElement, createRoot } = await import('/e2e/fixtures/react.ts');
     const componentPath = '/src/components/ContextCompactionSettings.tsx';
-    const react = await import(/* @vite-ignore */ reactPath);
-    const client = await import(/* @vite-ignore */ clientPath);
-    const createElement = react.createElement ?? react.default.createElement;
-    const createRoot = client.createRoot ?? client.default.createRoot;
     const { default: Component } = await import(/* @vite-ignore */ componentPath);
     const state = { preference: null, defaults: { enabled: true, reserveTokens: 16384, keepRecentTokens: 20000, backgroundTokens: 32768 }, models: [{ provider: 'faux', modelId: 'large', contextWindow: 200000, compactAtTokens: 150848, keepRecentTokens: 20000, blockingAtTokens: 183616, custom: false, supported: true }] };
     const w = window as TestWindow;
@@ -81,32 +76,32 @@ test('compaction outcome needs a new landed summary; progress and a no-op never 
   await page.goto('/');
   await page.getByRole('button', { name: /Habit onboarding QA/ }).first().waitFor();
   await page.evaluate(async () => {
-    const reactPath = '/node_modules/.vite/deps/react.js';
-    const clientPath = '/node_modules/.vite/deps/react-dom_client.js';
+    const { createElement, createRoot } = await import('/e2e/fixtures/react.ts');
     const componentPath = '/src/components/ContextCompactionStatus.tsx';
-    const react = await import(/* @vite-ignore */ reactPath);
-    const client = await import(/* @vite-ignore */ clientPath);
     const { default: Component } = await import(/* @vite-ignore */ componentPath);
     const mount = document.createElement('div'); document.body.replaceChildren(mount);
-    const root = (client.createRoot ?? client.default.createRoot)(mount);
-    (window as TestWindow).renderCompactionStatus = (session: Partial<Session>) => root.render((react.createElement ?? react.default.createElement)(Component, { session, host: 'Tower', onCompact: () => {} }));
+    const root = createRoot(mount);
+    (window as TestWindow).renderCompactionStatus = (session: Partial<Session>) => root.render(createElement(Component, { session, host: 'Tower', onCompact: () => {} }));
     (window as TestWindow).renderCompactionStatus({ contextCompaction: { entryId: 42, reason: 'manual' } });
   });
   await expect(page.getByRole('status')).toHaveCount(0);
   await page.evaluate(() => (window as TestWindow).renderCompactionStatus({ contextCompaction: { entryId: 42, reason: 'manual' }, currentContextEpoch: '42', currentContextTokens: 5000 }));
   await expect(page.getByRole('status')).toHaveCount(0); // historical mount receipt stays suppressed on hydration
   await page.evaluate(() => (window as TestWindow).renderCompactionStatus({ compacting: true, contextCompaction: { entryId: 42, reason: 'manual' }, currentContextEpoch: '42', currentContextTokens: 5000 }));
-  await expect(page.getByRole('status')).toContainText('Tower is compacting');
+  await expect(page.getByRole('status')).toContainText(/summarizing/i);
   await page.evaluate(() => (window as TestWindow).renderCompactionStatus({ contextCompaction: { entryId: 42, reason: 'manual' } }));
   await expect(page.getByRole('status')).toHaveCount(0); // no new summary = no success
   await page.evaluate(() => (window as TestWindow).renderCompactionStatus({ compacting: true, currentContextEpoch: '42', currentContextTokens: 5000 }));
-  await expect(page.getByRole('status')).toContainText('Tower is compacting');
+  await expect(page.getByRole('status')).toContainText(/summarizing/i);
   await page.evaluate(() => (window as TestWindow).renderCompactionStatus({ contextCompaction: { entryId: 43, reason: 'threshold' }, currentContextEpoch: '43', currentContextTokens: 4000 }));
-  await expect(page.getByRole('status')).toContainText('Context compacted automatically');
+  await expect(page.getByRole('status')).toHaveText('Summary saved');
+  await expect(page.getByRole('status')).toHaveCount(0);
   await page.evaluate(() => (window as TestWindow).renderCompactionStatus({ contextCompaction: { entryId: 44, reason: 'manual' }, currentContextEpoch: '44', currentContextTokens: 4000 }));
-  await expect(page.getByRole('status')).toContainText('Context compacted.');
-  await expect(page.getByRole('status')).not.toContainText('automatically');
+  await expect(page.getByRole('status')).toHaveText('Summary saved');
   await page.evaluate(() => (window as TestWindow).renderCompactionStatus({ compactionFailure: { trigger: 'manual', error: 'failed' } }));
-  await expect(page.getByRole('status')).toContainText('Tower did not finish');
-  await expect(page.getByRole('status')).not.toContainText('Context compacted');
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await page.evaluate(() => (window as TestWindow).renderCompactionStatus({ compactionFailure: { trigger: 'overflow', error: 'failed' } }));
+  await expect(page.getByRole('status')).toContainText('Tower');
+  await expect(page.getByRole('button', { name: /retry summary/i })).toBeVisible();
+  await expect(page.getByRole('status')).not.toContainText('Summary saved');
 });

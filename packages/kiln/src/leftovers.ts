@@ -62,7 +62,7 @@ export const watchBash = (tool: ToolRegistration, options: WatchOptions = {}): T
       // parent had not yet exited. The feature was switched off on those platforms rather than left
       // half-working: a note that appears on some machines and not others teaches people to ignore
       // it. `scanLeftovers` still answers honestly there — it just always has nothing to say.
-      if (platform !== "linux") return tool.execute(args, api, context);
+      if (platform !== "linux" && platform !== "darwin") return tool.execute(args, api, context);
       const current = (): LeftProcess[] => scan({ fresh: true }).byConversation.get(conversationId) ?? [];
       const before = new Set(current().map((entry) => entry.pid));
       const result = await tool.execute(args, api, context);

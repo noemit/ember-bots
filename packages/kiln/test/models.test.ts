@@ -60,14 +60,16 @@ test('boot leaves OpenCode credentials alone, including after deleting a Kiln ke
   expect(await child.exited).toBe(0);
 });
 
-test('hearthModels registers opencode, kimi-coding, and moonshotai (and excludes opencode-go)', async () => {
+test('hearthModels registers opencode, opencode-go, vercel-ai-gateway, kimi-coding, and moonshotai (and excludes antigravity)', async () => {
   const file = storeFile();
   const { models, store } = await hearthModels(file);
   const providerIds = models.getProviders().map((provider) => provider.id);
   expect(providerIds).toContain('opencode');
+  expect(providerIds).toContain('opencode-go');
+  expect(providerIds).toContain('vercel-ai-gateway');
   expect(providerIds).toContain('kimi-coding');
   expect(providerIds).toContain('moonshotai');
-  expect(providerIds).not.toContain('opencode-go');
+  expect(providerIds).not.toContain('google-antigravity');
   expect(hearthDefault()).toEqual({ model: { provider: 'opencode', modelId: 'glm-5.3-flash' } });
 
   await store.modify('moonshotai', async () => ({ type: 'api_key', key: 'sk-moon' }));

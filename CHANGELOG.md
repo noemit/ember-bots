@@ -1,5 +1,31 @@
 ## Unreleased
 
+### Added
+- Connect Vercel AI Gateway once to see the full model catalog and a separate Vercel Token Pass shortlist. Both lists use the same key.
+- The [Android APK](docs/instances.md#android-apk) can connect without a certificate over Tailscale. With both devices connected, enter the HTTP address shown in the desktop's **Settings → Remote access**. Private HTTPS still checks certificates.
+
+## 1.28.0 — 2026-12-19
+
+### Added
+- The [Android app](docs/instances.md#android-apk) remembers your Ember computer and opens its bots over private HTTPS. Sign in with the desktop's remote access password. Keep Ember running on the computer; the phone does not run Kiln or send messages offline.
+- Choose **Connect to Ember on another computer or container** during desktop setup to use existing bots without a second provider key, model or workspace.
+- Find a bot by its name, topic, color and face. Cycle through unread replies without marking them read, or mark them all read together.
+- See token usage by computer, model and time period. Use OpenCode Go or Vercel AI Gateway, including Token Pass, with the included Kiln 1.16.0.
+
+### Changed
+- **Before upgrading:** Google Antigravity is no longer available on the included Kiln. Choose another model for affected bots and defaults. Google Gemini with an API key is still available.
+- Previously snoozed bots return to the regular list and search. Hide, mute, drafts and read marks are unchanged.
+- Your messages use white text on a deeper shade of the bot color. The unread banner uses a lighter tint, and expandable trays have a chevron at the right edge.
+- Returning to a 10,000-message chat took 55–57 ms instead of 73 ms in local browser tests. At 40 ms of simulated request latency, installing the phone web app's public files took 0.65–0.70 seconds instead of 4.59. These changes do not speed up model generation.
+- Removing duplicate interface libraries reduced the local Apple silicon app from 430 to 386 MiB on disk.
+
+### Fixed
+- Short or repeated history pages no longer erase visible replies. Sending the same text twice requires two independent confirmations.
+- Following a link to another worker now switches the conversation and its controls together. Note retries keep the edited text, model and reasoning level.
+- Fixed reconnecting to remote Kilns, forgetting computers and reporting processes on macOS.
+
+**Windows:** The installer and portable ZIP remain unsigned. Windows may warn about an unknown publisher. Download updates manually from [Releases](https://github.com/noemit/ember-bots/releases).
+
 ## 1.27.0 — 2026-12-04
 
 ### Added

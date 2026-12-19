@@ -180,6 +180,7 @@ export type DelegatorModels = {
 };
 
 export type InstanceDefaults = {
+  instructionPreset?: 'classic' | 'delegator';
   /** User-chosen parent folder for discovering projects on this instance. */
   workspaceDirectory?: string;
   directory?: string;
@@ -301,6 +302,8 @@ export type Session = {
   needsInput?: boolean;
   /** Whether this session offers the delegation tool (can lead a crew). */
   delegates?: boolean;
+  /** Tool policy for this session (`coordinator` withholds direct execution tools). */
+  toolPolicy?: 'default' | 'coordinator';
   /** Host snapshot of the current model context, never cumulative billed/crew usage. */
   currentContextTokens?: number;
   /** Estimated older content before the latest user message; excludes system instructions/tools and usage totals. */
@@ -519,6 +522,7 @@ export type MessagePart =
 
 /** Provider-reported token usage for an assistant turn; `cache` is prompt caching. */
 export type TokenUsage = {
+  reasoning?: number;
   input: number;
   output: number;
   cacheRead: number;
@@ -540,6 +544,8 @@ export type ChatMessage = {
   aborted?: boolean;
   createdAt?: number;
   completedAt?: number;
+  /** Step-level completion timestamp including intermediate `toolUse` turns, used for usage tracking. */
+  stepCompletedAt?: number;
   /** False while the assistant is still producing this message. */
   completed: boolean;
   /**
@@ -792,6 +798,8 @@ export type EmberSettings = {
    * to be, the choice survives a relaunch.
    */
   hiddenInstances: string[];
+  dismissedInstances?: string[];
+  dismissedSshHosts?: string[];
   /**
    * Hosts whose "Not answering" row the person dismissed. A dismissal is cleared when that host
    * answers again (so the next outage warns), never by a relaunch; see
@@ -857,10 +865,9 @@ export type EmberSettings = {
   readSince?: number;
   /** Sessions whose unread messages should not raise notification indicators. */
   mutedSessions?: string[];
-  /** Plain-task policy creation seeds awaiting their first exchange. Never migrate legacy automaticTitleSeeds. */
-  taskTitleSeeds?: Record<string, string>;
-  /** Manually snoozed session keys (`instance::session`); independent of hide, mute and read state. */
-  snoozedSessions: string[];
+  /** New bot identities only. Never enroll older automaticTitleSeeds or taskTitleSeeds. */
+  botTitleSeeds?: Record<string, string>;
+  botTopics?: Record<string, string>;
   composerDrafts: Record<string, StoredComposerDraft>;
   scheduledSessionBindings: Record<string, string>;
   /** Archive finished scheduled-task runs once they're a day old. */
@@ -877,6 +884,8 @@ export type EmberSettings = {
   minimizedSessions: string[];
   /** Hearth endpoints: the pi transition target. */
   piEndpoints: PiEndpoint[];
+  /** Whether Ember runs its bundled local Kiln on this computer. */
+  localHarnessEnabled?: boolean;
   remoteAccessEnabled: boolean;
   /** Explicit HTTPS browser origin behind a loopback-only TLS reverse proxy. */
   remoteAccessProxyOrigin?: string;
@@ -1044,6 +1053,7 @@ export type EmberBridge = {
   capabilities?: { dockIcon: boolean; appIcon?: boolean; endpointManagement?: boolean; desktopUpdates?: boolean };
   listInstances(refresh?: boolean): Promise<unknown>;
   getSettings(): Promise<EmberSettings>;
+  suggestWorkspace?(): Promise<string | null>;
   setSettings(patch: EmberSettingsPatch): Promise<EmberSettings>;
   /**
    * The token this app's own harness answers to; `rotate` installs a fresh one and restarts it.

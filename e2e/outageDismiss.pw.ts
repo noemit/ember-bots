@@ -31,7 +31,7 @@ test('a down host is named, says what the list below it is, and offers both Retr
   await expect(row.getByRole('button', { name: 'Retry Studio Mac' })).toBeVisible();
   await expect(row.getByRole('button', { name: 'Stop warning about Studio Mac' })).toBeVisible();
   // The top bar keeps telling the truth about the host count even before anything is dismissed.
-  await expect(page.getByRole('button', { name: 'Instances', exact: true })).toContainText('1/2');
+  await expect(page.getByRole('button', { name: 'Computers', exact: true })).toContainText('1/2');
 });
 
 test('dismissing hides the warning, leaves the sessions, and offers Undo', async ({ page }) => {
@@ -41,7 +41,7 @@ test('dismissing hides the warning, leaves the sessions, and offers Undo', async
   await expect(page.locator('aside')).toContainText('Remote access hardening');
   await expect(page.locator('aside')).toContainText('Habit onboarding QA');
   // Dismissal is a statement about the warning, not a claim that the host is back.
-  await expect(page.getByRole('button', { name: 'Instances', exact: true })).toContainText('1/2');
+  await expect(page.getByRole('button', { name: 'Computers', exact: true })).toContainText('1/2');
 
   const notice = page.getByRole('status').filter({ hasText: 'No more warnings about Studio Mac' });
   await expect(notice).toBeVisible();
@@ -55,8 +55,8 @@ test('reprobing is asking again, so it brings a dismissed warning back', async (
 
   // The row is gone, so the only route left is the Instances menu — and it has to work, or a
   // dismissal would be a dead end with no way back short of restarting the app.
-  await page.getByRole('button', { name: 'Instances', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Reprobe instances/ }).click();
+  await page.getByRole('button', { name: 'Computers', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Refresh connections/ }).click();
   await expect(silentRow(page)).toHaveCount(1);
 });
 
@@ -81,11 +81,11 @@ test('an answering host clears the dismissal, so the next outage warns again', a
   };
 
   await report('ready');
-  await expect(page.getByRole('button', { name: 'Instances', exact: true })).toContainText('2/2');
+  await expect(page.getByRole('button', { name: 'Computers', exact: true })).toContainText('2/2');
   // Still nothing to warn about while it is up — the point is what happens next.
   await expect(silentRow(page)).toHaveCount(0);
 
   await report('unreachable');
-  await expect(page.getByRole('button', { name: 'Instances', exact: true })).toContainText('1/2');
+  await expect(page.getByRole('button', { name: 'Computers', exact: true })).toContainText('1/2');
   await expect(silentRow(page)).toHaveCount(1);
 });

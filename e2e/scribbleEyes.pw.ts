@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('Scribble eyes keep their expressions at rail size, yield to the pointer, and respect motion settings', async ({ page }) => {
+test('Scribble eyes keep their expressions at rail size, yield to the pointer, and respect motion settings', async ({ page }, testInfo) => {
   await page.goto('/blob-gallery.html');
   // Keep the production Scribble scene, without animating the other 96 gallery characters.
   await page.addStyleTag({ content: '.gallery-style:not(:has(.blob-scribble)), .gallery-spotlights, .gallery-thinking { display: none }' });
@@ -22,8 +22,9 @@ test('Scribble eyes keep their expressions at rail size, yield to the pointer, a
   await expect(busy.locator('.scribble-eye-blink').first()).toHaveCSS('animation-name', 'none');
   await expect(busy.locator('.scribble-gaze').first()).toHaveCSS('animation-name', 'none');
   await page.getByLabel('Reduced motion', { exact: true }).check();
-  await page.getByLabel('Scribble states', { exact: true }).screenshot({ path: '/tmp/scribble-evidence/browser-rail.png' });
+  const states = page.getByRole('region', { name: 'Scribble (retired) states', exact: true });
+  await states.screenshot({ path: testInfo.outputPath('browser-rail.png') });
   await page.getByRole('button', { name: 'Detail · 112px', exact: true }).click();
   await page.getByLabel('Theme', { exact: true }).selectOption('graphite');
-  await page.getByLabel('Scribble states', { exact: true }).screenshot({ path: '/tmp/scribble-evidence/browser-detail-dark.png' });
+  await states.screenshot({ path: testInfo.outputPath('browser-detail-dark.png') });
 });

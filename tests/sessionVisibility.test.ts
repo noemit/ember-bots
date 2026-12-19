@@ -22,7 +22,7 @@ describe('session hiding copy', () => {
     for (const state of ['no-endpoints', 'checking', 'no-answers', 'ready'] as const) {
       const copy = archiveEmptyCopy({ state, endpointCount: 1 });
       expect(copy).not.toMatch(/archiv|restor|undefined|HTTP|!/i);
-      expect(copy).toMatch(/settings|waiting|retry|hide session/i);
+      expect(copy).toMatch(/settings|waiting|retry|refresh connections|hide session/i);
     }
   });
 

@@ -19,6 +19,7 @@ import { nvidiaProvider } from "@earendil-works/pi-ai/providers/nvidia";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
+import { vercelAIGatewayProvider } from "@earendil-works/pi-ai/providers/vercel-ai-gateway";
 import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { SYNTHESIZED_IMAGE_LIMITS, SYNTHESIZED_THINKING_LEVELS } from "./model-discovery";
 
@@ -1489,3 +1490,124 @@ export const withKimiCodingDiscovery = (
       };
     },
   });
+
+type VercelGatewayEntry = {
+  id: string;
+  name?: string;
+  type?: string;
+  context_window?: number;
+  max_tokens?: number;
+  tags?: string[];
+  modalities?: { input?: string[] };
+  supported_parameters?: string[];
+  reasoning_options?: Array<{ type?: string; values?: string[] }>;
+  pricing?: { input?: string; output?: string; input_cache_read?: string; input_cache_write?: string };
+};
+
+const vercelGatewayCost = (pricing?: VercelGatewayEntry["pricing"]): ModelCost => {
+  const perM = (raw?: string): number => {
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 ? value * 1_000_000 : 0;
+  };
+  return {
+    input: perM(pricing?.input),
+    output: perM(pricing?.output),
+    cacheRead: perM(pricing?.input_cache_read),
+    cacheWrite: perM(pricing?.input_cache_write),
+  };
+};
+
+export const vercelAIGatewayWithDiscovery = (): Provider<"anthropic-messages"> => {
+  const baseProvider = vercelAIGatewayProvider();
+  const shipped = baseProvider.getModels();
+  const nonChat = (baseProvider.getAllModels?.() ?? []).filter((model) => !isModelType(model, "chat"));
+  let dynamicModels: readonly Model<"anthropic-messages">[] | undefined;
+
+  const chat = () => dynamicModels ?? shipped;
+
+  return {
+    ...baseProvider,
+    getModels: chat,
+    getAllModels: () => [...chat(), ...nonChat],
+    refreshModels: async (context) => {
+      const stored = context.stored?.models.filter(
+        (model: { provider: string } & Parameters<typeof isModelType>[0]) =>
+          model.provider === "vercel-ai-gateway" && isModelType(model, "chat")
+      ) as unknown as Model<"anthropic-messages">[] | undefined;
+      if (stored !== undefined && stored.length > 0) {
+        if (!(await context.publish({ update: () => { dynamicModels = stored; } }))) return;
+      }
+      if (!context.allowNetwork || context.signal.aborted || !discoveryEnabled()) return;
+      const baseUrl = (context.baseUrl ?? baseProvider.baseUrl ?? "https://ai-gateway.vercel.sh").replace(/\/+$/, "");
+      const fetched = await fetch(`${baseUrl}/v1/models`, {
+        headers: { accept: "application/json" },
+        signal: timedSignal(context.signal, OPENROUTER_TIMEOUT_MS),
+      })
+        .then(async (res) => {
+          if (!res.ok) throw new Error(`Vercel AI Gateway /v1/models answered ${res.status}`);
+          const body = (await res.json()) as { data?: unknown };
+          if (!Array.isArray(body?.data)) throw new Error("Vercel AI Gateway /v1/models returned an invalid list");
+          return body.data.filter(
+            (item): item is VercelGatewayEntry => isRecord(item) && typeof item.id === "string"
+          );
+        })
+        .catch((error: unknown) => {
+          console.log(`[hearth] vercel-ai-gateway discovery skipped (${error instanceof Error ? error.message : error})`);
+          return undefined;
+        });
+      if (!fetched || fetched.length === 0 || context.signal.aborted) return;
+
+      const liveById = new Map(fetched.map((entry) => [entry.id, entry]));
+      const next: Model<"anthropic-messages">[] = [];
+      const placed = new Set<string>();
+
+      for (const model of shipped) {
+        const entry = liveById.get(model.id);
+        next.push(
+          entry
+            ? {
+                ...model,
+                contextWindow: positiveInt(entry.context_window) ?? model.contextWindow,
+                maxTokens: positiveInt(entry.max_tokens) ?? model.maxTokens,
+                cost: entry.pricing ? vercelGatewayCost(entry.pricing) : model.cost,
+              }
+            : model
+        );
+        placed.add(model.id);
+      }
+
+      for (const entry of fetched) {
+        if (placed.has(entry.id) || entry.type !== "language") continue;
+        const supportsTools =
+          entry.tags?.includes("tool-use") || entry.supported_parameters?.includes("tools");
+        if (!supportsTools) continue;
+        const imageInput = Boolean(entry.modalities?.input?.includes("image") || entry.tags?.includes("vision"));
+        const reasoning = Boolean(entry.tags?.includes("reasoning") || entry.reasoning_options?.length);
+        const contextWindow = positiveInt(entry.context_window) ?? 128_000;
+        const maxTokens = Math.min(positiveInt(entry.max_tokens) ?? 16_384, contextWindow);
+        next.push({
+          type: "chat",
+          id: entry.id,
+          name: trimmed(entry.name) ?? entry.id,
+          api: "anthropic-messages",
+          provider: "vercel-ai-gateway",
+          baseUrl,
+          reasoning,
+          input: imageInput ? ["text", "image"] : ["text"],
+          compat: { allowEmptySignature: true },
+          cost: vercelGatewayCost(entry.pricing),
+          contextWindow,
+          maxTokens,
+          ...(imageInput ? { inputLimits: SYNTHESIZED_IMAGE_LIMITS } : {}),
+        });
+        placed.add(entry.id);
+      }
+
+      if (next.length === 0 || context.signal.aborted) return;
+      await context.publish({
+        persist: { models: next, checkedAt: Date.now() },
+        update: () => { dynamicModels = next; },
+      });
+    },
+  };
+};

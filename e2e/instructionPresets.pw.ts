@@ -6,6 +6,8 @@ test('draft picker and editor offer exactly three choices and preserve custom te
   await page.goto('/');
   await page.getByRole('button', { name: 'New bot', exact: true }).first().click();
   const picker = page.getByRole('radiogroup', { name: 'Standing instructions' });
+  await expect(picker).toBeHidden();
+  await page.locator('summary').filter({ hasText: 'Standing instructions:' }).click();
   await expect(picker.getByRole('radio')).toHaveCount(3);
   for (const name of names) await expect(picker.getByRole('radio', { name, exact: false })).toBeVisible();
   await expect(picker.getByRole('radio').first()).toHaveAttribute('aria-checked', 'true');
@@ -62,7 +64,7 @@ for (const { id, instructions } of [...retired, { id: 'arbitrary', instructions:
     await dialog.getByRole('button', { name: names[2], exact: true }).click();
     await expect(dialog.getByRole('textbox')).toHaveValue(instructions);
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { savedInstructions: unknown }).savedInstructions)).toEqual({ instructions });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { savedInstructions: unknown }).savedInstructions)).toEqual({ instructions, toolPolicy: 'default' });
   });
 }
 
@@ -70,6 +72,7 @@ test('Ultra choices seed from the composer, remember independent roles, and inje
   await page.goto('/');
   await page.getByRole('button', { name: 'New bot', exact: true }).first().click();
   await expect(page.getByRole('button', { name: 'Harder tasks', exact: true })).toHaveCount(0);
+  await page.locator('summary').filter({ hasText: 'Standing instructions:' }).click();
   await page.getByRole('radio', { name: 'Ultra Delegator', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Harder tasks', exact: true })).toContainText('GLM-5.3 Flash');
   await expect(page.getByRole('button', { name: 'Easier tasks', exact: true })).toContainText('GLM-5.3 Flash');
@@ -86,6 +89,7 @@ test('Ultra choices seed from the composer, remember independent roles, and inje
   await page.screenshot({ animations: 'disabled', path: info.outputPath('ultra-draft-models.png') });
   await page.reload();
   await page.getByRole('button', { name: 'New bot', exact: true }).first().click();
+  await page.locator('summary').filter({ hasText: 'Standing instructions:' }).click();
   await page.getByRole('radio', { name: 'Ultra Delegator', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Harder tasks', exact: true })).toContainText('DeepSeek');
   await expect(page.getByRole('button', { name: 'Easier tasks', exact: true })).toContainText('GLM');
@@ -115,6 +119,7 @@ test('unavailable remembered choices stay visible and block creation until repla
   } })));
   await page.goto('/');
   await page.getByRole('button', { name: 'New bot', exact: true }).first().click();
+  await page.locator('summary').filter({ hasText: 'Standing instructions:' }).click();
   await page.getByRole('radio', { name: 'Ultra Delegator', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Harder tasks', exact: true })).toContainText('retired/missing (unavailable)');
   await expect(page.getByRole('alert')).toContainText('Refresh models or choose another model');
@@ -142,6 +147,7 @@ test('changing instances restores that host’s independent worker choices', asy
   await page.goto('/?fixture=project-picker&pickerHosts');
   await page.getByRole('button', { name: 'New bot', exact: true }).first().click();
   await page.getByRole('menuitem', { name: 'ember-harness (mock)', exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Standing instructions:' }).click();
   await page.getByRole('radio', { name: 'Ultra Delegator', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Harder tasks', exact: true })).toContainText('GLM');
   await expect(page.getByRole('button', { name: 'Easier tasks', exact: true })).toContainText('DeepSeek');

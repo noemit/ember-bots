@@ -33,7 +33,7 @@ async function expectCompactMarker(scope: Locator, color: string) {
   expect(box.height).toBeGreaterThanOrEqual(2);
 }
 
-test('configured instance underline survives selection, dock handovers, hover and all rail widths', async ({ page }) => {
+test('configured instance underline survives selection, header handovers, hover and all rail widths', async ({ page }) => {
   await markedFixture(page);
   const row = page.getByTestId('session-rail').getByRole('button', { name: /Habit onboarding QA/ });
   await expect(row).toBeVisible();
@@ -42,22 +42,22 @@ test('configured instance underline survives selection, dock handovers, hover an
   await row.hover();
   await expectNamedMarker(row.locator('[data-session-title]'), color);
   await row.click();
-  const dock = page.locator('[data-active-chat="pi:hearth::10"]');
-  await expectNamedMarker(dock.locator('[data-composer-name]'), color);
-  await dock.hover();
-  await expectNamedMarker(dock.locator('[data-composer-name]'), color);
-  await page.waitForTimeout(700);
+  const title = page.locator('main header[data-active=true]').getByText('Habit onboarding QA', { exact: true });
+  await expectNamedMarker(title, color);
+  await title.hover();
+  await expectNamedMarker(title, color);
   await page.screenshot({ path: '/tmp/ember-instance-marker-normal.png' });
   await page.keyboard.press('ControlOrMeta+b');
   await expect(page.getByTestId('session-rail')).toHaveCSS('width', '760px');
-  await expectNamedMarker(dock.locator('[data-composer-name]'), color);
+  await expectNamedMarker(row.locator('[data-session-title]'), color);
   await page.screenshot({ path: '/tmp/ember-instance-marker-wide.png' });
   await page.keyboard.press('ControlOrMeta+b');
-  await expectCompactMarker(dock, color);
+  await expectCompactMarker(page.locator('[data-mini-session="pi:hearth::10"][aria-current=true]'), color);
   const other = page.locator('[data-mini-session="pi:hearth::11"]');
   await expectCompactMarker(other, color);
   await other.click();
-  await expectCompactMarker(page.locator('[data-active-chat="pi:hearth::11"]'), color);
+  await expect(other).toHaveAttribute('aria-current', 'true');
+  await expectCompactMarker(other, color);
   await expectCompactMarker(page.locator('[data-mini-session="pi:hearth::10"]'), color);
   await page.waitForTimeout(700);
   await page.screenshot({ path: '/tmp/ember-instance-marker-mini.png' });
@@ -68,33 +68,37 @@ test('configured instance underline survives selection, dock handovers, hover an
   await page.screenshot({ path: '/tmp/ember-instance-marker-mobile.png' });
 });
 
-test('unconfigured instance stays unmarked after selection and in mini dock', async ({ page }) => {
+test('unconfigured instance stays unmarked after selection and in mini rail', async ({ page }) => {
   await markedFixture(page, false);
   await page.getByTestId('session-rail').getByRole('button', { name: /Habit onboarding QA/ }).click();
-  const dock = page.locator('[data-active-chat="pi:hearth::10"]');
-  await expect(dock.locator('[data-composer-name]')).toHaveCSS('text-decoration-line', 'none');
+  const title = page.locator('main header[data-active=true]').getByText('Habit onboarding QA', { exact: true });
+  await expect(title).toHaveCSS('text-decoration-line', 'none');
   await page.keyboard.press('ControlOrMeta+b');
   await page.keyboard.press('ControlOrMeta+b');
-  await expect(dock.locator('[data-instance-marker]')).toHaveCount(0);
+  const mini = page.locator('[data-mini-session="pi:hearth::10"][aria-current=true]');
+  await expect(mini).toBeVisible();
+  await expect(mini.locator('[data-instance-marker]')).toHaveCount(0);
 });
 
 test('split-view instance markers remain distinct from active-column underlines', async ({ page }) => {
   await markedFixture(page);
-  await expect(page.locator('[data-active-chat]')).toContainText('Crew: auth refactor');
+  const active = page.locator('main header[data-active=true]');
+  await expect(active).toContainText('Crew: auth refactor');
   const color = await expectedColor(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Conversations' }).click();
   await page.getByRole('button', { name: 'Split view', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Habit onboarding QA/ }).first().click();
   await expectNamedMarker(page.locator('main[data-session-key="pi:hearth::16"] [data-composer-name]'), color);
-  await expectNamedMarker(page.locator('[data-active-chat] [data-composer-name]'), color);
+  await expectNamedMarker(active.getByText('Habit onboarding QA', { exact: true }), color);
   await page.keyboard.press('ControlOrMeta+b');
   await page.keyboard.press('ControlOrMeta+b');
   const openOther = page.locator('[data-mini-session="pi:hearth::16"]');
   await expectCompactMarker(openOther, color);
   await expect(openOther.locator('[data-column-underline]')).toBeVisible();
   const marker = (await openOther.locator('[data-instance-marker]').boundingBox())!;
-  const active = (await openOther.locator('[data-column-underline]').boundingBox())!;
-  expect(marker.y + marker.height).toBeLessThanOrEqual(active.y);
+  const underline = (await openOther.locator('[data-column-underline]').boundingBox())!;
+  expect(marker.y + marker.height).toBeLessThanOrEqual(underline.y);
   await expect(openOther.locator('[data-column-underline]')).not.toHaveCSS('background-color', color);
 });

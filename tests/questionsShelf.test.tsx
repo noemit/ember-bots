@@ -109,7 +109,7 @@ describe('QuestionsShelf compact context and failed-mutation recovery', () => {
     expect(html).not.toContain('Keep until verification completes.');
     const buttons = buttonsIn(html);
     expect(buttons.find((b) => b.label === 'Answer')).toBeDefined();
-    expect(buttons.find((b) => b.label === 'Withdraw question')).toBeDefined();
+    expect(buttons.find((b) => b.label === 'Dismiss')).toBeDefined();
   });
 
   test('same-revision failed answer renders Retry and Edit draft, and unlocking re-enables options, textarea, Send answer, and Withdraw', () => {
@@ -126,7 +126,7 @@ describe('QuestionsShelf compact context and failed-mutation recovery', () => {
     expect(lockedShelf).toContain('role="alert"');
     expect(lockedShelf).toContain('Tower did not confirm this change. Your text is kept here.');
     const lockedShelfButtons = buttonsIn(lockedShelf);
-    expect(lockedShelfButtons.find((b) => b.label === 'Withdraw question')).toBeUndefined();
+    expect(lockedShelfButtons.find((b) => b.label === 'Dismiss')).toBeUndefined();
     expect(lockedShelfButtons.find((b) => b.label === 'Retry')?.disabled).toBe(false);
     expect(lockedShelfButtons.find((b) => b.label === 'Edit draft')?.disabled).toBe(false);
 
@@ -163,7 +163,7 @@ describe('QuestionsShelf compact context and failed-mutation recovery', () => {
     expect(unlockedButtons.find((b) => b.attrs.includes('aria-label="Send answer"'))?.disabled).toBe(false);
 
     const unlockedShelfButtons = buttonsIn(renderShelf([request]));
-    expect(unlockedShelfButtons.find((b) => b.label === 'Withdraw question')?.disabled).toBe(false);
+    expect(unlockedShelfButtons.find((b) => b.label === 'Dismiss')?.disabled).toBe(false);
   });
 
   test('same-revision failed context renders Retry and Edit draft, and unlocking keeps the context composer open and editable', () => {
@@ -214,7 +214,7 @@ describe('QuestionsShelf compact context and failed-mutation recovery', () => {
 
     const lockedHtml = renderShelf([request]);
     expect(lockedHtml).toContain('role="alert"');
-    expect(lockedHtml).toContain('Tower did not confirm withdrawing this question');
+    expect(lockedHtml).toContain('Tower did not confirm dismissing this question');
     expect(lockedHtml).not.toContain('Your text is kept here');
 
     const lockedButtons = buttonsIn(lockedHtml);
@@ -233,7 +233,7 @@ describe('QuestionsShelf compact context and failed-mutation recovery', () => {
     expect(unlockedComposer).not.toContain('role="alert"');
     expect(textareaDisabled(unlockedComposer)).toBe(false);
     expect(buttonsIn(unlockedComposer).find((b) => b.label === 'Keep')?.disabled).toBe(false);
-    expect(buttonsIn(renderShelf([request])).find((b) => b.label === 'Withdraw question')?.disabled).toBe(false);
+    expect(buttonsIn(renderShelf([request])).find((b) => b.label === 'Dismiss')?.disabled).toBe(false);
   });
 
   test('preserves 409 answerConflict Keep this draft as more context and revision-mismatch Edit this draft', () => {
@@ -318,7 +318,7 @@ afterEach(() => {
 });
 
 describe('QuestionsShelf action layout, history fold, and submit helper', () => {
-  test('wraps Answer and Withdraw question in a flex gap container without standalone mt-2 on child buttons', () => {
+  test('wraps Answer and Dismiss in a compact flex gap container without standalone mt-2 on child buttons', () => {
     ensureRenderableGlobals();
     questionDrafts.put(questionKey(pendingRequest), { text: '', picked: ['Keep'] });
 
@@ -331,12 +331,12 @@ describe('QuestionsShelf action layout, history fold, and submit helper', () => 
     );
 
     const containerMatch = html.match(
-      /<div class="mt-2 flex flex-wrap items-center gap-2">([\s\S]*?)<\/div>/
+      /<div class="flex flex-none items-center gap-1">([\s\S]*?)<\/div>/
     );
     expect(containerMatch).not.toBeNull();
     const containerInner = containerMatch![1];
     expect(containerInner).toContain('>Answer</button>');
-    expect(containerInner).toContain('>Withdraw question</button>');
+    expect(containerInner).toContain('>Dismiss</button>');
     for (const buttonTag of [...containerInner.matchAll(/<button\b[^>]*>/g)].map((m) => m[0])) {
       expect(buttonTag).not.toContain('mt-2');
     }

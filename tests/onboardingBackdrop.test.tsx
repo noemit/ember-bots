@@ -18,7 +18,7 @@ const ensureRenderableGlobals = () => {
 
 const state: OnboardingState = {
   localReady: true,
-  canRotate: true,
+  loadedSessionLists: [],
   remoteReady: false,
   targetInstanceId: 'local',
 };
@@ -32,7 +32,7 @@ describe('OnboardingWizard decorative backdrop', () => {
         startAtWelcome
         state={state}
         instanceDefaults={{}}
-        models={[]}
+        modelsByInstance={{}}
         onRefreshModels={() => undefined}
         localProblem={null}
         instances={[{ id: 'local', label: 'This computer', kind: 'pi', status: 'ready', attachable: true }]}
@@ -60,6 +60,7 @@ describe('OnboardingWizard decorative backdrop', () => {
 
     // Welcome step's visible Buddy avatar and setup copy still render intact.
     expect(html).toContain('blob-buddy');
-    expect(html).toContain('Where the work happens');
+    expect(html).toContain('Welcome to Ember');
+    expect(html).toContain('What are Kilns?');
   });
 });

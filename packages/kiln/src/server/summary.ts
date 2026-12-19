@@ -54,6 +54,7 @@ export type ConversationSummary = {
     completion?: TaskCompletion;
   };
   delegates: boolean;
+  toolPolicy?: "default" | "coordinator";
   promotedTo?: number;
   needsInput: boolean;
   lastEntryId?: EntryId;
@@ -204,6 +205,7 @@ export const summaryOf = async (
     ...(meta?.promotedTo !== undefined ? { promotedTo: meta.promotedTo } : {}),
     ...(meta?.creatorId !== undefined ? { creatorId: meta.creatorId } : {}),
     delegates: meta?.delegates ?? true,
+    ...(meta?.toolPolicy === "coordinator" ? { toolPolicy: "coordinator" as const } : {}),
     needsInput: approvals.length > 0 || questions.length > 0,
     lastEntryId: newest?.items[0]?.id,
     updatedAt: newest?.items[0] ? entryTimestamp(newest.items[0]) : undefined,

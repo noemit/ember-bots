@@ -10,7 +10,7 @@ import type { PiQuestion } from '../lib/piMapping';
  */
 import { longDemoPrompt, longDemoReview, longDemoFollowUp } from './longMessages';
 import { randomId } from '../lib/randomId';
-import { parseDelegatorModels, parseAvatarOverrides, parseAvatarAssignments, mergeAvatarAssignments, parseSnoozedSessions, parseMutedSessions } from '../../electron/transport';
+import { parseDelegatorModels, parseAvatarOverrides, parseAvatarAssignments, mergeAvatarAssignments, parseMutedSessions } from '../../electron/transport';
 import { generateToken } from '../../electron/tokenWords';
 import { localUpdateCheckChoice, storedUpdateCheckConsent } from '../../electron/updateCheckConsent';
 import type { EmberBridge, EmberSettings, EmberSettingsPatch, Instance, UpdateSnapshot } from '../types';
@@ -46,9 +46,7 @@ const firstRunFixture = fixtureParam === 'firstrun';
 /**
  * `?fixture=onboarding` is a healthy install whose guide has not been dismissed yet.
  *
- * The opposite of `firstrun`: here everything works, so the guide should show *five* steps (no
- * container instructions) and open on the provider step. Both paths need to be reachable in a
- * browser, or only one of them ever gets looked at.
+ * The included Kiln is healthy. Connections added during setup are simulated in memory only.
  */
 const onboardingFixture = fixtureParam === 'onboarding';
 const OUTAGE_ENDPOINT: Instance = {
@@ -102,6 +100,7 @@ type MockConversation = {
   busy: boolean;
   /** True while a compaction task is in flight (manual, threshold or overflow). */
   compacting: boolean;
+  contextCompaction?: { entryId: number; reason: string };
   currentContextTokens?: number;
   /** Estimated older content before the latest user message; excludes system instructions/tools and usage totals. */
   currentContextHistoryTokens?: number;
@@ -1316,6 +1315,7 @@ const summaryOf = (conversation: MockConversation): Record<string, unknown> => (
   busy: conversation.busy,
   autoAccept: conversation.autoAccept.enabled,
   compacting: conversation.compacting,
+  contextCompaction: conversation.contextCompaction,
   currentContextTokens: conversation.currentContextTokens,
   currentContextHistoryTokens: conversation.currentContextHistoryTokens,
   currentContextEpoch: conversation.currentContextEpoch,
@@ -1504,6 +1504,12 @@ const cursorBeforeOf = (raw: string | null): number | undefined => {
 // stop both. `?processStopFail` makes the leader's stop answer 503 — the banner's Retry case — and
 // `?processStopRefused` makes programs take SIGTERM and stay, which is the force question.
 const hideProcessesFixture = fixtureParam === 'hide-processes';
+if (fixtureParam === 'processes') {
+  fixtureA.processes = [
+    { pid: 71001, command: 'vite dev', rssBytes: 20 * 1024 * 1024, startedAt: Date.now() },
+    { pid: 71002, command: 'bun test --watch', rssBytes: 12 * 1024 * 1024, startedAt: Date.now() },
+  ];
+}
 const hideStopFailure = new URLSearchParams(window.location.search).has('processStopFail');
 /** Programs that take SIGTERM and stay: the force question's state. */
 const processStopRefused = new URLSearchParams(window.location.search).has('processStopRefused');
@@ -1572,6 +1578,7 @@ const piRequest = async (
     const providerModels = [
       ...(keyed('openrouter') ? OPENROUTER_MODELS : []),
       ...(keyed('deepinfra') ? DEEPINFRA_MODELS : []),
+      ...(keyed('vercel-ai-gateway') ? VERCEL_MODELS : []),
     ];
     return ok({ models: [...models, ...(ollama?.models ?? []).map(id => ({ type: 'chat', id, name: id, provider: 'ollama', api: 'openai-completions', baseUrl: ollama!.baseUrl + '/v1', contextWindow: 8192, maxTokens: 4096, reasoning: false, input: ['text'], cost: { input: 0, output: 0 } })), ...providerModels, ...custom.flatMap(provider => provider.modelIds.map(id => ({ type: 'chat', id, name: id, provider: provider.id, providerName: provider.name, api: 'openai-completions', contextWindow: provider.modelLimits?.[id]?.contextWindow ?? 8192, maxTokens: Math.min(provider.modelLimits?.[id]?.maxTokens ?? 4096, provider.modelLimits?.[id]?.contextWindow ?? 8192), reasoning: false, input: (provider.modelVision?.[id]?.override ?? provider.modelVision?.[id]?.detected) ? ['text', 'image'] : ['text'], cost: { input: 0, output: 0 } })))], default: { provider: 'faux-hearth', modelId: 'glm-5.3-flash' } });
   }
@@ -1700,6 +1707,7 @@ const piRequest = async (
     })) });
   }
   if (url.pathname === '/scheduled-tasks' && method === 'GET') {
+    if (fixtureParam === 'empty-schedule') return ok({ timezone: 'UTC', tasks: [] });
     return ok({
       timezone: 'UTC',
       tasks: [
@@ -2114,9 +2122,11 @@ const piRequest = async (
     // in flight the conversation summary reports `compacting` (mirrors Hearth's pi.live.compactions).
     conversation.compacting = true;
     emit(conversation.id, 'compaction_start');
-    conversation.entries.push({ id: nextEntryId(), kind: 'pi.compaction' });
     schedule(conversation, 1_500, () => {
       conversation.compacting = false;
+      const entryId = nextEntryId();
+      conversation.entries.push({ id: entryId, kind: 'pi.compaction' });
+      conversation.contextCompaction = { entryId, reason: 'manual' };
       if (conversation.currentContextTokens !== undefined) {
         conversation.currentContextTokens = 20_000;
         conversation.currentContextEpoch = 'compact-' + nextEntryId();
@@ -2446,6 +2456,17 @@ const DEEPINFRA_MODELS = [
   },
 ];
 
+const VERCEL_MODELS = [
+  { id: 'zai/glm-5.3', name: 'GLM 5.3' },
+  { id: 'zai/glm-5.3-flash', name: 'GLM 5.3 Flash' },
+  { id: 'moonshotai/kimi-k3', name: 'Kimi K3' },
+  { id: 'moonshotai/kimi-k3.1-pro', name: 'Kimi K3.1 Pro' },
+  { id: 'deepseek/deepseek-v4.1-flash-1017', name: 'DeepSeek V4.1 Flash 1017' },
+  { id: 'deepseek/deepseek-v4.1-flash-1214', name: 'DeepSeek V4.1 Flash 1214' },
+  { id: 'amazon/ergo-1.0', name: 'Ergo 1.0' },
+  { id: 'moonshotai/kimi-k3-fast', name: 'Kimi K3 Fast' },
+].map(model => ({ ...model, provider: 'vercel-ai-gateway', type: 'chat' }));
+
 // The providers the mock host reports on `/providers`; a credential map backs set/remove.
 const providers = [
   { id: 'faux-hearth', name: 'Faux Harness', signIn: null },
@@ -2455,6 +2476,7 @@ const providers = [
   // by Hearth itself. The mock mirrors the real rows so a saved key can be seen reaching the picker.
   { id: 'openrouter', name: 'OpenRouter', signIn: null },
   { id: 'deepinfra', name: 'DeepInfra', signIn: null },
+  { id: 'vercel-ai-gateway', name: 'Vercel AI Gateway', signIn: null },
   {
     id: 'xai',
     name: 'xAI',
@@ -2530,7 +2552,7 @@ const READ_STATE_KEY = 'ember-pi-read-state';
  */
 const NOTES_KEY = 'ember-pi-notes';
 
-const storedReadState = (): Partial<Pick<EmberSettings, 'readMarks' | 'readSince' | 'mutedSessions' | 'snoozedSessions' | 'instanceDefaults' | 'onboardingDismissedAt' | 'updateCheckConsent' | 'delegatorModels' | 'avatarOverrides' | 'avatarAssignments' | 'theme' | 'blobStyle' | 'conversationFontSize'>> => {
+const storedReadState = (): Partial<Pick<EmberSettings, 'readMarks' | 'readSince' | 'mutedSessions' | 'instanceDefaults' | 'onboardingDismissedAt' | 'updateCheckConsent' | 'delegatorModels' | 'avatarOverrides' | 'avatarAssignments' | 'theme' | 'blobStyle' | 'conversationFontSize'>> => {
   try {
     return JSON.parse(window.localStorage.getItem(READ_STATE_KEY) ?? 'null') ?? {};
   } catch {
@@ -2579,7 +2601,6 @@ let settings: EmberSettings = {
   readMarks: storedRead.readMarks ?? {},
   readSince: storedRead.readSince ?? 0,
   mutedSessions: parseMutedSessions(storedRead.mutedSessions, storedRead.readMarks),
-  snoozedSessions: parseSnoozedSessions(storedRead.snoozedSessions),
   composerDrafts: {},
   scheduledSessionBindings: {},
   autoArchiveScheduledRuns: true,
@@ -2596,7 +2617,7 @@ let settings: EmberSettings = {
     : [
         {
           // The onboarding fixture reports this as the local harness, so `localReady` is true and the
-          // guide shows its five-step, connected-here path. Every other fixture keeps `pi:hearth`, so
+          // guide offers local setup. Every other fixture keeps `pi:hearth`, so
           // the ordinary mock is a *remote* host — which is what the rest of the suite expects.
           id: onboardingFixture ? 'pi:local' : ENDPOINT_ID,
           label: onboardingFixture ? 'This computer' : 'ember-harness (mock)',
@@ -2614,7 +2635,7 @@ let settings: EmberSettings = {
     ? {
         kind: 'failed',
         notice:
-          'The local Kiln server did not start: it did not answer on 127.0.0.1:3002 within 20s. You can still add a host in Settings → Computers and Containers. Log: ~/.ember/kiln.log',
+          'The local Kiln server did not start: it did not answer on 127.0.0.1:3002 within 20s. You can still add a host in Settings → Computers. Log: ~/.ember/kiln.log',
       }
     : { kind: 'started', url: 'http://127.0.0.1:3002', notice: null },
   remoteAccessEnabled: false,
@@ -2648,12 +2669,12 @@ export const bridge: EmberBridge = {
   appName: 'Ember',
   capabilities: { dockIcon: false, desktopUpdates: Boolean(updaterFixture) },
   listInstances: async () => {
-    if (firstRunFixture) return [];
+    if (firstRunFixture || onboardingFixture) {
+      return settings.piEndpoints.map(({ id, label, url }) => ({ ...ENDPOINT, id, label, url }));
+    }
     if (outageFixture) return [ENDPOINT, OUTAGE_ENDPOINT];
     if (fixtureParam === 'project-picker' && new URLSearchParams(window.location.search).has('pickerHosts')) return [ENDPOINT, { ...ENDPOINT, id: 'pi:tower', label: 'Tower (mock)' }];
-    // The onboarding fixture reports the mock as the *local* host, so the id has to match the
-    // endpoint it is listed from; a mismatch reads as one working remote and no local host.
-    return [onboardingFixture ? { ...ENDPOINT, id: 'pi:local', label: 'This computer' } : ENDPOINT];
+    return [ENDPOINT];
   },
   // Synthetic only: browser review must never inspect or change the machine's network.
   testPiEndpoint: async draft => ({ outcome: 'ready', host: draft.label, message: 'The mock Kiln accepted the connection.' }),
@@ -2686,11 +2707,11 @@ export const bridge: EmberBridge = {
     }
     if (patch.quoteLinks !== undefined) window.localStorage.setItem('ember-pi-quote-links', JSON.stringify(patch.quoteLinks));
     if (patch.sessionNotes !== undefined) window.localStorage.setItem(NOTES_KEY, JSON.stringify(patch.sessionNotes));
-    settings = { ...settings, ...safe, delegatorModels: patch.delegatorModels === undefined ? settings.delegatorModels : parseDelegatorModels(patch.delegatorModels), mutedSessions: patch.mutedSessions === undefined ? settings.mutedSessions : parseMutedSessions(patch.mutedSessions, undefined), snoozedSessions: patch.snoozedSessions === undefined ? settings.snoozedSessions : parseSnoozedSessions(patch.snoozedSessions), avatarAssignments: mergeAvatarAssignments(settings.avatarAssignments, patch.avatarAssignments), ...(patch.avatarOverrides ? { avatarOverrides: parseAvatarOverrides(patch.avatarOverrides) } : {}), ...(composerDraftChanges ? { composerDrafts: drafts } : {}) };
-    if (consent || patch.onboardingDismissedAt !== undefined || patch.delegatorModels !== undefined || patch.avatarAssignments !== undefined || patch.readMarks !== undefined || patch.readSince !== undefined || patch.mutedSessions !== undefined || patch.snoozedSessions !== undefined || patch.instanceDefaults !== undefined || patch.avatarOverrides !== undefined || patch.theme !== undefined || patch.blobStyle !== undefined || patch.conversationFontSize !== undefined) {
+    settings = { ...settings, ...safe, delegatorModels: patch.delegatorModels === undefined ? settings.delegatorModels : parseDelegatorModels(patch.delegatorModels), mutedSessions: patch.mutedSessions === undefined ? settings.mutedSessions : parseMutedSessions(patch.mutedSessions, undefined), avatarAssignments: mergeAvatarAssignments(settings.avatarAssignments, patch.avatarAssignments), ...(patch.avatarOverrides ? { avatarOverrides: parseAvatarOverrides(patch.avatarOverrides) } : {}), ...(composerDraftChanges ? { composerDrafts: drafts } : {}) };
+    if (consent || patch.onboardingDismissedAt !== undefined || patch.delegatorModels !== undefined || patch.avatarAssignments !== undefined || patch.readMarks !== undefined || patch.readSince !== undefined || patch.mutedSessions !== undefined || patch.instanceDefaults !== undefined || patch.avatarOverrides !== undefined || patch.theme !== undefined || patch.blobStyle !== undefined || patch.conversationFontSize !== undefined) {
       window.localStorage.setItem(
         READ_STATE_KEY,
-        JSON.stringify({ readMarks: settings.readMarks, readSince: settings.readSince, mutedSessions: settings.mutedSessions, snoozedSessions: settings.snoozedSessions, instanceDefaults: settings.instanceDefaults, delegatorModels: settings.delegatorModels, updateCheckConsent: settings.updateCheckConsent, onboardingDismissedAt: settings.onboardingDismissedAt, avatarOverrides: settings.avatarOverrides, avatarAssignments: settings.avatarAssignments, theme: settings.theme, blobStyle: settings.blobStyle, conversationFontSize: settings.conversationFontSize })
+        JSON.stringify({ readMarks: settings.readMarks, readSince: settings.readSince, mutedSessions: settings.mutedSessions, instanceDefaults: settings.instanceDefaults, delegatorModels: settings.delegatorModels, updateCheckConsent: settings.updateCheckConsent, onboardingDismissedAt: settings.onboardingDismissedAt, avatarOverrides: settings.avatarOverrides, avatarAssignments: settings.avatarAssignments, theme: settings.theme, blobStyle: settings.blobStyle, conversationFontSize: settings.conversationFontSize })
       );
     }
     return settings;

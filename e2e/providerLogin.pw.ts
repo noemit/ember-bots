@@ -13,7 +13,7 @@ const openLogin = async (page: Page, scenario: 'lost' | 'stale') => {
     const pending = { status: 'pending', events: [{ type: 'device_code', userCode: 'TEST-CODE', verificationUri: 'https://auth.openai.com/codex/device' }] };
     window.ember.piRequest = async (endpoint, path, init) => {
       const reply = (data: unknown, status = 200) => ({ ok: status === 200, status, data: data as never });
-      if (path === '/providers') return reply({ providers: [{ id: 'openai-codex', name: 'OpenAI Codex (legacy)', credential: null,
+      if (path === '/providers') return reply({ providers: [{ id: 'openai-codex', name: 'OpenAI Codex (legacy)', credential: probe.complete ? 'oauth' : null,
         signIn: { label: 'OpenAI (ChatGPT Plus/Pro)' } }] });
       if (path === '/providers/openai-codex/login') {
         if (init?.method === 'POST') {
@@ -49,7 +49,8 @@ test('a lost sign-in is not success; retry waits for explicit completion', async
   await expect(dialog).toContainText('ChatGPT security settings');
   await expect(dialog.getByText('OpenAI (ChatGPT Plus/Pro) is connected.', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
-  await expect(page.getByRole('region', { name: 'Default model for new chats' })).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Default model for new chats' })).toHaveCount(0);
+  await expect(page.getByLabel('Default model for')).toBeVisible();
 });
 
 test('a superseded start cannot overwrite the current code or start another poll loop', async ({ page }) => {

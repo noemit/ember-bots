@@ -48,7 +48,7 @@ for (const destination of ['another chat', 'New bot', 'Usage', 'Scheduled', 'hid
     expect(saved.quoteLinks[0].destination.kind).toBe('note');
     expect(saved.composerDrafts['pi:hearth::10'].text).toBe('Keep the main draft');
     if (destination === 'another chat') await expect(page.locator('main[data-session-key="pi:hearth::13"]')).toBeVisible();
-    if (destination === 'New bot') await expect(page.getByRole('radiogroup', { name: 'Standing instructions' })).toBeVisible();
+    if (destination === 'New bot') await expect(page.locator('summary').filter({ hasText: 'Standing instructions:' })).toBeVisible();
   });
 }
 
@@ -70,7 +70,7 @@ test('a failed Save stays visible and retryable without navigating or duplicatin
   await expect(page.locator('[data-annotation-composer] textarea')).toHaveValue('Keep the annotation and its exact quote');
   await decision.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(decision).toHaveCount(0);
-  await expect(page.getByRole('radiogroup', { name: 'Standing instructions' })).toBeVisible();
+  await expect(page.locator('summary').filter({ hasText: 'Standing instructions:' })).toBeVisible();
   const settings = await page.evaluate(() => window.ember.getSettings());
   expect(settings.quoteLinks).toHaveLength(1);
   expect(settings.sessionNotes['pi:hearth::10']).toHaveLength(1);
@@ -92,9 +92,9 @@ test('navigation waits for an already-running note save instead of losing the te
   await editor.getByRole('button', { name: 'Save annotation with quote as a note' }).click();
   await expect(editor.getByRole('textbox')).toBeDisabled();
   await page.getByRole('button', { name: 'New bot', exact: true }).first().click();
-  await expect(page.getByRole('radiogroup', { name: 'Standing instructions' })).toHaveCount(0);
+  await expect(page.locator('summary').filter({ hasText: 'Standing instructions:' })).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event('release-note-save')));
-  await expect(page.getByRole('radiogroup', { name: 'Standing instructions' })).toBeVisible();
+  await expect(page.locator('summary').filter({ hasText: 'Standing instructions:' })).toBeVisible();
   const saved = await page.evaluate(() => window.ember.getSettings());
   expect(saved.quoteLinks).toHaveLength(1);
   expect(saved.sessionNotes['pi:hearth::10']).toHaveLength(1);

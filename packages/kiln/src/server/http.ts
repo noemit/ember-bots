@@ -200,8 +200,13 @@ export const allConversations = async (storage: Storage): Promise<ConversationRe
 };
 
 /** True while any conversation has a running turn (`pi.live.run`); a self-restart waits for idle. */
-export const anyConversationBusy = async (harness: Harness, storage: Storage): Promise<boolean> => {
+export const anyConversationBusy = async (
+  harness: Harness,
+  storage: Storage,
+  excludeConversationId?: number
+): Promise<boolean> => {
   for (const record of await allConversations(storage)) {
+    if (excludeConversationId !== undefined && Number(record.id) === excludeConversationId) continue;
     const live = await harness.snapshot(LiveDoc, record.id, serverContext);
     if (live?.run) return true;
   }

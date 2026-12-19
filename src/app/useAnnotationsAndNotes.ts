@@ -1,6 +1,5 @@
 import * as React from 'react';
 import { loadSubmissionReceipt, submissionReceiptOf } from '../api';
-import type { ActionNotice } from '../hooks/useFeedback';
 import type { UnreadDigestState } from '../hooks/useUnreadDigests';
 import { confirmAnnotations, type AnnotationGuard } from '../lib/annotationNavigation';
 import { annotationNotePatch } from '../lib/annotationNote';
@@ -22,7 +21,6 @@ import {
   undoMessageRead,
 } from '../lib/readState';
 import { createQuoteLinkId } from '../lib/quoteLinks';
-import { setSessionSnoozed, pruneSnoozedSessions } from '../lib/snoozedSessions';
 import type { TranscriptCache } from '../lib/transcriptCache';
 import type { TranscriptState } from '../lib/transcriptStatus';
 import { isUnreadEligible, visibleUnreadItems } from '../lib/unreadDigest';
@@ -86,12 +84,10 @@ type Options = {
   sessionsByInstance: Record<string, Session[]>;
   projectsByInstance: Record<string, Project[]>;
   activeSession: string | null;
-  settings: EmberSettings;
   settingsLoaded: boolean;
   settingsRef: React.RefObject<EmberSettings>;
   handleSettings: (patch: EmberSettingsPatch, options?: { preserveActionError?: boolean }) => Promise<EmberSettings>;
   showActionError: (message: string | null, retry?: () => void, retryLabel?: string, onDismiss?: () => void) => void;
-  setActionNotice: (notice: ActionNotice | null) => void;
   unreadDigests: UnreadDigestState;
   messageCacheRef: React.RefObject<TranscriptCache>;
   transcriptsRef: React.RefObject<Record<string, TranscriptState & { messages: ChatMessage[] }>>;
@@ -100,7 +96,7 @@ type Options = {
 
 /**
  * Owns session notes, composer draft persistence, explicit per-message/session read marks,
- * mute/snooze toggles, quote-link navigation/reconciliation, and settings housekeeping pruners.
+ * notification muting, quote-link navigation/reconciliation, and settings housekeeping pruners.
  */
 export function useAnnotationsAndNotes({
   instances,
@@ -108,12 +104,10 @@ export function useAnnotationsAndNotes({
   sessionsByInstance,
   projectsByInstance,
   activeSession,
-  settings,
   settingsLoaded,
   settingsRef,
   handleSettings,
   showActionError,
-  setActionNotice,
   unreadDigests,
   messageCacheRef,
   transcriptsRef,
@@ -132,25 +126,6 @@ export function useAnnotationsAndNotes({
     if (Object.keys(next).length === Object.keys(current).length) return;
     void handleSettings({ readMarks: next }, { preserveActionError: true });
   }, [sessionsByInstance, instances, instancesLoaded, handleSettings, settingsRef]);
-
-  // A hidden session keeps its snooze preference so restoring it does not promote it to the main list.
-  // Partial/older host snapshots are not proof of deletion; only removed hosts and known workers prune.
-  React.useEffect(() => {
-    if (!instancesLoaded) return;
-    const current = settingsRef.current.snoozedSessions;
-    const hosts = new Set(instances.map((instance) => instance.id));
-    const removedInstanceIds = new Set<string>();
-    const deletedSessionKeys = new Set<string>();
-    for (const key of current) {
-      const ref = parseSessionKey(key);
-      if (!ref) continue; // The settings boundary already rejects malformed keys.
-      if (!hosts.has(ref.instanceId)) removedInstanceIds.add(ref.instanceId);
-      const session = sessionsByInstance[ref.instanceId]?.find((entry) => entry.id === ref.sessionId);
-      if (session && isWorker(session)) deletedSessionKeys.add(key);
-    }
-    const next = pruneSnoozedSessions(current, { removedInstanceIds, deletedSessionKeys });
-    if (next.length !== current.length) void handleSettings({ snoozedSessions: next }, { preserveActionError: true });
-  }, [instancesLoaded, instances, sessionsByInstance, settings.snoozedSessions, handleSettings, settingsRef]);
 
   // Recovery for notes a previous build stranded on the shared project key: 0.13.0's migration
   // (removed in this release) moved a project session's notes onto the project key and deleted the
@@ -418,27 +393,6 @@ export function useAnnotationsAndNotes({
     [handleSettings, settingsRef]
   );
 
-  /** Snoozing changes rail placement only; running work and explicit read marks stay intact. */
-  const handleSnooze = React.useCallback(
-    (session: Session, snoozed: boolean) => {
-      if (isWorker(session)) return;
-      const key = sessionKey(session);
-      const change = (next: boolean) => {
-        void handleSettings(
-          { snoozedSessions: setSessionSnoozed(settingsRef.current.snoozedSessions, key, next) },
-          { preserveActionError: true }
-        );
-      };
-      change(snoozed);
-      setActionNotice({
-        message: snoozed ? 'Session moved to Snoozed. Its work and notifications stay on.' : 'Session returned to the main list.',
-        actionLabel: 'Undo',
-        action: () => change(!snoozed),
-      });
-    },
-    [handleSettings, setActionNotice, settingsRef]
-  );
-
   /** Right-click "Mark all as read": everything the host has, including out-of-order marks. */
   const handleMarkAllRead = React.useCallback(
     (session: Session) => {
@@ -473,7 +427,6 @@ export function useAnnotationsAndNotes({
     handleUndoMarkMessageReadInColumn,
     handleMarkMessageUnreadInColumn,
     handleQuietChange,
-    handleSnooze,
     handleMarkAllRead,
   };
 }

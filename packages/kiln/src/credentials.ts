@@ -36,15 +36,14 @@ export const normalizeProviderId = (providerId: string): string => PROVIDER_ALIA
 /** Environment variable names per provider, so `GET /providers` or callers can check if an env key is configured. */
 export const PROVIDER_ENV_VARS: Readonly<Record<string, readonly string[]>> = {
   opencode: ["OPENCODE_API_KEY"],
+  "opencode-go": ["OPENCODE_API_KEY"],
+  "vercel-ai-gateway": ["AI_GATEWAY_API_KEY"],
   xai: ["XAI_API_KEY"],
   openai: ["OPENAI_API_KEY"],
   nvidia: ["NVIDIA_API_KEY"],
   anthropic: ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"],
   // Subscription-only: the credential is an OAuth token stored by a sign-in, never an env var.
   "openai-codex": [],
-  // Google Antigravity: likewise a sign-in only. There is no API key for a Cloud Code Assist
-  // consumer account, so listing an env var here would offer a field that cannot work.
-  antigravity: [],
   "github-copilot": ["COPILOT_GITHUB_TOKEN"],
   meta: ["META_API_KEY"],
   openrouter: ["OPENROUTER_API_KEY"],

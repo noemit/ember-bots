@@ -1,4 +1,4 @@
-import { modelRefKey, type ModelRef, type ModelOption } from '../types';
+import { modelRefKey, type Instance, type ModelRef, type ModelOption, type PiEndpoint } from '../types';
 
 /**
  * First-run onboarding: which steps exist, which are blocked, and what "set up" means.
@@ -12,7 +12,9 @@ import { modelRefKey, type ModelRef, type ModelOption } from '../types';
  */
 
 /** The steps, in the order they are drawn when every one applies. */
-export type OnboardingStepId = 'welcome' | 'connection' | 'token' | 'providers' | 'first-agent' | 'updates' | 'privacy';
+export type OnboardingStepId = 'welcome' | 'connection' | 'providers' | 'first-agent' | 'updates' | 'privacy';
+
+export type OnboardingSetupRole = 'local' | 'remote';
 
 export type OnboardingStep = {
   id: OnboardingStepId;
@@ -27,11 +29,10 @@ export type OnboardingStep = {
 };
 
 export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
-  { id: 'welcome', title: 'Ember and Kiln', summary: 'Where the work happens' },
-  { id: 'connection', title: 'Where to run Kiln', summary: 'Start here, or connect another computer', blocking: true },
-  { id: 'token', title: 'Your token', summary: 'The password for connecting to Kiln' },
-  { id: 'providers', title: 'Choose an AI', summary: 'Sign in or add an access code' },
-  { id: 'first-agent', title: 'First bot', summary: 'Pick a folder and say hello' },
+  { id: 'welcome', title: 'Welcome to Ember', summary: 'How you’ll use Ember here' },
+  { id: 'connection', title: 'Connect to Ember', summary: 'Use a computer or container where your bots run', blocking: true },
+  { id: 'providers', title: 'Choose an AI', summary: 'Sign in or add an API key' },
+  { id: 'first-agent', title: 'Pick a workspace', summary: 'Choose a folder for your bots' },
   { id: 'updates', title: 'Update checks', summary: 'Choose whether Ember checks for updates' },
   { id: 'privacy', title: 'Yours to use', summary: 'Privacy, people and support' },
 ];
@@ -40,10 +41,10 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
 export type OnboardingState = {
   /** A harness on this machine is answering and its token is readable. */
   localReady: boolean;
-  /** This launch started (or rotated) the local harness, so its token is ours to show and rotate. */
-  canRotate: boolean;
   /** Another host (an endpoint or an OpenChamber instance) answered. */
   remoteReady: boolean;
+  /** An empty list is a valid answer. A missing list is still loading. */
+  loadedSessionLists: string[];
   /** The instance the provider step should talk to; null when there is nothing to configure. */
   targetInstanceId: string | null;
 };
@@ -67,18 +68,31 @@ export const needsOnboarding = (state: OnboardingState, dismissedAt: number | nu
   return !state.localReady && !state.remoteReady;
 };
 
-/** Update checks belong to the desktop installation, not the connected Kiln. */
-export const stepsFor = (_state: OnboardingState, supportsUpdateChecks = false): OnboardingStep[] =>
-  ONBOARDING_STEPS.filter(step => step.id !== 'updates' || supportsUpdateChecks);
+export const isLocalKiln = (instance: Instance): boolean =>
+  instance.id === 'pi:local' || instance.bundledKiln === true;
 
-/**
- * Whether a step's `compact` form should be drawn instead of the full one.
- *
- * Only the token step has a compact form today: a host this app started needs no explanation of how
- * to copy a token *to* somewhere when the person has not said they want another machine.
- */
-export const isCompactStep = (id: OnboardingStepId, state: OnboardingState): boolean =>
-  id === 'token' && state.localReady;
+/** Only the selected, saved Kiln may satisfy the connection step, never the bundled one. */
+export const connectedRemote = (id: string | undefined, endpoints: PiEndpoint[], instances: Instance[]) => {
+  const endpoint = endpoints.find(entry => entry.id === id);
+  return endpoint && instances.find(instance =>
+    instance.id === endpoint.id && instance.url === endpoint.url && !isLocalKiln(instance) &&
+    instance.kind === 'pi' && instance.status === 'ready' && instance.attachable
+  );
+};
+
+export const stepsFor = (
+  state: OnboardingState,
+  supportsUpdateChecks = false,
+  role: OnboardingSetupRole = 'local'
+): OnboardingStep[] =>
+  ONBOARDING_STEPS.filter((step) => {
+    if (step.id === 'updates' && !supportsUpdateChecks) return false;
+    if (step.id === 'connection') return role === 'remote' || !state.localReady;
+    if (step.id === 'providers' || step.id === 'first-agent') return role === 'local';
+    return true;
+  }).map(step => step.id === 'connection' && role === 'local'
+    ? { ...step, title: 'Check this computer', summary: 'Retry the included Kiln or connect elsewhere' }
+    : step);
 
 /** What a step reports about itself, shown as the tick in the list. */
 export type StepDone =
@@ -96,8 +110,7 @@ export type StepDone =
  */
 export const stepStates = (state: OnboardingState, problem?: string | null): Record<OnboardingStepId, StepDone> => ({
   welcome: { kind: 'done' },
-  connection: state.localReady || state.remoteReady ? { kind: 'done' } : problem ? { kind: 'failed', problem } : { kind: 'pending' },
-  token: state.localReady ? { kind: 'done' } : { kind: 'pending' },
+  connection: state.targetInstanceId ? { kind: 'done' } : problem ? { kind: 'failed', problem } : { kind: 'pending' },
   providers: { kind: 'pending' },
   'first-agent': { kind: 'pending' },
   updates: { kind: 'pending' },
@@ -106,16 +119,7 @@ export const stepStates = (state: OnboardingState, problem?: string | null): Rec
 
 /** Where the wizard opens: the first step that is not already satisfied. */
 export const firstIncompleteStep = (state: OnboardingState): OnboardingStepId =>
-  state.localReady ? (state.remoteReady ? 'providers' : 'providers') : 'connection';
-
-/**
- * Whether the person can leave the wizard for the workspace.
- *
- * A blocking step that failed keeps the *guide* open on its own step, but never traps anyone: the
- * app behind the wizard works, and "Skip for now" is always available. This function only decides
- * whether the primary button says "Finish" or "Continue".
- */
-export const canFinish = (state: OnboardingState): boolean => state.localReady || state.remoteReady;
+  state.targetInstanceId ? 'providers' : 'connection';
 
 /**
  * The sentence under the folder field on the last step.
@@ -127,7 +131,7 @@ export const canFinish = (state: OnboardingState): boolean => state.localReady |
 export const workspaceHint = (root: string | null): string => {
   if (!root) return 'Each folder in here is a project — a place a bot can read, write and run things.';
   if (root === '/workspace') {
-    return 'Each folder in here is a project. On this machine the default is /workspace, the container mount.';
+    return 'Each folder in here is a project. On this computer the default is /workspace, the container mount.';
   }
   return `Each folder in here is a project. The default is ${root}; you can point it anywhere.`;
 };
@@ -136,8 +140,7 @@ export const workspaceHint = (root: string | null): string => {
 export const onboardingModelReady = (model: ModelRef | undefined, models: ModelOption[]): boolean =>
   Boolean(model && models.some((entry) => modelRefKey(entry) === modelRefKey(model)));
 
-/** Fresh setup requires a chosen default model before dismissing via Skip or Escape. */
-export const canDismissOnboarding = (startAtWelcome: boolean, modelReady: boolean): boolean =>
-  !startAtWelcome || modelReady;
+export const setupComplete = (role: OnboardingSetupRole, connected: boolean, modelReady: boolean, workspaceReady: boolean): boolean =>
+  connected && (role === 'remote' || (modelReady && workspaceReady));
 
-export const OPENCODE_ONBOARDING_TIP = 'No provider account yet? You can sign in or sign up on OpenCode’s website, which may offer free models. Availability and pricing can change; not every model is free. Copy an API key from OpenCode, paste it into OpenCode Zen below and select Save, then choose a model.';
+export const FREE_MODEL_TIP = 'Create an OpenRouter API key, find OpenRouter below, paste the key and select Save key. Choose a model ending in :free. Request limits apply and availability can change. OpenCode’s free chat models require the OpenCode app.';

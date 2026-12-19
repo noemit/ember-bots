@@ -69,7 +69,7 @@ export default function KilnUpdates({ instances, onRefreshInstances }: Props) {
             Keep the existing Kiln data directory or volume.
           </p>
           <p className="text-muted-foreground">
-            Once the host reconnects, {onRefreshInstances ? 'choose Refresh versions here.' : 'choose Reprobe instances in the Instances menu.'}
+            Once the host reconnects, {onRefreshInstances ? 'choose Refresh versions here.' : 'choose Refresh connections in the Computers menu.'}
           </p>
         </div>
       ) : null}

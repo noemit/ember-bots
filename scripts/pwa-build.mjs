@@ -20,15 +20,21 @@ let enabled = true;
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    for (const asset of ASSETS) {
-      if (!enabled) return;
-      const response = await fetch(asset, {cache:'no-store', credentials:'same-origin', redirect:'error'});
-      if (!enabled) return;
-      if (!response.ok || response.redirected) throw new Error('Shell asset unavailable');
-      const type = response.headers.get('content-type') || '';
-      if (asset !== '/offline.html' && type.includes('text/html')) throw new Error('Not a shell asset');
-      await cache.put(asset, response);
-    }
+    // Bound concurrency so an installation leaves connections for the open conversation.
+    const queue = ASSETS.values();
+    const download = async () => {
+      while (enabled) {
+        const {value: asset, done} = queue.next();
+        if (done) return;
+        const response = await fetch(asset, {cache:'no-store', credentials:'same-origin', redirect:'error'});
+        if (!enabled) return;
+        if (!response.ok || response.redirected) throw new Error('Shell asset unavailable');
+        const type = response.headers.get('content-type') || '';
+        if (asset !== '/offline.html' && type.includes('text/html')) throw new Error('Not a shell asset');
+        await cache.put(asset, response);
+      }
+    };
+    await Promise.all(Array.from({length: 4}, download));
   })());
 });
 self.addEventListener('activate', event => event.waitUntil((async () => {

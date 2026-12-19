@@ -50,7 +50,7 @@ test('text-only edits keep original model/effort, attachments and queue position
   await expect(column.locator('ol > li').first()).toContainText('edited original message');
   await expect(column.locator('ol > li').nth(1)).toContainText('next queued message');
   const requests = await calls(page);
-  expect(requests[0]).toMatchObject({ instance: 'pi:hearth', path: '/conversations/11/configure', body: {
+  expect(requests[0]).toMatchObject({ instance: 'pi:hearth', path: '/conversations/11/submit', body: {
     model: { provider: 'faux-hearth', modelId: 'deepseek-v4.1-flash' }, thinkingLevel: 'max',
   } });
   const submit = requests.findIndex((entry: { path: string }) => entry.path.endsWith('/submit'));
@@ -96,11 +96,15 @@ test('explicit default effort clears rather than inheriting the old level; faile
 
 test('a refreshed catalogue cannot silently substitute an unavailable queued model', async ({ page }) => {
   await setup(page);
+  // Explicit changes must be validated again if the catalogue changes before Save.
+  await page.getByRole('button', { name: 'Queued message model' }).click();
+  await choose(page, 'DeepSeek V4.1 Flash', 'high');
+  await expect(page.getByRole('button', { name: 'Queued message model' })).toContainText('high');
   await page.evaluate(() => {
     const original = window.ember.piRequest!.bind(window.ember);
     window.ember.piRequest = async (instance, path, init) => {
       const response = await original(instance, path, init);
-      if (path === '/models') {
+      if (path === '/models' || path === '/models/refresh') {
         const data = response.data as { models: Array<{ id: string }> };
         return { ...response, data: { ...data, models: data.models.filter(model => model.id !== 'deepseek-v4.1-flash') } as never };
       }
@@ -117,6 +121,16 @@ test('a refreshed catalogue cannot silently substitute an unavailable queued mod
   await expect(editor.getByRole('alert')).toContainText(/Refresh models or choose another model/);
   await editor.getByRole('textbox', { name: 'Queued message text' }).fill('Still my draft');
   await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  // Without an explicit change, editing only the text must preserve the original wire config.
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Edit queued message: original queued message' }).click();
+  await capture(page);
+  await editor.getByRole('textbox', { name: 'Queued message text' }).fill('Text only');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(async () => (await calls(page))[0]).toMatchObject({
+    path: '/conversations/11/submit',
+    body: { content: 'Text only', model: { provider: 'faux-hearth', modelId: 'deepseek-v4.1-flash' }, thinkingLevel: 'max' },
+  });
 });
 
 test('setting an instance default from a queue picker leaves the queued edit unchanged', async ({ page }) => {
@@ -129,8 +143,9 @@ test('setting an instance default from a queue picker leaves the queued edit unc
   await row.hover();
   const details = picker.getByRole('region', { name: 'Model details', exact: true });
   await expect(details).toContainText('DeepSeek V4.1 Flash');
-  await expect(row.getByRole('button', { name: 'Set this model as the instance default', exact: true })).toHaveCount(0);
-  await details.getByRole('button', { name: 'Set this model as the instance default', exact: true }).click();
+  const defaultAction = 'Set as default for this instance';
+  await expect(row.getByRole('button', { name: defaultAction, exact: true })).toHaveCount(0);
+  await details.getByRole('button', { name: defaultAction, exact: true }).click();
   await expect(details.getByText('Instance Default', { exact: true })).toBeVisible();
   await expect(row.getByText('Instance Default', { exact: true })).toHaveCount(0);
   await expect(picker).toBeVisible();

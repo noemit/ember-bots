@@ -1,9 +1,10 @@
-/** Offline, extractive task titles. Keep phrases, never invent a character or a topic. */
+/** Provisional titles, before a new bot's first completed exchange. */
 export type NameInput = { text?: string; directory?: string; project?: string; seed?: string; taken?: readonly string[] };
 
 /** Remove quoted instructions, payloads and credentials before looking for task prose. */
 export const namingProse = (text: string): string => text
   .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+  .replace(/\S+@\S+|(?:^|\s)[A-Za-z]:\\\S+|`[^`\n]+`/g, ' ')
   .replace(/<([\w-]+)\b[^>]*>[\s\S]*?<\/\1>/g, ' ')
   .replace(/^\s*>.*$/gm, ' ')
   .replace(/[“"][^”"\n]*[”"]/g, ' ')

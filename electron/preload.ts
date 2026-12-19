@@ -18,6 +18,7 @@ const ember = {
   capabilities: { dockIcon: process.platform === 'darwin', appIcon: true, endpointManagement: true, desktopUpdates: true },
   listInstances: (refresh = true): Promise<unknown> => ipcRenderer.invoke('ember:instances', refresh),
   getSettings: (): Promise<EmberSettings> => ipcRenderer.invoke('ember:settings:get'),
+  suggestWorkspace: (): Promise<string | null> => ipcRenderer.invoke('ember:workspace:suggest'),
   /**
    * The token this app's own harness answers to. `rotate: true` installs a fresh one and restarts the
    * harness; main refuses both on a harness Ember did not start, and refuses everything when the

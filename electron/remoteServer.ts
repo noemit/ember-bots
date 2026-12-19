@@ -4,7 +4,7 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
-import { brotliCompress, gzip } from 'node:zlib';
+import { brotliCompress, constants, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import type { ApiMethod } from './transport';
 import type { ModelStatsStore } from './modelStats';
@@ -243,6 +243,8 @@ const contentType = (file: string): string => {
 };
 
 const compressBrotli = promisify(brotliCompress);
+// The default quality (11) is for offline encoding, not a phone waiting on its first script.
+const brotliOptions = { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } };
 const compressGzip = promisify(gzip);
 const assetCache = new Map<string, Buffer>();
 
@@ -261,13 +263,13 @@ export const serveStatic = async (request: http.IncomingMessage, response: http.
   const file = path.resolve(root, relative);
   if (file !== root && !file.startsWith(`${root}${path.sep}`)) return json(response, 404, { error: 'Not found' });
   try {
-    const encoding = acceptedEncoding(request.headers['accept-encoding']);
+    const encoding = file.endsWith('.png') ? undefined : acceptedEncoding(request.headers['accept-encoding']);
     const immutable = /[.-][\w-]{8,}\.(js|css)$/.test(file);
     const key = `${file}:${encoding ?? 'identity'}`;
     let body = immutable ? assetCache.get(key) : undefined;
     if (!body) {
       const raw = await fs.promises.readFile(file);
-      body = encoding === 'br' ? await compressBrotli(raw) : encoding === 'gzip' ? await compressGzip(raw) : raw;
+      body = encoding === 'br' ? await compressBrotli(raw, brotliOptions) : encoding === 'gzip' ? await compressGzip(raw) : raw;
       if (immutable && body.length <= 8 * 1024 * 1024) {
         assetCache.set(key, body);
         let bytes = [...assetCache.values()].reduce((sum, value) => sum + value.length, 0);

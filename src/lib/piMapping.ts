@@ -9,6 +9,7 @@
  * `pi.live` (in the snapshot's docs) holds the in-flight generation and running tool slots.
  */
 import { REASONING_OFF } from './modelSelection';
+import { VERCEL_GATEWAY } from './modelGroups';
 import { describeTurnFailure, readTurnFailure } from './turnFailure';
 import { imageContentDigest } from './imageIdentity';
 import type {
@@ -107,6 +108,7 @@ export type PiConversationSummary = {
   needsInput?: boolean;
   /** Whether the conversation offers the `session` tool + leader section. */
   delegates?: boolean;
+  toolPolicy?: 'default' | 'coordinator';
   /** Programs this session's commands left running. Absent when there are none (or no such host). */
   processes?: PiConversationProcesses;
 };
@@ -145,6 +147,7 @@ export const piConversationToSession = (
   task: conversation.task,
   needsInput: conversation.needsInput === true,
   delegates: conversation.delegates === true,
+  ...(conversation.toolPolicy === 'coordinator' ? { toolPolicy: 'coordinator' as const } : {}),
   currentContextTokens:
     typeof conversation.currentContextTokens === 'number' && Number.isFinite(conversation.currentContextTokens) && conversation.currentContextTokens >= 0
       ? conversation.currentContextTokens
@@ -333,8 +336,9 @@ const toUsage = (usage: PiUsage | undefined): TokenUsage | undefined => {
     output: usage.output ?? 0,
     cacheRead: usage.cacheRead ?? 0,
     cacheWrite: usage.cacheWrite ?? 0,
+    ...(typeof usage.reasoning === 'number' && usage.reasoning >= 0 ? { reasoning: usage.reasoning } : {}),
   };
-  return value.input + value.output + value.cacheRead + value.cacheWrite > 0 ? value : undefined;
+  return [usage.input, usage.output, usage.cacheRead, usage.cacheWrite, usage.reasoning].some(Number.isFinite) ? value : undefined;
 };
 
 const toolTitleFromInput = (input: Record<string, unknown> | undefined): string | undefined => {
@@ -938,6 +942,10 @@ export const piEntriesToMessages = (
         message.durationMs !== undefined
           ? message.timestamp + message.durationMs
           : undefined,
+      stepCompletedAt:
+        message.stopReason && typeof message.timestamp === 'number' && message.timestamp > 0
+          ? message.timestamp + (typeof message.durationMs === 'number' && message.durationMs >= 0 ? message.durationMs : 0)
+          : undefined,
       completed: message.stopReason !== 'toolUse',
     });
   });
@@ -1112,7 +1120,7 @@ export const piModelsToModelList = (
         label: model.name ?? model.id,
         details: {
           name: model.name ?? model.id,
-          providerName: model.providerName ?? model.provider,
+          providerName: model.providerName ?? (model.provider === VERCEL_GATEWAY ? 'Vercel AI Gateway' : model.provider),
           contextTokens: model.contextWindow,
           outputTokens: model.maxTokens,
           costInput: model.cost?.input,
@@ -1131,7 +1139,12 @@ export const piModelsToModelList = (
           ],
         },
       })
-    );
+    )
+    .sort((a, b) => {
+      const providerCmp = a.details.providerName.localeCompare(b.details.providerName, undefined, { sensitivity: 'base' });
+      if (providerCmp !== 0) return providerCmp;
+      return a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
+    });
   return {
     models: options,
     defaultModelId: defaultModel ? `${defaultModel.provider}/${defaultModel.modelId}` : null,

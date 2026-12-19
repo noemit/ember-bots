@@ -21,8 +21,8 @@ const prepare = async (page: Page) => {
         if (label === 'Offline') return reply({}, 503);
         const providers = label === 'Missing' ? [p('custom-local-destination', 'api_key', { hasCredential: false, source: 'missing', configIdentity: { ...binding, id: 'custom-local-destination' } }), p('custom-mismatch', 'api_key', { hasCredential: false, source: 'missing', configIdentity: { ...binding, id: 'custom-mismatch', name: 'Different API', baseUrl: 'https://different.example/v1' } })]
           : label === 'Existing' ? [p('new-generic-provider'), p('environment-provider', 'api_key', { source: 'environment', shareable: false })]
-          : [p('new-generic-provider', 'api_key', { key: 'provider-secret-never-render' }), p('openai-codex', 'oauth', { experimental: true }), p('antigravity', 'oauth', { experimental: true }), p('other-oauth', 'oauth', { shareable: false }), p('environment-provider', 'api_key', { source: 'environment', shareable: false }), p('custom-test', 'api_key', { configIdentity: binding }), p('custom-mismatch', 'api_key', { configIdentity: { ...binding, id: 'custom-mismatch', name: 'Different API' } })];
-        return reply({ apiKeys: ['new-generic-provider'], signIns: 3, peers: [], providers });
+          : [p('new-generic-provider', 'api_key', { key: 'provider-secret-never-render' }), p('openai-codex', 'oauth', { experimental: true }), p('other-oauth', 'oauth', { shareable: false }), p('environment-provider', 'api_key', { source: 'environment', shareable: false }), p('custom-test', 'api_key', { configIdentity: binding }), p('custom-mismatch', 'api_key', { configIdentity: { ...binding, id: 'custom-mismatch', name: 'Different API' } })];
+        return reply({ apiKeys: ['new-generic-provider'], signIns: 3, peers: peers.map(({ id, label, url }) => ({ id, label, url })), providers });
       }
       if (path === '/alignment/connections') return reply({ peers });
       if (path === '/alignment/share') {
@@ -33,7 +33,7 @@ const prepare = async (page: Page) => {
     };
   });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'Computers and Containers', exact: true }).click();
+  await page.getByRole('tab', { name: 'Computers', exact: true }).click();
   const alignment = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Align all my connections' }) });
   await alignment.getByRole('button', { name: 'Review', exact: true }).click();
   await alignment.getByRole('button', { name: 'Review connections', exact: true }).click();
@@ -89,38 +89,36 @@ test('metadata review names missing/existing/unsupported hosts and shares only e
   await expect(area.getByLabel('Destination Missing configuration for custom-test', { exact: true })).toContainText('one');
   await expect(area.getByLabel('Share openai-codex to Missing')).toBeDisabled();
   await expect(area.getByLabel('Share other-oauth to Missing')).toBeDisabled();
-  await area.getByLabel('Enable experimental Codex and Antigravity sign-in sharing').check();
+  await area.getByLabel('Enable experimental Codex sign-in sharing').check();
   await expect(area).toContainText('refresh sign-in tokens separately');
   await expect(area).toContainText('Signing in on each Kiln separately is safer');
   await expect(area.getByLabel('Share openai-codex to Missing')).toBeEnabled();
-  await expect(area.getByLabel('Share antigravity to Missing')).toBeEnabled();
   await area.getByLabel('Share new-generic-provider to Missing').check();
   await area.getByLabel('Share openai-codex to Missing').check();
-  await area.getByLabel('Share antigravity to Missing').check();
   await area.getByLabel('Share custom-test to Missing').check();
-  await expect(area.getByRole('button', { name: 'Share 4 reviewed selections' })).toHaveCount(0);
-  await expect(area.getByRole('button', { name: 'Review 4 selections' })).toBeEnabled();
+  await expect(area.getByRole('button', { name: 'Share 3 reviewed selections' })).toHaveCount(0);
+  await expect(area.getByRole('button', { name: 'Review 3 selections' })).toBeEnabled();
   await expect(area).not.toContainText('synthetic-peer-token');
   await page.screenshot({ path: test.info().outputPath('ember-provider-sharing-review.png'), fullPage: true });
   await area.getByLabel('Destination Missing configuration for custom-test', { exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('ember-provider-sharing-custom-review.png'), fullPage: true });
   await area.getByText('Compare all provider metadata', { exact: true }).click();
-  await area.getByRole('button', { name: 'Review 4 selections' }).click();
+  await area.getByRole('button', { name: 'Review 3 selections' }).click();
   await expect(area.getByRole('heading', { name: 'Review before sharing' })).toBeFocused();
   await expect(area.getByLabel('Reviewed providers')).toContainText('custom-test');
   await expect(area).toContainText('http://100.64.0.30:3002');
   await expect(area).toContainText('Scope:');
   await page.screenshot({ path: test.info().outputPath('sharing-desktop-review.png'), fullPage: true });
   const before = await page.evaluate(() => window.ember.getSettings().then(settings => settings.instanceDefaults));
-  await area.getByRole('button', { name: 'Share 4 reviewed selections' }).click();
-  await expect(area.getByRole('status')).toContainText('Missing: 4 credentials added');
+  await area.getByRole('button', { name: 'Share 3 reviewed selections' }).click();
+  await expect(area.getByRole('status')).toContainText('Missing: 3 credentials added');
   const writes = (await calls(page)).filter(call => call.path === '/alignment/share');
   expect(writes).toHaveLength(1);
   expect(writes[0].id).toBe(source);
   const targets = (writes[0].body as { targets: Array<{ label: string; providers: unknown[] }> }).targets;
   expect(targets).toHaveLength(1);
   expect(targets[0].label).toBe('Missing');
-  expect(targets[0].providers).toEqual([{ providerId: 'new-generic-provider', type: 'api_key' }, { providerId: 'openai-codex', type: 'oauth', experimental: true }, { providerId: 'antigravity', type: 'oauth', experimental: true }, { providerId: 'custom-test', type: 'api_key', configIdentity: { id: 'custom-test', name: 'Internal', baseUrl: 'https://models.example/v1', modelIds: ['one'] }, destinationConfigIdentity: { id: 'custom-local-destination', name: 'Internal', baseUrl: 'https://models.example/v1', modelIds: ['one'] } }]);
+  expect(targets[0].providers).toEqual([{ providerId: 'new-generic-provider', type: 'api_key' }, { providerId: 'openai-codex', type: 'oauth', experimental: true }, { providerId: 'custom-test', type: 'api_key', configIdentity: { id: 'custom-test', name: 'Internal', baseUrl: 'https://models.example/v1', modelIds: ['one'] }, destinationConfigIdentity: { id: 'custom-local-destination', name: 'Internal', baseUrl: 'https://models.example/v1', modelIds: ['one'] } }]);
   expect(await page.evaluate(() => window.ember.getSettings().then(settings => settings.instanceDefaults))).toEqual(before);
   expect(await page.evaluate(() => window.ember.getSettings().then(settings => JSON.stringify(settings)))).not.toContain('provider-secret-never-render');
   await expect(page.getByRole('region', { name: 'Default model for new chats' })).toHaveCount(0);
@@ -135,7 +133,7 @@ test('turning off experimental sharing or changing source clears selections', as
   await area.getByLabel('Provider sharing destination').selectOption({ label: 'Missing' });
   await area.getByRole('button', { name: 'Continue to providers' }).click();
   await expect(area).toContainText('Kiln address: http://100.64.0.30:3002');
-  const experimental = area.getByLabel('Enable experimental Codex and Antigravity sign-in sharing');
+  const experimental = area.getByLabel('Enable experimental Codex sign-in sharing');
   await experimental.check();
   await area.getByLabel('Share openai-codex to Missing').check();
   await experimental.uncheck();

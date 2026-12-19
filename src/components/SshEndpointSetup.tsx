@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Check, Copy, Loader2, RefreshCw, ShieldAlert, Terminal } from 'lucide-react';
+import { Check, Copy, Loader2, RefreshCw, ShieldAlert, Terminal, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { copyText } from '../lib/clipboard';
@@ -14,6 +14,14 @@ import type {
 
 export type SshEndpointSetupProps = {
   onConnected: (endpoint: PiEndpoint, message: string) => Promise<void> | void;
+  dismissedHosts?: readonly string[];
+  onDismissHost?: (alias: string) => void;
+  onRestoreDismissedHosts?: () => void;
+};
+
+export const isLoopbackSshHost = (host: Pick<SshHostCandidate, 'hostName'>): boolean => {
+  const name = host.hostName?.trim().toLowerCase();
+  return name === '127.0.0.1' || name === 'localhost' || name === '::1';
 };
 
 const candidateSubtitle = (host: SshHostCandidate): string => {
@@ -26,8 +34,18 @@ const candidateSubtitle = (host: SshHostCandidate): string => {
   return parts.join(' · ');
 };
 
-export default function SshEndpointSetup({ onConnected }: SshEndpointSetupProps) {
+export default function SshEndpointSetup({
+  onConnected,
+  dismissedHosts = [],
+  onDismissHost,
+  onRestoreDismissedHosts,
+}: SshEndpointSetupProps) {
   const [hosts, setHosts] = React.useState<SshHostCandidate[]>([]);
+  const dismissedSet = React.useMemo(() => new Set(dismissedHosts), [dismissedHosts]);
+  const visibleHosts = React.useMemo(() => hosts.filter((host) => !dismissedSet.has(host.alias)), [hosts, dismissedSet]);
+  const dismissedCount = hosts.length - visibleHosts.length;
+  const remoteHosts = React.useMemo(() => visibleHosts.filter((host) => !isLoopbackSshHost(host)), [visibleHosts]);
+  const loopbackHosts = React.useMemo(() => visibleHosts.filter((host) => isLoopbackSshHost(host)), [visibleHosts]);
   const [loadingHosts, setLoadingHosts] = React.useState(false);
   const [target, setTarget] = React.useState('');
   const [label, setLabel] = React.useState('');
@@ -170,7 +188,7 @@ export default function SshEndpointSetup({ onConnected }: SshEndpointSetupProps)
   return (
     <div className="flex flex-col gap-3 text-xs">
       <p className="text-muted-foreground">
-        Pick a machine from <code className="rounded bg-muted px-1 py-0.5">~/.ssh/config</code> or enter{' '}
+        Pick a computer from <code className="rounded bg-muted px-1 py-0.5">~/.ssh/config</code> or enter{' '}
         <code className="rounded bg-muted px-1 py-0.5">user@host</code>. Ember never contacts any host until you choose
         one, installs verified Tinder on loopback (<code className="rounded bg-muted px-1 py-0.5">127.0.0.1</code>)
         only, and connects through a local SSH tunnel.
@@ -191,38 +209,110 @@ export default function SshEndpointSetup({ onConnected }: SshEndpointSetupProps)
           </Button>
         </div>
 
-        {hosts.length === 0 ? (
+        {visibleHosts.length === 0 ? (
           <p className="text-muted-foreground">
             {loadingHosts
               ? 'Reading ~/.ssh/config…'
               : 'No named hosts found in ~/.ssh/config. Enter user@host below to connect directly.'}
           </p>
         ) : (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Discovered SSH hosts">
-            {hosts.map((host) => {
-              const subtitle = candidateSubtitle(host);
-              const selected = target === host.alias;
-              return (
-                <Button
-                  key={host.alias}
-                  type="button"
-                  size="sm"
-                  variant={selected ? 'secondary' : 'outline'}
-                  disabled={probing || installing}
-                  onClick={() => {
-                    setLabel(host.alias);
-                    void runProbe(host.alias);
-                  }}
-                  title={subtitle || host.alias}
-                  className="h-auto flex-col items-start gap-0 px-2.5 py-1.5 text-left"
-                >
-                  <span className="font-medium">{host.alias}</span>
-                  {subtitle ? <span className="text-[10.5px] font-normal text-muted-foreground">{subtitle}</span> : null}
-                </Button>
-              );
-            })}
+          <div className="space-y-2">
+            {remoteHosts.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Discovered SSH hosts">
+                {remoteHosts.map((host) => {
+                  const subtitle = candidateSubtitle(host);
+                  const selected = target === host.alias;
+                  return (
+                    <div key={host.alias} className="inline-flex items-stretch">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={selected ? 'secondary' : 'outline'}
+                        disabled={probing || installing}
+                        onClick={() => {
+                          setLabel(host.alias);
+                          void runProbe(host.alias);
+                        }}
+                        title={subtitle || host.alias}
+                        className={onDismissHost ? 'h-auto flex-col items-start gap-0 rounded-r-none border-r-0 px-2.5 py-1.5 text-left' : 'h-auto flex-col items-start gap-0 px-2.5 py-1.5 text-left'}
+                      >
+                        <span className="font-medium">{host.alias}</span>
+                        {subtitle ? <span className="text-[10.5px] font-normal text-muted-foreground">{subtitle}</span> : null}
+                      </Button>
+                      {onDismissHost ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={selected ? 'secondary' : 'outline'}
+                          disabled={probing || installing}
+                          aria-label={`Hide SSH host ${host.alias}`}
+                          title={`Hide ${host.alias} from this list`}
+                          onClick={() => onDismissHost(host.alias)}
+                          className="h-auto rounded-l-none px-1.5 text-muted-foreground hover:text-foreground"
+                        >
+                          <X className="size-3" />
+                        </Button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+            {loopbackHosts.length > 0 ? (
+              <details className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer py-1">Local / container SSH aliases ({loopbackHosts.length})</summary>
+                <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="Local or container SSH hosts">
+                  {loopbackHosts.map((host) => {
+                    const subtitle = candidateSubtitle(host);
+                    const selected = target === host.alias;
+                    return (
+                      <div key={host.alias} className="inline-flex items-stretch">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={selected ? 'secondary' : 'outline'}
+                          disabled={probing || installing}
+                          onClick={() => {
+                            setLabel(host.alias);
+                            void runProbe(host.alias);
+                          }}
+                          title={subtitle || host.alias}
+                          className={onDismissHost ? 'h-auto flex-col items-start gap-0 rounded-r-none border-r-0 px-2.5 py-1.5 text-left' : 'h-auto flex-col items-start gap-0 px-2.5 py-1.5 text-left'}
+                        >
+                          <span className="font-medium">{host.alias}</span>
+                          {subtitle ? <span className="text-[10.5px] font-normal text-muted-foreground">{subtitle}</span> : null}
+                        </Button>
+                        {onDismissHost ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={selected ? 'secondary' : 'outline'}
+                            disabled={probing || installing}
+                            aria-label={`Hide SSH host ${host.alias}`}
+                            title={`Hide ${host.alias} from this list`}
+                            onClick={() => onDismissHost(host.alias)}
+                            className="h-auto rounded-l-none px-1.5 text-muted-foreground hover:text-foreground"
+                          >
+                            <X className="size-3" />
+                          </Button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </details>
+            ) : null}
           </div>
         )}
+        {dismissedCount > 0 && onRestoreDismissedHosts ? (
+          <button
+            type="button"
+            onClick={onRestoreDismissedHosts}
+            className="self-start text-[11px] text-muted-foreground underline hover:text-foreground"
+          >
+            Show {dismissedCount} hidden SSH {dismissedCount === 1 ? 'host' : 'hosts'}
+          </button>
+        ) : null}
       </div>
 
       <form

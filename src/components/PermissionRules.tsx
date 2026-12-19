@@ -83,6 +83,7 @@ export function PermissionRulesButton({ instanceId, sessionId }: { instanceId: s
     catch (err) { setError(failure(err)); }
     finally { setBusy(false); }
   };
+  if (!open && (!rules || rules.length === 0)) return null;
   return <>
     <Button ref={trigger} size="xs" variant="ghost" onClick={() => { setOpen(true); void refresh(); }} aria-label={`Remembered rules${rules ? `: ${rules.length}` : ''}`}>Rules{rules ? ` ${rules.length}` : ''}</Button>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus(); }} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">

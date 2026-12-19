@@ -13,6 +13,14 @@ dist/
 dist-electron/
 release/
 build/harness/
+android/.gradle/
+android/build/
+android/local.properties
+*.apk
+*.idsig
+*.jks
+*.keystore
+*.p12
 test-results/
 playwright-report/
 

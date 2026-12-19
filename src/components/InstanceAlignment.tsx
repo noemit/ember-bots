@@ -4,7 +4,6 @@ import { Button } from './ui/button';
 import { mergeConnections, portableConnection, type AlignmentSummary } from '../lib/instanceAlignment';
 import type { ModelRefreshOptions } from '../lib/providerSharing';
 import type { Instance, PiEndpoint } from '../types';
-import ProviderSharing from './ProviderSharing';
 
 export type CommitEndpointsResult = { ok: boolean; error?: string };
 
@@ -17,7 +16,7 @@ type Props = {
 type Review = { endpoint: PiEndpoint; summary: AlignmentSummary | null };
 
 /** One deliberate alignment. Secrets are neither previewed nor kept in component state. */
-export default function InstanceAlignment({ endpoints, instances, onSave, onProviderChange }: Props) {
+export default function InstanceAlignment({ endpoints, instances, onSave }: Props) {
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [review, setReview] = React.useState<Review[] | null>(null);
@@ -134,6 +133,5 @@ export default function InstanceAlignment({ endpoints, instances, onSave, onProv
       </>}
     </div> : null}
     {notice ? <p role="status" className="mt-3 text-xs">{notice}</p> : null}
-    {open ? <div className="mt-3"><ProviderSharing endpoints={endpoints} instances={instances} onProviderChange={onProviderChange} /></div> : null}
   </section>;
 }

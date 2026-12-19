@@ -68,7 +68,7 @@ describe('separate transport credentials', () => {
     expect((await client.request('pi:subpath', '/approvals/12/approval%2Fkey/preview', { method: 'POST', body: {} })).ok).toBe(true);
     expect(seen).toEqual([
       'https://fixture.invalid/kiln/health',
-      'https://fixture.invalid/kiln/conversations?limit=1',
+      'https://fixture.invalid/kiln/conversations?limit=1&probe=1',
       'https://fixture.invalid/kiln/conversations/12?limit=5',
       'https://fixture.invalid/kiln/approvals/12/approval%2Fkey/preview',
     ]);
@@ -208,7 +208,7 @@ describe('verified readiness and safe diagnostics', () => {
     finally { server.stop(true); }
   });
 
-  test('/health and /conversations?limit=1 probes run concurrently instead of sequentially', async () => {
+  test('health and the bounded conversation probe run concurrently', async () => {
     const inFlight = new Set<string>();
     let bothConcurrent = false;
     let releaseBarrier!: () => void;
@@ -219,7 +219,7 @@ describe('verified readiness and safe diagnostics', () => {
       const url = new URL(request.url);
       const route = `${url.pathname}${url.search}`;
       inFlight.add(route);
-      if (inFlight.has('/health') && inFlight.has('/conversations?limit=1')) {
+      if (inFlight.has('/health') && inFlight.has('/conversations?limit=1&probe=1')) {
         bothConcurrent = true;
         releaseBarrier();
       }

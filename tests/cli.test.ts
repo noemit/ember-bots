@@ -125,6 +125,17 @@ describe('Tinder / Ember CLI', () => {
     expect(winScript).toContain('$TaskName = "EmberKiln"');
   });
 
+  test('systemd WorkingDirectory preserves spaces and escapes specifiers without quoting the path', () => {
+    const linuxUnit = generateServiceConfig({
+      platform: 'linux',
+      homeDir: '/home/alex/.ember',
+      port: 3002,
+      workspaceDir: '/home/alex/project with spaces and %h',
+    });
+
+    expect(linuxUnit.split('\n')).toContain('WorkingDirectory=/home/alex/project with spaces and %%h');
+  });
+
   test('token --json outputs machine-readable URLs and bearer token', () => {
     const home = path.join(makeTempDir(), '.ember');
     const { flags } = parseArgs(['token', '--home', home, '--port', '3005', '--json']);

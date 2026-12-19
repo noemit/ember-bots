@@ -49,9 +49,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const path = testInfo.outputPath(`topbar-${viewport.width}.png`);
     await page.screenshot({ path, animations: 'disabled' });
     await testInfo.attach('Settings before Sessions', { path, contentType: 'image/png' });
-    await toolbar(page).getByRole('button', { name: 'Instances', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Instance settings', exact: true }).click();
-    await expect(page.getByRole('dialog').getByRole('tab', { name: 'Computers and Containers', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await toolbar(page).getByRole('button', { name: 'Computers', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Computer settings', exact: true }).click();
+    await expect(page.getByRole('dialog').getByRole('tab', { name: 'Computers', exact: true })).toHaveAttribute('aria-selected', 'true');
   });
 }
 
@@ -87,6 +87,11 @@ for (const theme of ['stone', 'clay', 'graphite']) {
       const newBot = page.getByTestId('session-rail').getByRole('button', { name: 'New bot', exact: true });
       await expect(newBot).toBeVisible();
       await page.mouse.move(1000, 500);
+      // Theme hydration transitions the foreground and background independently.
+      await expect.poll(async () => {
+        const { contrast, background, highlight } = await buttonColours(page);
+        return background.every((c, i) => c === highlight[i]) && contrast >= 4.5;
+      }).toBe(true);
       const resting = await buttonColours(page);
       expect(resting.background, mode).toEqual(resting.highlight);
       expect(resting.contrast, `${theme}/${mode} resting contrast`).toBeGreaterThanOrEqual(4.5);
@@ -114,7 +119,7 @@ test('New bot offers the available instances and opens the chosen draft', async 
     window.ember.listInstances = async (...args) => (await original(...args)).map(instance => ({ ...instance, status: 'ready' as const, attachable: true }));
     window.dispatchEvent(new Event('online'));
   });
-  await expect(toolbar(page).getByRole('button', { name: 'Instances', exact: true })).toContainText('2/2');
+  await expect(toolbar(page).getByRole('button', { name: 'Computers', exact: true })).toContainText('2/2');
   await page.getByTestId('session-rail').getByRole('button', { name: 'New bot', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'ember-harness (mock)', exact: true })).toBeVisible();
   await page.getByRole('menuitem', { name: 'Studio Mac', exact: true }).click();

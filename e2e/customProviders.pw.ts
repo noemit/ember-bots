@@ -84,13 +84,13 @@ test('custom provider discovery, explicit default choice, edit and remove in Set
 test('onboarding supports a keyless manual model when discovery fails, without silently choosing a default', async ({ page }) => {
   await page.goto('/?fixture=onboarding&noProviders&noDock');
   const wizard = page.getByTestId('onboarding');
-  await wizard.getByRole('button', { name: /4\. Choose an AI/ }).click();
+  await wizard.getByRole('button', { name: /Choose an AI/ }).click();
   const form = await editor(page, 'http://spark:8000/broken');
   await form.getByRole('button', { name: 'Discover models', exact: true }).click();
   await expect(wizard.getByRole('status')).toContainText('enter model IDs manually');
   await form.getByLabel('Model IDs').fill('deepseek-v4.1-flash');
   await form.getByRole('button', { name: 'Save custom provider' }).click();
-  await wizard.getByRole('region', { name: 'Default model for new chats' }).getByRole('button', { name: 'Keep current default' }).click();
+  await expect(wizard.getByRole('region', { name: 'Default model for new chats' })).toHaveCount(0);
   const choice = wizard.getByLabel('Default model for');
   await expect(choice).toBeVisible(); await expect(choice).toHaveValue('');
   await expect(page.getByTestId('onboarding-next')).toBeDisabled();

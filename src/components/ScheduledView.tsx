@@ -9,6 +9,7 @@ import type { SilentInstance } from '../lib/instanceHealth';
 import type { Instance, Session } from '../types';
 
 type Props = {
+  onExample: (instanceId: string, prompt: string) => void;
   tasks: ScheduledTask[];
   runs: ScheduledRunRow[];
   instances: Instance[];
@@ -45,6 +46,7 @@ const formatClock = (epochMs: number): string => {
 };
 
 export default function ScheduledView({
+  onExample,
   tasks,
   runs,
   instances,
@@ -57,6 +59,11 @@ export default function ScheduledView({
   retryingInstances,
 }: Props) {
   const multiInstance = instances.length > 1;
+  const empty = !tasks.length && !runs.length;
+  const ready = instances.filter(instance => instance.status === 'ready' && instance.kind === 'pi');
+  const [destination, setDestination] = React.useState<string>();
+  const target = destination ?? ready.find(instance => instance.id === 'pi:local')?.id ?? ready[0]?.id;
+  const example = "Every Monday at 9 am, summarize this project's changes.";
   const instanceLabels = React.useMemo(
     () => new Map(instances.map((instance) => [instance.id, instance.label])),
     [instances]
@@ -71,9 +78,7 @@ export default function ScheduledView({
         <header className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-3">
           <div>
             <h1 className="text-base font-semibold text-foreground">Scheduled</h1>
-            <p className="text-xs text-muted-foreground">
-              Runs across every connected host, newest first, with the plans that trigger them kept apart.
-            </p>
+            {!empty ? <p className="text-xs text-muted-foreground">Recent runs and upcoming tasks across your computers.</p> : null}
           </div>
           <span className="text-xs text-muted-foreground tabular-nums">
             {runs.length} {runs.length === 1 ? 'run' : 'runs'} · {tasks.length}{' '}
@@ -105,7 +110,28 @@ export default function ScheduledView({
           </div>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.35fr_1fr]">
+        {empty ? (
+          <section className="mx-auto flex max-w-lg flex-col items-center gap-3 py-8 text-center sm:py-16">
+            <CalendarClock className="mb-1 size-8 text-highlight" aria-hidden="true" />
+            <h2 className="text-xl font-semibold">{silentInstances.length ? 'No tasks on connected computers' : 'No scheduled tasks yet'}</h2>
+            <p className="text-sm text-muted-foreground">Tell your bot what to do and when or how often to do it.</p>
+            {ready.length > 1 || (destination && !ready.some(instance => instance.id === destination)) ? (
+              <label className="flex items-center gap-2 text-sm">Computer
+                <select className="rounded-md border bg-background px-2 py-1" value={target} onChange={event => setDestination(event.target.value)}>
+                  {!ready.some(instance => instance.id === destination) && destination ? <option value={destination} disabled>Offline</option> : null}
+                  {ready.map(instance => <option key={instance.id} value={instance.id}>{instance.label}</option>)}
+                </select>
+              </label>
+            ) : null}
+            {target && ready.some(instance => instance.id === target) ? (
+              <button className="mt-3 rounded-xl border bg-card px-5 py-4 text-left text-sm hover:border-highlight focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => onExample(target, example)}>
+                <span className="mb-1 block text-xs font-medium text-highlight">Try an editable example</span>
+                {example}
+              </button>
+            ) : <p className="text-sm text-muted-foreground">Connect a computer in Settings to try an example.</p>}
+          </section>
+        ) : <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.35fr_1fr]">
           {/* Column 1: All runs, newest first */}
           <section aria-label="Scheduled runs" className="flex flex-col gap-2" data-testid="scheduled-runs-list">
             <div className="flex items-center justify-between px-1">
@@ -116,9 +142,7 @@ export default function ScheduledView({
 
             {runs.length === 0 ? (
               <div className="rounded-lg border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">
-                {tasks.length === 0
-                  ? 'No scheduled runs yet. Ask a bot to schedule a recurring or one-off task, and its runs will appear here.'
-                  : 'None of your scheduled plans have recorded a run in this window yet. Use Run now on a plan to trigger one immediately.'}
+                No runs in this period. Check the next run under Plans, or choose Run now.
               </div>
             ) : (
               <div className="flex flex-col divide-y rounded-lg border bg-card">
@@ -294,7 +318,7 @@ export default function ScheduledView({
               </div>
             )}
           </section>
-        </div>
+        </div>}
       </div>
     </main>
   );

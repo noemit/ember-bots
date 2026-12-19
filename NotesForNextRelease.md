@@ -10,5 +10,3 @@ If something was fixed because it was wrong, say what was wrong — "it used to 
 first stray word" earns more than "session naming improved".
 
 ---
-
-No pending release notes.

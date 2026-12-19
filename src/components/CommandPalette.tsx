@@ -38,6 +38,7 @@ type Props = {
   instances: Instance[];
   projectsByInstance: Record<string, Project[]>;
   sessionNotes: EmberSettings['sessionNotes'];
+  botTopics?: Record<string, string>;
   onOpenChange: (open: boolean) => void;
   onSelectSession: (session: Session) => void;
   onNewAgent: (instanceId: string) => void;
@@ -63,6 +64,7 @@ export default function CommandPalette({
   instances,
   projectsByInstance,
   sessionNotes,
+  botTopics,
   onOpenChange,
   onSelectSession,
   onNewAgent,
@@ -89,6 +91,7 @@ export default function CommandPalette({
           session,
           searchable: [
             session.title,
+            botTopics?.[key],
             session.id,
             session.directory,
             projectForSession(session, projectsByInstance[session.instanceId] ?? [])?.name,
@@ -109,7 +112,7 @@ export default function CommandPalette({
         searchable: `new bot ${instance.label} ${instance.kind}`.toLowerCase(),
       }));
     return [...sessionItems, ...agentItems];
-  }, [instances, projectsByInstance, sessionNotes, sessions]);
+  }, [instances, projectsByInstance, sessionNotes, botTopics, sessions]);
 
   const [resultLimit, setResultLimit] = React.useState(60);
   const needle = query.trim().toLowerCase();

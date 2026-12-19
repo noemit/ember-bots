@@ -50,7 +50,7 @@ export type AlignmentConfig = {
   withIdentity<T>(id: string, identity: ConfigIdentity, work: () => Promise<T>): Promise<T>;
   importMissingKey(id: string, identity: ConfigIdentity, key: string, credential?: ApiKeyCredential): Promise<boolean>;
 };
-const oauthProviders = new Set(['openai-codex', 'antigravity']);
+const oauthProviders = new Set(['openai-codex']);
 const providerIdValid = (id: unknown): id is string => typeof id === 'string' && /^[a-z0-9][a-z0-9_-]{0,119}$/.test(id);
 const custom = (id: string) => id.startsWith('custom-') || id === 'orcarouter';
 const invalid = () => new Error('Kiln could not validate the provider review. Refresh providers and review the selection again.');
@@ -81,7 +81,6 @@ const providerMetadataValid = (id: string, c: Credential, identity?: ConfigIdent
   if (c.type !== 'oauth') return true;
   const text = (value: unknown) => typeof value === 'string' && Boolean(value.trim()) && value.length <= 4096;
   if (id === 'openai-codex' && !text(c.accountId)) return false;
-  if (id === 'antigravity' && (!text(c.projectId) || (c.email !== undefined && !text(c.email)))) return false;
   return true;
 };
 const guard = async <T>(s: ProviderSelection, config: AlignmentConfig | undefined, work: () => Promise<T>): Promise<T> => {

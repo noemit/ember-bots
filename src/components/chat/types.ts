@@ -2,7 +2,6 @@ import type { PromptInput } from '../../api';
 import type { AnnotationGuard } from '../../lib/annotationNavigation';
 import type { DraftChanges } from '@/lib/composerDrafts';
 import type { ThreadRow } from '../../lib/crew';
-import type { CrewCostState } from '../../lib/crewCost';
 import type { DelegatorChoices } from '../../lib/delegatorModels';
 import type { ModelPrefill } from '../../lib/newSessionDefaults';
 import type { PendingCreate } from '../../lib/pendingCreate';
@@ -50,7 +49,8 @@ export type ChatViewProps = {
   delegatorModels?: Record<string, DelegatorChoices>;
   onDelegatorModelsChange?: (instanceId: string, choices: DelegatorChoices) => void;
   onWorkspaceChange?: (instanceId: string, directory: string) => void;
-  newSessionPrefill: { directory: string | null; model: ModelPrefill | null; bypass: boolean } | null;
+  newSessionPrefill: { directory: string | null; model: ModelPrefill | null; bypass: boolean; instructionPreset?: 'classic' | 'delegator' } | null;
+  scheduleExample?: string;
   instances: Instance[];
   mentionNames?: readonly string[];
   projectsByInstance: Record<string, Project[]>;
@@ -76,6 +76,7 @@ export type ChatViewProps = {
   asyncQuestions?: QuestionRequest[];
   threadQuestions?: ThreadQuestion[];
   models: ModelOption[];
+  modelsLoaded?: boolean;
   defaultModelId: string | null;
   instanceDefaultModelId?: string | null;
   onSetInstanceDefault?: (model: ModelOption) => void;
@@ -143,8 +144,6 @@ export type ChatViewProps = {
   onAskSideQuestion?: (question: string) => Promise<boolean>;
   onMinimize?: () => void;
   onArchive?: () => void;
-  snoozed?: boolean;
-  onSnooze?: () => void;
   onNewBotInFolder?: () => void;
   onPromote?: () => void;
   onOpenProviders?: (instanceId: string) => void;
@@ -155,7 +154,6 @@ export type ChatViewProps = {
   crew?: Session[];
   threadRows?: ThreadRow[];
   threadTargets?: Session[];
-  crewCost?: CrewCostState;
   workerState?: (worker: Session) => BallState;
   workerAutoAcceptByKey?: Readonly<Record<string, boolean>>;
   onOpenWorker?: (worker: Session, messageId?: string) => void;

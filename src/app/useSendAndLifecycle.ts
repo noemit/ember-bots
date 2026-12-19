@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { presetFor, toolPolicyForInstructions } from '../lib/instructionPresets';
 import {
   abortSession,
   askSideQuestion,
@@ -90,6 +91,7 @@ import {
 } from '../lib/sendDelivery';
 import { recordSent, type SentLedger } from '../lib/sentLedger';
 import { deriveSessionName } from '../lib/sessionNames';
+import { botTopics } from '../lib/botNames';
 import { firstNamingExchange, renameFor } from '../lib/sessionRenameQueue';
 import { SessionTitleWrites, titleSaveFailure } from '../lib/sessionTitleWrites';
 import { sessionVisibilityFailure } from '../lib/sessionVisibility';
@@ -444,14 +446,42 @@ export function useSendAndLifecycle({
   };
 
   /**
-   * One-way hide: the instance leaves the list and stays gone across launches, including the ones
-   * that never connect. Restoring is the same menu row's tick box once the host answers again, or
-   * Settings → Endpoints for a Hearth host.
+   * Permanently remove or dismiss an instance from the list:
+   * - `pi:local`: turn off the bundled local Kiln (`localHarnessEnabled: false`, re-enableable in Settings).
+   * - User-added Kiln endpoint: remove it from `piEndpoints`.
+   * - OpenChamber / external host: add to `dismissedInstances` so discovery won't re-add it.
    */
   const forgetInstance = (instanceId: string) => {
-    const current = settingsRef.current.hiddenInstances;
-    if (current.includes(instanceId)) return;
-    void handleSettings({ hiddenInstances: [...current, instanceId] });
+    const currentHidden = settingsRef.current.hiddenInstances;
+    const nextHidden = currentHidden.filter((id) => id !== instanceId);
+    const hiddenPatch = nextHidden.length !== currentHidden.length ? { hiddenInstances: nextHidden } : {};
+
+    if (instanceId === 'pi:local') {
+      void handleSettings({ localHarnessEnabled: false, ...hiddenPatch });
+      return;
+    }
+
+    const instance = instances.find((entry) => entry.id === instanceId);
+    if (instance?.kind === 'pi') {
+      const currentEndpoints = settingsRef.current.piEndpoints;
+      if (currentEndpoints.some((endpoint) => endpoint.id === instanceId)) {
+        void handleSettings({
+          piEndpoints: currentEndpoints.filter((endpoint) => endpoint.id !== instanceId),
+          ...hiddenPatch,
+        });
+        return;
+      }
+    }
+
+    const currentDismissed = settingsRef.current.dismissedInstances ?? [];
+    if (!currentDismissed.includes(instanceId)) {
+      void handleSettings({
+        dismissedInstances: [...currentDismissed, instanceId],
+        ...hiddenPatch,
+      });
+    } else if (Object.keys(hiddenPatch).length > 0) {
+      void handleSettings(hiddenPatch);
+    }
   };
 
   /**
@@ -465,7 +495,7 @@ export function useSendAndLifecycle({
       if (current.includes(entry.instanceId)) return;
       void handleSettings({ dismissedOutages: [...current, entry.instanceId] });
       setActionNotice({
-        message: `No more warnings about ${entry.label}. Reprobe in the Instances menu brings it back.`,
+        message: `No more warnings about ${entry.label}. Refresh connections in the Computers menu to check again.`,
         actionLabel: 'Undo',
         action: () =>
           void handleSettings({
@@ -964,6 +994,7 @@ export function useSendAndLifecycle({
         model: options.model,
         variant: options.variant,
         title: pending.title,
+        toolPolicy: toolPolicyForInstructions(options.instructions),
       });
     } catch (err) {
       const sessionExpired =
@@ -994,9 +1025,18 @@ export function useSendAndLifecycle({
     const ref = { instanceId: options.instanceId, sessionId: session.id };
     const titleKey = sessionKey(session);
     if (!pendingCreatedSessions.current.has(titleKey)) {
+      const topic = botTopics(pending.messages[0].text);
+      const preset = presetFor(options.instructions ?? '')?.id;
+      const defaults = settingsRef.current.instanceDefaults;
       void handleSettings({
-        taskTitleSeeds: Object.fromEntries([
-          ...Object.entries(settingsRef.current.taskTitleSeeds ?? {}),
+        ...(preset === 'classic' || preset === 'delegator' ? {
+          instanceDefaults: { ...defaults, [options.instanceId]: { ...defaults[options.instanceId], instructionPreset: preset } },
+        } : {}),
+        ...(topic ? { botTopics: Object.fromEntries([
+          ...Object.entries(settingsRef.current.botTopics ?? {}), [titleKey, topic],
+        ].slice(-2000)) } : {}),
+        botTitleSeeds: Object.fromEntries([
+          ...Object.entries(settingsRef.current.botTitleSeeds ?? {}),
           [titleKey, pending.title],
         ].slice(-2000)),
       });
@@ -1573,10 +1613,10 @@ export function useSendAndLifecycle({
   /** One attempt, including failure: never surprise the human with a delayed retry after restart. */
   const forgetAutomaticTitle = useStableCallback((key: string) => {
     assessedTitles.current.add(key);
-    const seeds = { ...settingsRef.current.taskTitleSeeds };
+    const seeds = { ...settingsRef.current.botTitleSeeds };
     if (!(key in seeds)) return;
     delete seeds[key];
-    void handleSettings({ taskTitleSeeds: seeds });
+    void handleSettings({ botTitleSeeds: seeds });
   });
 
   const renameByHuman = async (session: Session, title: string) => {
@@ -1587,9 +1627,10 @@ export function useSendAndLifecycle({
 
   React.useEffect(() => {
     if (!settingsLoaded) return;
-    const seeds = settings.taskTitleSeeds ?? {};
+    const seeds = settings.botTitleSeeds ?? {};
     if (Object.keys(seeds).length === 0) return;
     const sessions = Object.values(sessionsByInstance).flat();
+    const reserved: string[] = [];
     for (const session of sessions) {
       const key = sessionKey(session);
       const seed = seeds[key];
@@ -1613,14 +1654,17 @@ export function useSendAndLifecycle({
           directory: session.directory,
         },
         exchange.reply,
-        sessions.filter((entry) => sessionKey(entry) !== key).map((entry) => entry.title ?? '')
+        [...reserved, ...sessions.filter((entry) => sessionKey(entry) !== key).map((entry) => entry.title ?? '')]
       );
       forgetAutomaticTitle(key);
-      if (name && name !== seed) void handleRenameSession(session, name);
+      if (name && name !== seed) {
+        reserved.push(name);
+        void handleRenameSession(session, name);
+      }
     }
   }, [
     settingsLoaded,
-    settings.taskTitleSeeds,
+    settings.botTitleSeeds,
     sessionsByInstance,
     states,
     transcripts,

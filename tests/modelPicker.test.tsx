@@ -100,6 +100,51 @@ const renderBody = (
   );
 };
 
+describe('Vercel Token Pass', () => {
+  const featured = [
+    'zai/glm-5.3', 'zai/glm-5.3-flash', 'moonshotai/kimi-k3', 'moonshotai/kimi-k3.1-pro',
+    'deepseek/deepseek-v4.1-flash-1017', 'deepseek/deepseek-v4.1-flash-1214', 'amazon/ergo-1.0',
+  ];
+  const gateway = [...featured, 'zai/glm-5.3-fast', 'deepseek/deepseek-v4.1-flash', 'moonshotai/kimi-k3-fast']
+    .map(id => makeModel('vercel-ai-gateway', 'Vercel AI Gateway', id, id));
+
+  test('shows an exact shortlist before the collapsed full catalogue, without counting models twice', () => {
+    const context = makeContext({ models: gateway, defaultModelId: null });
+    const state = createInitialPickerState(DEFAULT_MODEL, '', context);
+    const groups = buildModelGroups(gateway, [], context.byKey, '');
+    expect(groups.map(group => group.title)).toEqual(['Vercel Token Pass', 'Vercel AI Gateway']);
+    expect(groups[0].models.map(model => model.modelID)).toEqual(featured);
+    expect(groups[1].models).toEqual(gateway);
+    expect(state.expandedProviders.has(groups[0].id)).toBe(true);
+    expect(state.expandedProviders.has(groups[1].id)).toBe(false);
+    expect(renderBody(state, context)).toContain('10 models from 1 connected provider');
+    const items = buildNavigableItems(groups, false);
+    expect(items.map(item => item.key)).toEqual(gateway.map(modelRefKey));
+  });
+
+  test('search and commit keep the real Gateway model and effort, even with a partial catalogue', () => {
+    const models = [makeModel('openrouter', 'OpenRouter', featured[0], 'GLM 5.3'), gateway[0], gateway[8]];
+    const context = makeContext({ models, defaultModelId: null });
+    const search = buildModelGroups(models, [], context.byKey, 'Token Pass');
+    expect(search.map(group => group.models)).toEqual([[gateway[0]]]);
+    const initial = createInitialPickerState(modelRefKey(gateway[8]), 'high', context);
+    expect(initial.expandedProviders.has('vercel-ai-gateway')).toBe(true);
+    const filtered = updateQueryInState(initial, 'Vercel Token Pass', context);
+    expect(resolveModelCommit(filtered, filtered.selectedKey, context).commit)
+      .toEqual({ key: 'vercel-ai-gateway/zai/glm-5.3', variant: 'high' });
+    expect(buildModelGroups(models, [], context.byKey, 'zai/glm-5.3').flatMap(group => group.models)).toHaveLength(2);
+    expect(buildModelGroups([models[0], gateway[8]], [], context.byKey, 'Token Pass')).toEqual([]);
+  });
+
+  test('arrows stay in the full Gateway list when its next model is also in the closed shortlist', () => {
+    const context = makeContext({ models: [gateway[8], gateway[4], gateway[5]] });
+    const state = createInitialPickerState(modelRefKey(gateway[8]), '', context);
+    const next = stepSelectionInState(state, 1, context);
+    expect(next.targetKey).toBe(modelRefKey(gateway[4]));
+    expect([...next.state.expandedProviders]).toEqual(['vercel-ai-gateway']);
+  });
+});
+
 describe('smart provider expansion on open', () => {
   test('auto-expands all provider groups when there are two or fewer providers', () => {
     const twoProviders = catalogue.filter((model) => model.providerID !== 'router');

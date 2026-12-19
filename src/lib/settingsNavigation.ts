@@ -1,7 +1,7 @@
 /** Canonical destinations. Legacy entrypoints remain readable at the boundary. */
 export const SETTINGS_SECTIONS = [
-  { id: 'providers', label: 'Providers', description: 'Connect and manage model providers on each computer or container.' },
-  { id: 'computers', label: 'Computers and Containers', description: 'Connect a Kiln on a computer or container, and set defaults for new chats.' },
+  { id: 'providers', label: 'Providers', description: 'Connect and manage model providers on each computer.' },
+  { id: 'computers', label: 'Computers', description: 'Choose where your bots run and set defaults for new chats.' },
   { id: 'appearance', label: 'Appearance', description: 'Adjust colors, text sizes and chat avatars.' },
   { id: 'conversations', label: 'Conversations', description: 'Choose which chats stay in the sidebar and how unread replies work.' },
   { id: 'remote', label: 'Remote access', description: 'Open this Ember in a browser, or let another Ember connect to this Kiln.' },

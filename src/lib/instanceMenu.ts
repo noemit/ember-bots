@@ -28,6 +28,6 @@ export const instanceMenuState = (
   return {
     checked: ready && !isHidden,
     canToggle: ready,
-    canForget: !isHidden,
+    canForget: true,
   };
 };

@@ -76,10 +76,10 @@ describe('InstanceDefaultsSettings fleet-wide YOLO confirmation', () => {
       initialConfirmingYoloAll: true,
     });
     expect(confirmHtml).toContain('role="group"');
-    expect(confirmHtml).toContain('aria-label="Turn YOLO on across computers and containers"');
+    expect(confirmHtml).toContain('aria-label="Turn YOLO on across computers"');
     expect(confirmHtml).toContain('Confirm YOLO on all');
     expect(confirmHtml).toContain('Cancel');
-    expect(confirmHtml).toContain('all 2 computers and containers');
+    expect(confirmHtml).toContain('all 2 computers');
     expect(confirmHtml).toContain('Existing chats keep their settings.');
     expect(confirmHtml).not.toMatch(/HTTP [0-9]|undefined|null|stack|!|\b(?:archive|restore)\b/i);
 

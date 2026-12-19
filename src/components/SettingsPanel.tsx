@@ -22,7 +22,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
@@ -173,7 +172,7 @@ export const confirmFleetYoloOn = (
 export const fleetYoloConfirmationCopy = (instances: readonly Pick<Instance, 'id' | 'label'>[]): string =>
   instances.length === 1
     ? `Enable YOLO mode by default on ${instances[0].label}? New conversations there will approve every tool call automatically. Existing chats keep their settings.`
-    : `Enable YOLO mode by default across all ${instances.length} computers and containers? New conversations on each Kiln will approve every tool call automatically. Existing chats keep their settings.`;
+    : `Enable YOLO mode by default across all ${instances.length} computers? New conversations on each Kiln will approve every tool call automatically. Existing chats keep their settings.`;
 
 /**
  * Defaults for starting work, one row per instance.
@@ -203,7 +202,7 @@ export const InstanceDefaultsSettings = ({
   if (instances.length === 0) {
     return (
       <Alert>
-        <AlertDescription>No computers or containers are connected yet.</AlertDescription>
+        <AlertDescription>No computers are connected yet. Open Computers to connect one.</AlertDescription>
       </Alert>
     );
   }
@@ -257,7 +256,7 @@ export const InstanceDefaultsSettings = ({
     <div className="flex flex-col gap-3">
       {/* Set every instance at once. Each control writes to all rows below it. */}
       <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-2.5">
-        <span className="text-[11px] font-medium text-muted-foreground">Defaults across computers and containers</span>
+        <span className="text-[11px] font-medium text-muted-foreground">Defaults across computers</span>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -298,7 +297,7 @@ export const InstanceDefaultsSettings = ({
           <div
             className="flex flex-col gap-2 border-t pt-2 text-xs"
             role="group"
-            aria-label="Turn YOLO on across computers and containers"
+            aria-label="Turn YOLO on across computers"
           >
             <p className="text-muted-foreground">{fleetYoloConfirmationCopy(instances)}</p>
             <div className="flex flex-wrap items-center gap-2">
@@ -542,7 +541,7 @@ const RemoteListenerStatus = ({
   const status = state?.status ?? 'starting';
   const detail = (() => {
     if (status === 'listening') {
-      const address = state?.address ? `http://${state.address}${state.port ? `:${state.port}` : ''}` : 'this machine';
+      const address = state?.address ? `http://${state.address}${state.port ? `:${state.port}` : ''}` : 'this computer';
       return { tone: 'ok' as const, text: proxyOrigin
         ? `Local listener ready on ${address}. HTTPS proxy configured; verify ${proxyOrigin} from your phone.`
         : `Listening on ${address}` };
@@ -574,6 +573,80 @@ const RemoteListenerStatus = ({
     >
       {detail.text}
     </p>
+  );
+};
+
+const ConversationsYoloDefault = ({
+  instances,
+  instanceDefaults,
+  onChange,
+  onOpenMachines,
+}: {
+  instances: Instance[];
+  instanceDefaults: Record<string, InstanceDefaults>;
+  onChange: (patch: EmberSettingsPatch) => void;
+  onOpenMachines: () => void;
+}) => {
+  const [confirming, setConfirming] = React.useState(false);
+  const allOn = instances.length > 0 && instances.every((instance) => instanceDefaults[instance.id]?.bypass === true);
+  const someOn = instances.some((instance) => instanceDefaults[instance.id]?.bypass === true);
+  const showConfirm = confirming && !allOn && instances.length > 0;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="font-medium">YOLO mode by default</span>
+          <span className="text-[11px] text-muted-foreground">
+            Automatically allow tool calls for new chats on {instances.length === 1 ? 'this computer' : `all ${instances.length} computers`}. Existing chats keep their setting.
+          </span>
+        </div>
+        <Toggle
+          pressed={allOn}
+          disabled={instances.length === 0}
+          onPressedChange={() => {
+            const outcome = toggleFleetYoloAction(instances, instanceDefaults);
+            setConfirming(outcome.confirming);
+            if (outcome.nextDefaults) onChange({ instanceDefaults: outcome.nextDefaults });
+          }}
+          variant="outline"
+          size="sm"
+          aria-label="YOLO mode by default"
+        >
+          {allOn ? 'On' : someOn ? 'Mixed' : 'Off'}
+        </Toggle>
+      </div>
+      {showConfirm ? (
+        <div className="flex flex-col gap-2 rounded-md border bg-muted/30 p-2.5 text-xs" role="group" aria-label="Confirm default YOLO mode">
+          <p className="text-muted-foreground">{fleetYoloConfirmationCopy(instances)}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="xs"
+              variant="destructive"
+              onClick={() => {
+                setConfirming(false);
+                onChange({ instanceDefaults: confirmFleetYoloOn(instances, instanceDefaults) });
+              }}
+            >
+              Confirm YOLO on all
+            </Button>
+            <Button type="button" size="xs" variant="ghost" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {instances.length > 1 ? (
+        <button
+          type="button"
+          onClick={onOpenMachines}
+          className="self-start text-[11px] text-muted-foreground underline hover:text-foreground"
+        >
+          Customize defaults in Computers →
+        </button>
+      ) : null}
+    </div>
   );
 };
 
@@ -671,51 +744,52 @@ export default function SettingsPanel({
                   />
               <ModelExperienceSettings />
             </TabsContent>
-            <TabsContent value="computers" className="mt-0 flex flex-col gap-4">
-              <Card>
-                <CardHeader className="p-3 pb-0">
-                  <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <TabsContent value="computers" className="mt-0 flex flex-col gap-6">
+              <section className="space-y-3 border-b border-border/60 pb-6" aria-label="Connections">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Connections
-                  </CardTitle>
-                  <CardDescription>
-                    Each Kiln keeps its own conversations. Connect another computer or container. Share this Kiln from Remote access.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="p-3 pt-2">
-                  <EndpointsSettings
-                    endpoints={settings.piEndpoints}
-                    instances={instances}
-                    onChange={onChange}
-                    onRefreshInstances={onRefreshInstances}
-                    onRefreshModels={onRefreshModels}
-                  />
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className="p-3 pb-0">
-                  <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Each computer keeps its own conversations. To share this one, open Remote access.
+                  </p>
+                </div>
+                <EndpointsSettings
+                  endpoints={settings.piEndpoints}
+                  instances={instances}
+                  onChange={onChange}
+                  onRefreshInstances={onRefreshInstances}
+                  onRefreshModels={onRefreshModels}
+                  localHarnessEnabled={settings.localHarnessEnabled}
+                  dismissedInstances={settings.dismissedInstances}
+                  dismissedSshHosts={settings.dismissedSshHosts}
+                />
+              </section>
+              <section className="space-y-3 border-b border-border/60 pb-6" aria-label="Defaults for new conversations">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Defaults for new conversations
-                  </CardTitle>
-                  <CardDescription>
-                    Choose a model, project browsing folder, optional default project and approval mode for each computer or container. Existing chats keep their choices.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="p-3 pt-2">
-                  <InstanceDefaultsSettings
-                    instances={instances}
-                    projectsByInstance={projectsByInstance}
-                    projectUsageByInstance={projectUsageByInstance}
-                    modelsByInstance={modelsByInstance}
-                    recentModelsByInstance={recentModelsByInstance}
-                    settings={settings}
-                    onChange={onChange}
-                    onRefreshModels={onRefreshModels}
-                  />
-                </CardContent>
-              </Card>
-              {window.ember.capabilities?.desktopUpdates === true ? <Card>
-                <CardHeader className="p-3 pb-0"><CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Ember updates</CardTitle></CardHeader>
-                <CardContent className="space-y-3 p-3">
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Choose a model, project folder, and approval mode for each computer. Existing chats keep their choices.
+                  </p>
+                </div>
+                <InstanceDefaultsSettings
+                  instances={instances}
+                  projectsByInstance={projectsByInstance}
+                  projectUsageByInstance={projectUsageByInstance}
+                  modelsByInstance={modelsByInstance}
+                  recentModelsByInstance={recentModelsByInstance}
+                  settings={settings}
+                  onChange={onChange}
+                  onRefreshModels={onRefreshModels}
+                />
+              </section>
+              {window.ember.capabilities?.desktopUpdates === true ? (
+                <section className="space-y-3 border-b border-border/60 pb-6" aria-label="Ember updates">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Ember updates
+                  </h3>
                   <DesktopUpdates placement="settings">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex min-w-0 flex-1 flex-col">
@@ -726,8 +800,8 @@ export default function SettingsPanel({
                     </div>
                     {settings.updateCheckConsent !== 'allowed' ? <p className="text-xs text-muted-foreground">Automatic checks are off. You can check manually below.</p> : null}
                   </DesktopUpdates>
-                </CardContent>
-              </Card> : null}
+                </section>
+              ) : null}
               <KilnUpdates instances={instances} onRefreshInstances={onRefreshInstances} />
             </TabsContent>
 
@@ -883,14 +957,23 @@ export default function SettingsPanel({
               </Card>
             </TabsContent>
 
-            <TabsContent value="conversations" className="mt-0 flex flex-col gap-5">
-              <Card>
-                <CardHeader className="p-3 pb-0">
-                  <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Sessions
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3 p-3">
+            <TabsContent value="conversations" className="mt-0 flex flex-col gap-6">
+              <section className="space-y-3 border-b border-border/60 pb-6" aria-label="Approval defaults">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Approvals
+                </h3>
+                <ConversationsYoloDefault
+                  instances={instances}
+                  instanceDefaults={settings.instanceDefaults}
+                  onChange={onChange}
+                  onOpenMachines={() => onViewChange('computers')}
+                />
+              </section>
+              <section className="space-y-3 border-b border-border/60 pb-6" aria-label="Sessions">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Sessions
+                </h3>
+                <div className="flex flex-col gap-3">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="font-medium">Show recent sessions</span>
@@ -950,24 +1033,23 @@ export default function SettingsPanel({
                       {settings.splitView ? 'On' : 'Off'}
                     </Toggle>
                   </div>
-                </CardContent>
-              </Card>
-              <section aria-label="Unread replies" className="rounded-lg border p-5">
-                <h3 className="font-medium">Unread replies</h3>
-                <p className="mt-2 text-sm text-muted-foreground">You decide when a reply is read. Opening a chat, copying or replying never marks it read. Use New unread messages to jump, then Mark as read or Mark all as read when you’re ready. Undo restores the previous marks.</p>
-                <p className="mt-2 text-sm text-muted-foreground">Mute a conversation from its menu to quiet its unread indicators. Questions and approvals remain visible.</p>
+                </div>
               </section>
-              <Card><CardContent className="p-5"><ContextCompactionSettings instances={instances} /></CardContent></Card>
+              <section aria-label="Context and compaction" className="border-b border-border/60 pb-6">
+                <ContextCompactionSettings instances={instances} />
+              </section>
+              <section aria-label="Unread replies" className="text-xs text-muted-foreground">
+                <p className="font-medium text-foreground">Unread replies</p>
+                <p className="mt-1">Opening a chat, copying, or replying never marks a reply read. Use New unread messages to jump, then Mark as read when ready, or mute a chat from its menu.</p>
+              </section>
             </TabsContent>
 
-            <TabsContent value="remote" className="mt-0 flex flex-col gap-5">
-              <Card>
-                <CardHeader className="p-3 pb-0">
-                  <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Ember browser access
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3 p-3">
+            <TabsContent value="remote" className="mt-0 flex flex-col gap-6">
+              <section className="space-y-3 border-b border-border/60 pb-6" aria-label="Ember browser access">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Ember browser access
+                </h3>
+                <div className="flex flex-col gap-3">
                   {window.ember.capabilities?.endpointManagement === false ? (
                     <p className="rounded-md border border-dashed bg-muted/20 p-3 text-xs text-muted-foreground">
                       Browser access is {settings.remoteAccessEnabled ? 'on' : 'off'}. Open Ember on that computer to change remote access or password settings.
@@ -1028,22 +1110,16 @@ export default function SettingsPanel({
                       ) : null}
                     </>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </section>
               <KilnSharing />
               {/* Token rotation stays available without competing with the connection flow. */}
-              <details className="rounded-lg border p-3">
+              <details className="border-t pt-4">
                 <summary className="cursor-pointer text-xs font-medium">Advanced: local Kiln token</summary>
-              <Card className="mt-3 border-0 shadow-none">
-                <CardHeader className="p-3 pb-0">
-                  <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    This computer
-                  </CardTitle>
-                  <CardDescription>
+                <div className="mt-3 space-y-2">
+                  <p className="text-xs text-muted-foreground">
                     Manage this computer’s local Kiln bearer token. Use Share this Kiln above to make it reachable from another computer.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="p-3 pt-2">
+                  </p>
                   <LocalTokenSettings
                     canRotate={settings.localHarnessCanRotate === true}
                     {...(window.ember.localHarnessToken
@@ -1051,8 +1127,7 @@ export default function SettingsPanel({
                       : {})}
                     onRefreshInstances={onRefreshInstances}
                   />
-                </CardContent>
-              </Card>
+                </div>
               </details>
 
 

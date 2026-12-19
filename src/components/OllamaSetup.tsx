@@ -46,9 +46,9 @@ export default function OllamaSetup({ endpointId, hostName, onChange }: Props) {
     {state ? <p className="text-xs" aria-live="polite">{state.problem ?? (state.hasModels ? 'Ollama is ready on ' + hostName + ' · ' + state.models.length + ' installed model' + (state.models.length === 1 ? '' : 's') : state.running ? 'Ollama is running on ' + hostName + ', but no models are installed.' : 'Ollama is not answering on ' + hostName + '. Start Ollama there, then Test / Refresh.')}</p> : null}
     <details className="text-xs text-muted-foreground"><summary className="cursor-pointer py-2">Install Ollama and add models</summary><p>Install Ollama from <button type="button" className="underline underline-offset-2" onClick={() => void window.ember.openExternal('https://ollama.com/download')}>ollama.com</button> and start it on {hostName}. To add a model, run for example <code className="select-all">ollama pull llama3.2:3b</code> there, then Test / Refresh. Choose a model that fits that computer; downloads can be large. Ember does not install or download anything.</p></details>
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="xs" variant="secondary" disabled={busy || loading} onClick={() => void test()}>{busy || loading ? <Loader2 className="size-3 animate-spin" /> : null}Test / Refresh</Button>
-      <Button size="xs" variant="ghost" disabled={busy || loading || !state} onClick={() => setAdvanced(value => !value)} aria-expanded={advanced}>Change address</Button>
-      {state?.customAddress ? <Button size="xs" variant="ghost" disabled={busy} onClick={() => void test(true)}>Reset address</Button> : null}
+      <Button variant="secondary" disabled={busy || loading} onClick={() => void test()}>{busy || loading ? <Loader2 className="animate-spin" /> : null}Test / Refresh</Button>
+      <Button variant="ghost" disabled={busy || loading || !state} onClick={() => setAdvanced(value => !value)} aria-expanded={advanced}>Change address</Button>
+      {state?.customAddress ? <Button variant="ghost" disabled={busy} onClick={() => void test(true)}>Reset address</Button> : null}
     </div>
     {advanced ? <div className="flex flex-col gap-1.5">
       <label htmlFor={'ollama-address-' + endpointId} className="text-xs">Ollama service address</label>

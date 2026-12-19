@@ -3,6 +3,7 @@ import { listPermissionRules, revokePermissionRules } from "../../approvals";
 import { archiveCrew, unarchiveCrew } from "../../crew";
 import { MAX_RESOLVE_CANDIDATES, readConversationDocument, resolveConversationDocuments } from "../../documents";
 import { MetaDoc } from "../../meta";
+import { coordinatorRemovedTools } from "../../registry";
 import {
   allConversations,
   badRequest,
@@ -49,6 +50,12 @@ export const handleConversationRoutes = async (ctx: RouteContext): Promise<Respo
 
   if (path === "/conversations") {
     if (request.method === "GET") {
+      // Connection checks need an authenticated storage read, not process discovery and
+      // every bot's documents. This projection makes no claim about recency.
+      if (url.searchParams.get("probe") === "1" && url.searchParams.get("limit") === "1") {
+        const page = await storage.scanConversations({}, 1, undefined, context);
+        return json({ probe: true, conversations: page.items.map(({ id }) => ({ id })) });
+      }
       const records = await allConversations(storage);
       const leftovers = scan().byConversation;
       const summaries = await Promise.all(
@@ -59,12 +66,18 @@ export const handleConversationRoutes = async (ctx: RouteContext): Promise<Respo
     }
     if (request.method === "POST") {
       const body = await readBody(request);
-      const change = parseAgentChange(body);
-      if (change?.cwd && !isDirectory(change.cwd)) {
-        return badRequest(`folder does not exist: ${change.cwd}`);
+      const parsedChange = parseAgentChange(body);
+      if (parsedChange?.cwd && !isDirectory(parsedChange.cwd)) {
+        return badRequest(`folder does not exist: ${parsedChange.cwd}`);
       }
+      const toolPolicy =
+        body.toolPolicy === "coordinator" ? "coordinator" : body.toolPolicy === "default" ? "default" : undefined;
+      const agent =
+        toolPolicy === "coordinator"
+          ? { ...(parsedChange ?? {}), tools: { remove: coordinatorRemovedTools() } }
+          : parsedChange;
       const conversation = await harness.createConversation(
-        { ownership: { kind: "ownerless" }, ...(change ? { agent: change } : {}) },
+        { ownership: { kind: "ownerless" }, ...(agent ? { agent } : {}) },
         context
       );
       const title = string(body.title, 500);
@@ -73,6 +86,7 @@ export const handleConversationRoutes = async (ctx: RouteContext): Promise<Respo
         const doc = await tx.doc(MetaDoc, conversation.id);
         if (title) doc.title = title;
         doc.delegates = delegates;
+        if (toolPolicy === "coordinator") doc.toolPolicy = "coordinator";
       }, context);
       return json(await summaryOf(harness, { id: conversation.id }, storage), 201);
     }

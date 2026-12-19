@@ -114,7 +114,7 @@ let home: string;
 let harness: Harness;
 let server: HearthServer;
 let store: CountingStore;
-let antigravity: ReturnType<typeof browserProvider>;
+let browserFlow: ReturnType<typeof browserProvider>;
 
 const api = (path: string, init?: RequestInit): Promise<Response> =>
   fetch(`${server.url}${path}`, {
@@ -127,8 +127,8 @@ beforeAll(async () => {
   const faux = fauxProvider();
   const models = createModels();
   models.setProvider(faux.provider);
-  antigravity = browserProvider('antigravity', 'Google (Antigravity)');
-  models.setProvider(antigravity.provider);
+  browserFlow = browserProvider('openrouter', 'Browser OAuth');
+  models.setProvider(browserFlow.provider);
   const storage = await openNodeSqliteStorage(join(home, 'hearth.sqlite'));
   harness = await Harness.open(
     storage,
@@ -156,8 +156,8 @@ afterAll(async () => {
 
 describe('a sign-in that asks a question over the wire', () => {
   test('the answer reaches the parked flow and the credential is stored once', async () => {
-    antigravity.flows.length = 0;
-    const started = await api('/providers/antigravity/login', {
+    browserFlow.flows.length = 0;
+    const started = await api('/providers/openrouter/login', {
       method: 'POST',
       body: JSON.stringify({ prompt: { capable: true } }),
     });
@@ -172,23 +172,23 @@ describe('a sign-in that asks a question over the wire', () => {
     expect(question?.placeholder).toBe(REDIRECT);
     expect(store.writes).toEqual([]);
 
-    const answered = await api('/providers/antigravity/login/answer', {
+    const answered = await api('/providers/openrouter/login/answer', {
       method: 'POST',
       body: JSON.stringify({ answer: `${REDIRECT}?state=abc&code=4/0AX4Xf` }),
     });
     expect(answered.status).toBe(200);
     await waitFor(() => store.writes.length === 1);
-    expect(antigravity.flows[0]?.answers).toEqual([`${REDIRECT}?state=abc&code=4/0X4Xf`.replace('0X4Xf', '0AX4Xf')]);
+    expect(browserFlow.flows[0]?.answers).toEqual([`${REDIRECT}?state=abc&code=4/0X4Xf`.replace('0X4Xf', '0AX4Xf')]);
 
-    const polled = (await (await api('/providers/antigravity/login')).json()) as Record<string, any>;
+    const polled = (await (await api('/providers/openrouter/login')).json()) as Record<string, any>;
     expect(polled.status).toBe('complete');
     expect(JSON.stringify(polled)).not.toContain('access-1');
     const onDisk = JSON.parse(await readFile(join(home, 'auth.json'), 'utf8')) as Record<string, any>;
-    expect(onDisk.antigravity.type).toBe('oauth');
+    expect(onDisk.openrouter.type).toBe('oauth');
   });
 
   test('an answer with nothing waiting is refused, and says to start again', async () => {
-    const orphan = await api('/providers/antigravity/login/answer', {
+    const orphan = await api('/providers/openrouter/login/answer', {
       method: 'POST',
       body: JSON.stringify({ answer: `${REDIRECT}?code=abc` }),
     });
@@ -198,25 +198,23 @@ describe('a sign-in that asks a question over the wire', () => {
   });
 
   test('an empty answer is refused before it can resolve a question', async () => {
-    const empty = await api('/providers/antigravity/login/answer', { method: 'POST', body: JSON.stringify({ answer: '   ' }) });
+    const empty = await api('/providers/openrouter/login/answer', { method: 'POST', body: JSON.stringify({ answer: '   ' }) });
     expect(empty.status).toBe(400);
   });
 
   test('a client that cannot carry a question is refused, and never left polling', async () => {
-    antigravity.flows.length = 0;
+    browserFlow.flows.length = 0;
     // Older Ember sends no body at all; the refusal has to be immediate and explain itself.
-    const started = await api('/providers/antigravity/login', { method: 'POST', body: '' });
+    const started = await api('/providers/openrouter/login', { method: 'POST', body: '' });
     expect(started.status).toBe(200);
     const body = (await started.json()) as Record<string, any>;
-    // Antigravity is offered to every client, so the flow itself reports the question it could not
-    // ask rather than the route pretending it will progress.
     expect(body.status).toBe('failed');
     expect(String(body.error)).toContain('Paste the redirect URL');
-    const polled = (await (await api('/providers/antigravity/login')).json()) as Record<string, any>;
+    const polled = (await (await api('/providers/openrouter/login')).json()) as Record<string, any>;
     expect(polled.status).toBe('failed');
     // The flow did start — it could not know a question was coming — but it asked nothing and got no
     // answer, so nothing was stored and the client is not left waiting.
-    expect(antigravity.flows).toHaveLength(1);
-    expect(antigravity.flows[0]?.answers).toEqual([]);
+    expect(browserFlow.flows).toHaveLength(1);
+    expect(browserFlow.flows[0]?.answers).toEqual([]);
   });
 });

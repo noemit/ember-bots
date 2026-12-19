@@ -7,8 +7,7 @@ import { FileCredentialStore, FileModelsStore, normalizeProviderId } from "./cre
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { kimiCodingProvider } from "@earendil-works/pi-ai/providers/kimi-coding";
 import { moonshotaiProvider } from "@earendil-works/pi-ai/providers/moonshotai";
-import { antigravityProvider, setDiscoveredRouting } from "./antigravity";
-import { openCodeZenWithDiscovery } from "./model-discovery";
+import { openCodeGoWithDiscovery, openCodeZenWithDiscovery } from "./model-discovery";
 import {
   anthropicWithDiscovery,
   createModelsDevCache,
@@ -21,6 +20,7 @@ import {
   openaiCodexWithDiscovery,
   openaiWithDiscovery,
   openrouterWithDiscovery,
+  vercelAIGatewayWithDiscovery,
   withKimiCodingDiscovery,
   xaiWithDiscovery,
   type ModelsDevCache,
@@ -384,9 +384,6 @@ export const clearProviderCatalog = async (
       await catalogStore.delete(candidate).catch(() => undefined);
     }
   }
-  if (providerId === "antigravity") {
-    setDiscoveredRouting(undefined);
-  }
   if (providerId.startsWith("custom-")) {
     models.deleteProvider?.(providerId);
     return;
@@ -444,6 +441,8 @@ export const hearthModels = async (
   // `models.dev`) over pi-ai's shipped baseline so newly released models appear on Refresh without
   // waiting for a new Kiln release.
   registerBuiltin(() => openCodeZenWithDiscovery());
+  registerBuiltin(() => openCodeGoWithDiscovery());
+  registerBuiltin(() => vercelAIGatewayWithDiscovery());
   registerBuiltin(() => xaiWithDiscovery(modelsDevCache));
   registerBuiltin(() => openaiWithDiscovery(modelsDevCache));
   // NVIDIA's NIM catalogue is free at the point of signup and rotates models regularly (a free model
@@ -456,9 +455,6 @@ export const hearthModels = async (
   registerBuiltin(() => anthropicWithDiscovery(modelsDevCache));
   registerBuiltin(() => openaiCodexWithDiscovery());
   registerBuiltin(() => githubCopilotWithDiscovery(modelsDevCache));
-  // Google Antigravity is not in pi-ai: its Cloud Code Assist transport is Hearth's own
-  // (./antigravity.ts), so the provider is registered here like DeepInfra is.
-  registerBuiltin(() => antigravityProvider());
   registerBuiltin(() => metaWithDiscovery(modelsDevCache));
   registerBuiltin(() => openrouterWithDiscovery());
   // pi-ai has no DeepInfra provider (see ./deepinfra.ts); Hearth registers its own.

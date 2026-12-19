@@ -13,6 +13,7 @@ import { credentialEnvVar, discoverOpenCodeCredentials, hasEnvCredential, import
 import { clearProviderCatalog } from "../../models";
 import { loginSupport, unreachableQuestion, type LoginInput, type LoginState } from "../../login";
 import { ensureConditionalProviders } from "../../models";
+import { computeHostUsage } from "../../usage";
 import {
   badRequest,
   brief,
@@ -86,7 +87,10 @@ export const handleProviderRoutes = async (ctx: RouteContext): Promise<Response 
   }
 
   const availableModelsResponse = async () => {
-    const available = await models.getAvailable().catch(() => models.getModels());
+    const perProvider = await Promise.allSettled(
+      models.getProviders().map((provider) => models.getAvailable(provider.id))
+    );
+    const available = perProvider.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
     return json({
       models: available.map((model) =>
         model.provider.startsWith("custom-")
@@ -107,7 +111,11 @@ export const handleProviderRoutes = async (ctx: RouteContext): Promise<Response 
     return await availableModelsResponse();
   }
   if (request.method === "GET" && path === "/usage") {
-    return json(await harness.usage(context));
+    // Existing clients read the model and tool maps. Only scan entries for the opt-in report.
+    if (ctx.url.searchParams.get("report") !== "models") return json(await harness.usage(context));
+    const rawSince = ctx.url.searchParams.get("since");
+    const sinceMs = rawSince ? Number(rawSince) : undefined;
+    return json(await computeHostUsage(deps.harness, deps.storage, context, { sinceMs }));
   }
 
   if (path.startsWith("/providers/") && path.endsWith("/login/answer")) {

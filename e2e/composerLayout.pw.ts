@@ -45,6 +45,7 @@ test('composer text and placeholder stay 18px independently of transcript size, 
   await assertInput();
   for (const [choice, size] of [['Small', '13'], ['Large', '16']] as const) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Appearance' }).click();
     const chat = page.getByRole('group', { name: 'Chat text size', exact: true });
     await chat.getByRole('button', { name: choice, exact: true }).click();
     await page.keyboard.press('Escape');
@@ -89,6 +90,7 @@ test('split messages fill only their own column, retaining padding and composers
   await page.setViewportSize({ width: 1800, height: 1000 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Conversations' }).click();
   await page.getByRole('button', { name: 'Split view', exact: true }).click();
   await page.keyboard.press('Escape');
   const leader = page.locator('main[data-session-key="pi:hearth::16"]');

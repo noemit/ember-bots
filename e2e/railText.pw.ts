@@ -182,7 +182,7 @@ for (const [id, directory, title] of [
   await page.screenshot({ path: '/tmp/ember-rail-text-hidden-search.png' });
 });
 
-test('duplicate basenames and path-shaped session titles remain separate in search and Snoozed', async ({ page }) => {
+test('duplicate basenames and path-shaped session titles remain separate in search and after switching', async ({ page }) => {
   await fixture(page);
   await page.getByPlaceholder('Search sessions…').fill(folder);
   await hierarchy(rowFor(page, longName), folder, longName);
@@ -190,12 +190,9 @@ test('duplicate basenames and path-shaped session titles remain separate in sear
   await expect(rowFor(page, pathTitle).locator('[data-rail-folder]')).toHaveAttribute('title', '/second-parent/' + folder);
   await page.getByPlaceholder('Search sessions…').fill('');
   await rowFor(page, longName).click();
-  await page.locator('main[data-session-key="pi:hearth::10"]').getByRole('button', { name: 'Snooze session', exact: true }).click();
+  await expect(page.locator('main[data-session-key="pi:hearth::10"]')).toBeVisible();
   await rowFor(page, pathTitle).click();
-  const snoozed = page.getByRole('region', { name: 'Snoozed sessions' });
-  await snoozed.getByRole('button', { name: /^Snoozed 1/ }).click();
-  await hierarchy(snoozed.getByRole('button').filter({ has: page.locator('[data-session-title]', { hasText: longName }) }), folder, longName);
-  await page.screenshot({ path: '/tmp/ember-rail-text-snoozed.png' });
+  await hierarchy(rowFor(page, longName), folder, longName);
 });
 
 test('sessions in a saved manual group open independently with their original history', async ({ page }) => {
@@ -226,36 +223,32 @@ settings.openSessions = ['pi:hearth::15']; settings.activeSession = 'pi:hearth::
   }
 });
 
-test('dock retains complete folder and composer geometry through growth and mobile', async ({ page }) => {
+test('the active row keeps its complete folder while the composer grows and on mobile', async ({ page }) => {
   await fixture(page, { empty: true });
   const row = rowFor(page, longName);
   await hierarchy(row, folder, longName);
   await expect(row.getByTestId('session-preview')).toHaveCount(0);
   await timestampBelowTitle(row);
   await row.click();
-  const dock = page.locator('[data-active-chat="pi:hearth::10"]');
-  await fullText(dock.locator('[data-rail-folder]'), folder, true);
-  const title = dock.locator('[data-composer-title]');
-  await expect(title).toHaveText(longName);
-  const composer = page.locator('main[data-session-key="pi:hearth::10"] textarea');
+  await expect(row).toHaveAttribute('aria-current', 'true');
+  const column = page.locator('main[data-session-key="pi:hearth::10"]');
+  await expect(column.locator('header[data-active=true]')).toContainText(longName);
+  const composer = column.locator('textarea');
   for (let i = 0; i < 2; i++) {
     await composer.fill('A longer draft\n'.repeat(9));
+    await hierarchy(row, folder, longName);
     await composer.fill('Short');
   }
-  await expect.poll(async () => {
-    const band = (await dock.boundingBox())!;
-    const identity = (await dock.locator('[data-composer-identity]').boundingBox())!;
-    return identity.y >= band.y - 1 && identity.y + identity.height <= band.y + band.height + 1;
-  }).toBe(true);
-  const titleBox = (await title.boundingBox())!;
-  const actions = (await dock.locator('[data-composer-identity-actions]').boundingBox())!;
-  expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(actions.x + 1);
-  await page.screenshot({ path: '/tmp/ember-rail-text-dock.png' });
+  await page.screenshot({ path: '/tmp/ember-rail-text-active.png' });
   await page.setViewportSize({ width: 430, height: 900 });
-  await expect(page.locator('[data-composer-title]')).toBeVisible();
+  const title = column.locator('[data-composer-title]');
+  await expect(title).toHaveText(longName);
+  const titleBox = (await title.boundingBox())!;
+  const actions = (await column.locator('[data-composer-identity-actions]').boundingBox())!;
+  expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(actions.x + 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Toggle sessions sidebar', exact: true }).click();
-  // Open mobile sidebar keeps the same real row geometry, without the desktop dock.
+  await hierarchy(row, folder, longName);
   await hierarchy(rowFor(page, 'Distinct configured single session'), project, 'Distinct configured single session');
   await page.screenshot({ path: '/tmp/ember-rail-text-mobile.png' });
 });

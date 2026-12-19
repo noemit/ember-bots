@@ -56,7 +56,7 @@ describe("Kiln documents resolution, provenance & containment", () => {
     });
 
   beforeAll(async () => {
-    rootTemp = mkdtempSync(join(tmpdir(), "kiln-docs-test-"));
+    rootTemp = realpathSync(mkdtempSync(join(tmpdir(), "kiln-docs-test-")));
     hearthHome = join(rootTemp, "hearth-home");
     projectDir = join(rootTemp, "project");
     outsideDir = join(rootTemp, "outside");

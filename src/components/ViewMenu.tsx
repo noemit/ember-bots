@@ -1,8 +1,6 @@
 import * as React from 'react';
 import { Bell, BellOff, MoreHorizontal } from 'lucide-react';
-import { formatCost } from './transcript/MessageMetadata';
 import { presetFor } from '../lib/instructionPresets';
-import { COST_UNKNOWN_LABEL, COST_UNKNOWN_TITLE } from '../lib/sessionCost';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -19,13 +17,8 @@ import type { ViewSettings, ViewSettingsPatch } from '../types';
 type Props = {
   view: ViewSettings;
   onChange: (patch: ViewSettingsPatch) => void;
-  /** USD this session has spent, when the host reports it. Shown as one line of data. */
-  cost?: number;
-  /**
-   * The session has run but the host's ledger reported no cost, so spend is unknown. Said out loud
-   * here for the same reason the header badge says it: silence reads as "this was free".
-   */
-  costUnknown?: boolean;
+  onCompact?: () => void;
+  compactDisabled?: boolean;
   /** This session's standing instructions, when the host keeps them. `''` means none are added. */
   instructions?: string;
   /** Opens the editor for them; absent when the host has no per-session prompt. */
@@ -87,8 +80,8 @@ const ViewToggle = ({
 function ViewMenu({
   view,
   onChange,
-  cost,
-  costUnknown,
+  onCompact,
+  compactDisabled,
   instructions,
   onEditInstructions,
   quiet,
@@ -120,21 +113,11 @@ function ViewMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        {(cost !== undefined && cost > 0) || costUnknown || onEditInstructions || onQuietChange ? (
+        {onCompact || onEditInstructions || onQuietChange ? (
           <>
             <DropdownMenuLabel>This session</DropdownMenuLabel>
-            {cost !== undefined && cost > 0 ? (
-              <div className="flex items-baseline justify-between px-2 pb-1.5 text-xs text-muted-foreground">
-                Spent
-                <span className="font-medium text-foreground">{formatCost(cost)}</span>
-              </div>
-            ) : costUnknown ? (
-              <div className="flex items-baseline justify-between gap-2 px-2 pb-1.5 text-xs text-muted-foreground">
-                Spent
-                <span className="text-right font-medium text-foreground" title={COST_UNKNOWN_TITLE}>
-                  {COST_UNKNOWN_LABEL}
-                </span>
-              </div>
+            {onCompact ? (
+              <DropdownMenuItem disabled={compactDisabled} onSelect={onCompact}>Summarize earlier messages</DropdownMenuItem>
             ) : null}
             {onQuietChange ? (
               // This row names the action, not the current state. Muting affects notification

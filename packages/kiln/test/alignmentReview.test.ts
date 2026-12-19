@@ -10,7 +10,7 @@ test('metadata never reads or resolves credentials and identifies environment an
   const old = process.env.OPENAI_API_KEY;
   process.env.OPENAI_API_KEY = 'fake-environment-secret';
   try {
-    const store = { list: async () => [{ providerId: 'antigravity', type: 'oauth' }, { providerId: 'github-copilot', type: 'oauth' }], read: async () => { throw new Error('must not read'); } } as unknown as CredentialStore;
+    const store = { list: async () => [{ providerId: 'openai-codex', type: 'oauth' }, { providerId: 'github-copilot', type: 'oauth' }], read: async () => { throw new Error('must not read'); } } as unknown as CredentialStore;
     const config: AlignmentConfig = { identities: () => [{ id: 'custom-test', name: 'Test', baseUrl: 'https://models.example/v1', modelIds: ['one'] }], withIdentity: async (_id, _identity, work) => work(), importMissingKey: async () => false };
     const rows = await alignmentProviders(store, config);
     expect(rows.find(r => r.providerId === 'openai')).toMatchObject({ source: 'environment', hasCredential: true, shareable: false });
@@ -101,7 +101,6 @@ test('canonical duplicate batches and malformed OAuth metadata produce no partia
   for (const credential of [{ ...oauth, accountId: null }, { ...oauth, expires: Infinity }, { ...oauth, refresh: '' }, { ...oauth, access: 'a'.repeat(16385) }]) {
     await expect(importCredentials(store, [{ ...selected, credential }])).rejects.toThrow();
   }
-  await expect(importCredentials(store, [{ providerId: 'antigravity', experimental: true, credential: { ...oauth, projectId: 42 } }])).rejects.toThrow();
   expect(await store.list()).toEqual([]);
   await store.modify('fireworks', async () => ({ type: 'api_key', key: 'fake-existing' }));
   expect(await importApiKeys(store, [{ providerId: 'fireworks-ai', key: 'fake-replacement' }])).toBe(0);
@@ -140,7 +139,7 @@ test('OAuth-only providers reject stored API-key type combinations without block
   const store = new InMemoryCredentialStore();
   let calls = 0;
   const send = (async (_url: unknown) => { calls++; return Response.json({ keys: 1 }); }) as typeof fetch;
-  for (const providerId of ['openai-codex', 'antigravity']) {
+  for (const providerId of ['openai-codex']) {
     await expect(importApiKeys(store, [{ providerId, key: 'fake-invalid-key' }])).rejects.toThrow();
     await expect(importCredentials(store, [{ providerId, credential: { type: 'api_key', key: 'fake-invalid-key' } }])).rejects.toThrow();
     await store.modify(providerId, async () => ({ type: 'api_key', key: 'fake-invalid-stored-key' }));

@@ -18,8 +18,8 @@ unsent: the person decides when to send them. Published releases may show an ear
 ## Downloads & quick install
 
 Get the desktop app from [GitHub Releases](https://github.com/noemit/ember-bots/releases/latest).
-The latest published release is **[v1.24.0](https://github.com/noemit/ember-bots/releases/tag/v1.24.0)**,
-including Kiln **1.12.0**. [Build from source](#run-from-source) to try newer development work.
+Check the release notes there for the included Kiln version. [Build from source](#run-from-source)
+to try changes that have not shipped yet.
 
 | Platform | Download |
 | --- | --- |
@@ -40,6 +40,10 @@ need to clone a repository, run a server, or paste a local connection token to g
 Model access comes from the provider account you connect.
 
 ## First use
+
+Already running bots elsewhere? In the new setup screen, choose
+**[Connect to Ember on another computer or container](docs/usage.md#setting-up-another-computer)**.
+No second provider key or workspace is needed. To run bots on this computer instead:
 
 1. **Open Ember.** Its included Kiln appears as **This computer**.
 2. **Connect a provider.** Follow setup to sign in to a supported provider or add an API key, then
@@ -65,12 +69,12 @@ The table describes the current source; older downloads may expose fewer options
 | OpenAI | API key; ChatGPT account sign-in through the separate **OpenAI Codex** provider |
 | Anthropic / Claude | API key; Claude subscription sign-in is not available yet |
 | Google Gemini | API key |
-| Google Antigravity | Google account sign-in (Gemini, Claude and GPT-OSS models through Cloud Code Assist) |
 | xAI / Grok | API key or account sign-in |
 | DeepSeek, NVIDIA NIM, Fireworks | API key |
 | OpenRouter | API key or account sign-in |
 | DeepInfra | API key |
-| OpenCode Zen | API key; models are discovered from the service |
+| OpenCode Zen, OpenCode Go | API key; models are discovered from the service |
+| Vercel AI Gateway | Token Pass or AI Gateway API key |
 | Kimi / Moonshot | Moonshot API key; Kimi Coding key or account sign-in |
 | Meta | API key or account sign-in |
 | GitHub Copilot | Existing token; interactive sign-in is not available yet |
@@ -83,8 +87,8 @@ the provider’s catalogue and the connected Kiln version determine the choices 
 sign-in. These flows need additional prompts during authentication; they are not ready in Ember
 and have no committed release date. Use the API-key or token route above in the meantime.
 
-A sign-in that finishes in a browser rather than on the host — Antigravity, and ChatGPT Plus/Pro
-through OpenAI Codex — asks Ember for the address your browser lands on. Sign in anywhere, copy that
+When you sign in to ChatGPT Plus/Pro through OpenAI Codex on a different computer, Ember
+may ask for the address your browser lands on. Sign in, copy that
 address from the browser's address bar even though the page fails to load, and paste it into the
 dialog. That is what makes a sign-in work from a booth machine, a container, or a laptop driving a
 Kiln somewhere else.
@@ -94,6 +98,11 @@ Kiln somewhere else.
 Keep Ember running on your computer and open the same workspace from your phone, tablet or
 another computer over Tailscale. Enable access, set a password, then open the private address.
 Follow the [short Tailscale setup guide](docs/tailscale.md).
+
+The [Android APK](docs/instances.md#android-apk) uses the desktop's remote access password, not a
+standalone Kiln token. The 1.28.0 APK requires private HTTPS. If your tablet has trouble with
+certificates, use the direct Tailscale HTTP address in its browser or
+[build the current Android preview](docs/android.md#build-a-preview).
 
 For bots that should keep working when you quit the desktop app, use a
 [standalone Kiln on an always-on computer](docs/instances.md#standalone-kiln-with-tinder), then

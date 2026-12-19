@@ -100,8 +100,8 @@ export const questionFailureRecovery = (
     const stillOpen = !request.status || request.status === 'pending';
     return {
       message: stillOpen
-        ? `${host} did not confirm withdrawing this question, so it is still open. Use Retry to try withdrawing again, or Cancel to answer or edit instead.`
-        : `${host} did not confirm withdrawing this question. Use Retry to try withdrawing again, or Cancel to dismiss this notice.`,
+        ? `${host} did not confirm dismissing this question, so it is still open. Use Retry to try dismissing again, or Cancel to answer or edit instead.`
+        : `${host} did not confirm dismissing this question. Use Retry to try dismissing again, or Cancel to dismiss this notice.`,
       retryAction: 'withdraw',
       unlockLabel: 'Cancel',
     };

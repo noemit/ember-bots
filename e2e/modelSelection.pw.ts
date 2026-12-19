@@ -142,12 +142,15 @@ test('an unavailable reasoning level requires an explicit replacement', async ({
 });
 
 test('closing and reopening a column preserves its model choice', async ({ page }) => {
-  await page.getByRole('button', { name: 'Close this column', exact: true }).first().click();
+  const column = page.locator('main[data-session-key="local::perf-0"]');
+  await column.getByRole('button', { name: 'Close this column', exact: true }).click();
+  await expect(column).toHaveCount(0);
   await page.locator('aside').getByRole('button', { name: 'Performance session 0', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Choose model' }).first()).toContainText('GPT-5');
+  await expect(column.getByRole('button', { name: 'Choose model' })).toContainText('GPT-5');
   await captureSends(page);
-  await page.locator('textarea').first().fill('Still my model after restoring');
-  await page.locator('textarea').first().press('Enter');
+  const input = column.getByRole('textbox', { name: 'Message your bot' });
+  await input.fill('Still my model after restoring');
+  await input.press('Enter');
   await expect.poll(() => capturedModelCalls(page)).toMatchObject([{ body: { model: { providerID: 'openai', id: 'gpt-5', variant: 'high' } } }]);
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { piCreateSession, piLoadSessionInstructions, piSetSessionInstructions, rememberPiInstances } from '../src/piApi';
 import { createSession } from '../src/api';
+import { INSTRUCTION_PRESETS } from '../src/lib/instructionPresets';
 
 /**
  * A new session's standing instructions ride the create, so the session is never briefly promptless.
@@ -89,9 +90,11 @@ describe("a session's standing instructions after creation", () => {
       },
     };
     expect(await piSetSessionInstructions('pi:test', '42', 'Be brief.')).toBe(true);
-    expect(bodies[0]).toEqual({ instructions: 'Be brief.' });
+    expect(bodies[0]).toEqual({ instructions: 'Be brief.', toolPolicy: 'default' });
     expect(await piSetSessionInstructions('pi:test', '42', null)).toBe(true);
-    expect(bodies[1]).toEqual({ instructions: null });
+    expect(bodies[1]).toEqual({ instructions: null, toolPolicy: 'default' });
+    expect(await piSetSessionInstructions('pi:test', '42', INSTRUCTION_PRESETS[1].instructions)).toBe(true);
+    expect(bodies[2]).toEqual({ instructions: INSTRUCTION_PRESETS[1].instructions, toolPolicy: 'coordinator' });
   });
 });
 

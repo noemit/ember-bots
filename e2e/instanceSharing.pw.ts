@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function settings(page: Page) {
   await page.goto('/?noDock');
-  await page.getByRole('button', { name: 'Instances', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Instance settings/ }).click();
+  await page.getByRole('button', { name: 'Computers', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Computer settings/ }).click();
+  await page.getByText('Connect another computer', { exact: true }).click();
 }
 const add = (page: Page) => page.getByRole('region', { name: 'Add connection', exact: true });
 async function remoteDraft(page: Page) {
@@ -25,7 +26,7 @@ test('basic remote flow needs no network classification or advanced fields', asy
   await expect(area.getByRole('status')).toContainText('Studio Mac answered as Kiln');
   await page.screenshot({ path: '/tmp/ember-instance-basic.png' });
   await area.getByRole('button', { name: 'Add connection', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Computers and containers' })).toContainText('Studio Mac');
+  await expect(page.getByRole('region', { name: 'Computers' })).toContainText('Studio Mac');
 });
 
 test('help and advanced Access credentials are progressive and removable', async ({ page }) => {
@@ -83,11 +84,12 @@ test('remote browser cannot change host sharing or connection credentials', asyn
     delete window.ember.kilnSharingDetails;
     delete window.ember.testPiEndpoint;
   });
-  await page.getByRole('button', { name: 'Instances', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Instance settings/ }).click();
+  await page.getByRole('button', { name: 'Computers', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Computer settings/ }).click();
   await page.getByRole('tab', { name: 'Remote access', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Share this Kiln' })).toContainText('remote browser cannot enable');
-  await page.getByRole('tab', { name: 'Computers and Containers', exact: true }).click();
+  await page.getByRole('tab', { name: 'Computers', exact: true }).click();
+  await page.getByText('Connect another computer', { exact: true }).click();
   await add(page).getByRole('button', { name: 'On another computer or container', exact: true }).click();
   await expect(add(page)).toContainText('Open Ember on the desktop');
   await expect(add(page).getByLabel('Bearer token')).toHaveCount(0);
@@ -100,8 +102,8 @@ test('a blocked enabled share cannot be removed without verified current ownersh
   await page.evaluate(() => {
     window.ember.kilnSharing = async () => ({ state: 'blocked', enabled: true, canChange: false, message: 'Tailscale is unavailable. Restore the local connection, then select Check sharing to verify ownership.' });
   });
-  await page.getByRole('button', { name: 'Instances', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Instance settings/ }).click();
+  await page.getByRole('button', { name: 'Computers', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Computer settings/ }).click();
   await page.getByRole('tab', { name: 'Remote access', exact: true }).click();
   const sharing = page.getByRole('region', { name: 'Share this Kiln', exact: true });
   await sharing.getByRole('button', { name: 'Check sharing', exact: true }).click();

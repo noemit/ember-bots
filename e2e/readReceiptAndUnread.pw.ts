@@ -199,7 +199,6 @@ test.describe('the reply context menu', () => {
     await expect(menu.getByRole('menuitem', { name: 'Reply', exact: true })).toBeVisible();
     await testInfo.attach('context-menu', { body: await page.screenshot(), contentType: 'image/png' });
 
-    await page.screenshot({ path: '/home/em/.cache/ember-unread-inverse-results/shot-context-menu.png' });
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
   });
@@ -233,7 +232,6 @@ test.describe('the reply context menu', () => {
     await expect(pill).toBeVisible();
     await expect(pill).toContainText('Marked unread');
     await testInfo.attach('receipt-unread', { body: await page.screenshot(), contentType: 'image/png' });
-    await page.screenshot({ path: '/home/em/.cache/ember-unread-inverse-results/shot-marked-unread.png' });
 
     // The same one-second lifetime, and no Undo: the reply's own dot is the way back.
     await expect(pill.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
@@ -358,7 +356,6 @@ test('the receipt and the menu in the dark theme', async ({ page }, testInfo) =>
   await expect(pill).toBeVisible();
   await expect(pill).toContainText('Marked read');
   await testInfo.attach('receipt-dark', { body: await page.screenshot(), contentType: 'image/png' });
-  await page.screenshot({ path: '/home/em/.cache/ember-unread-inverse-results/shot-receipt-dark.png' });
 
   // Let the receipt run out on the paused clock before opening the menu over it.
   await runUntilReceiptGone(page, pill);
@@ -366,5 +363,4 @@ test('the receipt and the menu in the dark theme', async ({ page }, testInfo) =>
   await reply.locator('p').click({ button: 'right' });
   await expect(page.getByRole('menu')).toBeVisible();
   await testInfo.attach('menu-dark', { body: await page.screenshot(), contentType: 'image/png' });
-  await page.screenshot({ path: '/home/em/.cache/ember-unread-inverse-results/shot-menu-dark.png' });
 });

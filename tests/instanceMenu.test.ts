@@ -32,12 +32,16 @@ describe('what the Instances menu offers for one row', () => {
     expect(instanceMenuState(ready, new Set(['host-0']))).toEqual({
       checked: false,
       canToggle: true,
-      canForget: false,
+      canForget: true,
     });
   });
 
-  test('a forgotten row is not offered a second forget, so the only move left is undoing it', () => {
+  test('a hidden unreachable row can still be forgotten permanently', () => {
     const gone = instance({ status: 'down' });
-    expect(instanceMenuState(gone, new Set(['host-0'])).canForget).toBe(false);
+    expect(instanceMenuState(gone, new Set(['host-0']))).toEqual({
+      checked: false,
+      canToggle: false,
+      canForget: true,
+    });
   });
 });

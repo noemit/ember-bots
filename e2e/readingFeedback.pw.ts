@@ -34,6 +34,8 @@ test('last human message pill follows viewport geometry and navigation stays pas
   const column = page.locator('main[data-session-key="pi:hearth::10"]');
   const history = column.getByLabel('Conversation history', { exact: true });
   const pill = column.getByRole('button', { name: '↑ Jump to your last message', exact: true });
+  await history.hover();
+  await page.mouse.wheel(0, -100);
   await expect(pill).toBeVisible({ timeout: 20000 });
   const before = await page.evaluate(() => window.ember.getSettings().then(s => s.readMarks));
   const [pillBox, historyBox] = await Promise.all([pill.boundingBox(), history.boundingBox()]);
@@ -45,7 +47,9 @@ test('last human message pill follows viewport geometry and navigation stays pas
   await history.evaluate(el => { el.scrollTop = 0; });
   await expect(pill).toHaveCount(0);
   await column.getByRole('button', { name: /New unread messages/ }).click();
-  await history.evaluate(el => { el.scrollTop += 150; });
+  await column.getByRole('button', { name: 'Next unread reply' }).click();
+  await history.hover();
+  await page.mouse.wheel(0, 150);
   await expect(pill).toBeVisible({ timeout: 20000 });
   expect(await page.evaluate(() => window.ember.getSettings().then(s => s.readMarks))).toEqual(before);
 });
@@ -57,6 +61,9 @@ test('virtualized history can jump to an unmounted latest user', async ({ page }
   await expect(log.getByText('Synthetic message 9999', { exact: true })).toBeVisible({ timeout: 30000 });
   // Extend only the final assistant reply so the previous human row is out of the virtual window.
   await page.evaluate(() => window.emberFixture!.appendMessage(Array.from({ length: 180 }, () => `Long answer paragraph.\n\n`).join('')));
+  await expect(log.getByText(/Long answer paragraph/).first()).toBeVisible();
+  await column.getByLabel('Conversation history', { exact: true }).hover();
+  await page.mouse.wheel(0, -100);
   const pill = column.getByRole('button', { name: '↑ Jump to your last message', exact: true });
   await expect(pill).toBeVisible({ timeout: 20000 });
   expect(await log.locator('[data-index]').count()).toBeLessThan(100);

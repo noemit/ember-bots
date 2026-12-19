@@ -20,6 +20,7 @@ import { injectContextForInput } from "../../context";
 import { markWorkerStopped } from "../../crew";
 import { blindModelReason, contentPreviewOf, inputTextOf } from "../../images";
 import { MetaDoc } from "../../meta";
+import { coordinatorRemovedTools } from "../../registry";
 import { parkInputs, parkedInputs, parkRequestId, reorderQueuedInputs } from "../../parking";
 import {
   QueueConfigDoc,
@@ -508,9 +509,24 @@ export const handleConversationAction = async (
 
   if (action === "configure" && request.method === "POST") {
     const body = await readBody(request);
-    const change = parseAgentChange(body);
-    if (!change) return badRequest("invalid agent change");
+    const parsedChange = parseAgentChange(body);
+    const toolPolicy =
+      body.toolPolicy === "coordinator" ? "coordinator" : body.toolPolicy === "default" ? "default" : undefined;
+    if (!parsedChange && !toolPolicy) return badRequest("invalid agent change");
+    const change =
+      toolPolicy === "coordinator"
+        ? { ...(parsedChange ?? {}), tools: { remove: coordinatorRemovedTools() } }
+        : toolPolicy === "default"
+          ? { ...(parsedChange ?? {}), tools: null }
+          : parsedChange!;
     await conversation.configure(change, context);
+    if (toolPolicy !== undefined) {
+      await harness.commit(async (tx) => {
+        const doc = await tx.doc(MetaDoc, conversationId);
+        if (toolPolicy === "coordinator") doc.toolPolicy = "coordinator";
+        else delete doc.toolPolicy;
+      }, context);
+    }
     return json({ ok: true });
   }
 

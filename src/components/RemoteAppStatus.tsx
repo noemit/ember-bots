@@ -24,6 +24,7 @@ export function RemoteAppStatus() {
   const [blocked, setBlocked] = React.useState(false);
   const [, bumpUnsent] = React.useReducer((count: number) => count + 1, 0);
   const secure = window.isSecureContext;
+  const androidApp = navigator.userAgent.includes(' EmberAndroid/');
   const recoveryHeading = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => {
     if (state !== 'expired') return;
@@ -44,7 +45,7 @@ export function RemoteAppStatus() {
     window.addEventListener('ember:session-expired', expired);
     window.addEventListener(REMOTE_UNSENT_CHANGED_EVENT, bumpUnsent);
     let disposed = false;
-    if (secure && 'serviceWorker' in navigator) {
+    if (!androidApp && secure && 'serviceWorker' in navigator) {
       void navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then((registration) => {
         if (disposed) return;
         if (registration.waiting) setWaiting(registration.waiting);
@@ -63,7 +64,7 @@ export function RemoteAppStatus() {
       window.removeEventListener('ember:session-expired', expired);
       window.removeEventListener(REMOTE_UNSENT_CHANGED_EVENT, bumpUnsent);
     };
-  }, [secure]);
+  }, [androidApp, secure]);
 
   const refresh = () => {
     // App's lifecycle guard also covers active turns, in-flight sends and queued delivery.
@@ -130,7 +131,8 @@ export function RemoteAppStatus() {
     {blocked && <p role="status">Keep working for now. Finish active turns and resolve pending sends; send, save or copy drafts and remove attachments before refreshing.</p>}
     <button aria-expanded={help} onClick={() => setHelp(!help)}>Phone app</button>
     {help && <div className="remote-app-help">
-      <p>{secure ? 'iPhone: open this private HTTPS address in Safari, then Share → Add to Home Screen. Android: use Chrome’s menu → Install app or Add to Home screen.' : 'This address uses HTTP. Browsing still works, but installation needs the private HTTPS address configured on the Ember computer. See Settings → Remote access on that computer.'}</p>
+      <p>{androidApp ? 'Use Android Back to change computers or minimize Ember. Sign out here to end this session on the computer.' :
+        secure ? 'iPhone: open this private HTTPS address in Safari, then Share → Add to Home Screen. Android: use Chrome’s menu → Install app or Add to Home screen.' : 'This address uses HTTP. You can browse here or use the Android APK with the Tailscale IP address on port 57821. Browser installation needs private HTTPS. See Settings → Remote access on the Ember computer.'}</p>
       <p>Keep the Ember computer running and reachable over your private network. No offline conversations, sending, background sync or notifications. Unsent drafts and attachments stay in this open app; offline changes are not guaranteed after closing it.</p>
       <button onClick={() => void signOut()}>Sign out</button>
     </div>}

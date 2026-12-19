@@ -42,7 +42,7 @@ export type ServerDeps = {
   /** Short build id (git SHA), surfaced on `/health` so a client can name the running version. */
   build?: string;
   /** Graceful self-restart for `POST /admin/restart`; the host's supervisor brings Hearth back. */
-  restart?: (reason: string) => void;
+  restart?: (reason: string, options?: { excludeConversationId?: number; afterCurrentTurn?: boolean }) => void;
   /**
    * The boot-time probe of the local runtimes (Ollama, LM Studio), reported by `GET /providers`.
    * Optional so a test can build a server without touching loopback.
