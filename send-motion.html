@@ -65,15 +65,20 @@
   .modes, .states, .agent, .chip { display: flex; align-items: center }
   .modes { gap: 6px; margin-bottom: 18px }
   .modes button[aria-pressed=true] { background: #ffe6d6; color: #92371b; box-shadow: none }
-  .agent { gap: 10px; min-height: 50px }
+  .combined { grid-column: 1 / -1; width: min(100%, 700px); justify-self: center }
+  .combined .chat { padding: clamp(16px, 4vw, 36px) }
+  .combined .stage { min-height: 112px }
+  .agent { gap: 10px; min-height: 50px; margin-bottom: 18px }
   .agent .blob { width: 30px; height: 30px }
   .chip {
-    gap: 8px; border-radius: 30px; padding: 4px 12px; background: #fffefaad;
+    position: relative; gap: 8px; border-radius: 30px; padding: 4px 10px; background: #fffefaad;
+    height: 28px; transform-origin: 14px center;
     border: 1px solid #d6d6cd; color: #565953; font-size: 12px; white-space: nowrap;
     overflow: hidden;
   }
+  .outgoing { position: absolute; left: 24px; opacity: 0 }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: #ce552e; flex: none }
-  .states { flex-wrap: wrap; gap: 4px; margin-bottom: 12px }
+  .states { flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 16px }
   .states button { font-size: 12px; padding: 0 10px; height: 32px }
   [hidden] { display: none }
   @media (max-width: 820px) {
@@ -109,16 +114,16 @@
         <svg width="17" height="17" viewBox="0 0 20 20">
           <path id="arrow" d="M3 3v5h5M3 8a7.2 7.2 0 1 1 .6 6"/>
         </svg>
-        Replay all
+        <span>Replay</span>
       </button>
     </div>
   </header>
   <div class="modes" role="group" aria-label="Preview type">
-    <button aria-pressed="true">Soft lift</button>
-    <button aria-pressed="false">Agent chip</button>
+    <button aria-pressed="true">Send + status</button>
+    <button aria-pressed="false">Lift variations</button>
   </div>
-  <div class="states" role="group" aria-label="Agent activity" hidden></div>
   <section aria-label="Motion previews"></section>
+  <div class="states" role="group" aria-label="Agent activity" hidden></div>
 </main>
 <template>
   <article>
@@ -133,7 +138,7 @@
       <div class="stage"><div class="bubble" aria-live="polite">Let's try the softer one.</div></div>
       <div class="agent" hidden>
         <span class="blob"></span>
-        <span class="chip"><span class="dot"></span><span class="activity">Sending</span></span>
+        <span class="chip"><span class="dot"></span><span class="outgoing" aria-hidden="true"></span><span class="activity" role="status">Sending</span></span>
       </div>
       <form>
         <input placeholder="Message Ember…" maxlength="180" autocomplete="off">
@@ -169,36 +174,12 @@
       ]
     }
   ]
-  const chips = [
-    {
-      name: 'Lift in', detail: 'The new label floats up inside the pill.', duration: 220,
-      icon: lifts[0].icon, target: '.activity',
-      frames: [{ transform: 'translateY(7px)', opacity: 0 }, { transform: 'none', opacity: 1 }]
-    },
-    {
-      name: 'Signal', detail: 'The dot sends out a single ripple.', duration: 460,
-      icon: 'M15 16a1 1 0 1 0 2 0a1 1 0 1 0-2 0M9 16a7 7 0 1 0 14 0a7 7 0 1 0-14 0M3 16a13 13 0 1 0 26 0a13 13 0 1 0-26 0',
-      target: '.dot',
-      frames: [{ boxShadow: '0 0 0 0 #ce552eba' }, { boxShadow: '0 0 0 8px #ce552e00' }]
-    },
-    {
-      name: 'Quiet glow', detail: 'Warmth fades from the chip’s edge.', duration: 520,
-      icon: 'M14 5Q14 16 3 17Q14 17 14 28Q15 17 25 17Q14 16 14 5M25 3v8m-4-4h8',
-      target: '.chip',
-      frames: [{ borderColor: '#e59a71', backgroundColor: '#ffe3ce' }, { borderColor: '#d6d6cd', backgroundColor: '#fffefaad' }]
-    },
-    {
-      name: 'Smooth fit', detail: 'The pill grows or shrinks to fit.', duration: 260,
-      icon: 'M3 16h26M9 10l-6 6 6 6m14-12 6 6-6 6',
-      target: '.chip'
-    }
-  ]
-  const labels = ['Sending', 'Thinking', 'Running bash', 'Waiting for approval']
+  const labels = ['Sending', 'Thinking', 'Running bash', 'Waiting for approval', 'Running script', 'Thinking']
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let rate = 1
   let chipMode = false
   const ease = 'cubic-bezier(.22,.75,.28,1)'
-  function createPreview({ name, detail, duration, icon, frames, target }) {
+  function createPreview({ name, detail, duration, icon, frames }, combined = false) {
     const card = document.querySelector('template').content.firstElementChild.cloneNode(true)
     const find = selector => card.querySelector(selector)
     find('h2').textContent = name
@@ -210,71 +191,90 @@
     const input = find('input')
     input.ariaLabel = name + ' message'
     const bubble = find('.bubble')
-    find('.agent').hidden = !target
-    find('form').hidden = !!target
-    find('.reply').hidden = !!target
-    const subject = target ? find(target) : bubble
+    find('.agent').hidden = !combined
+    if (combined) {
+      card.classList.add('combined')
+      find('.label').hidden = true
+    }
     const chip = find('.chip')
     const activity = find('.activity')
-    function play(index = 0) {
-      const previous = chip.offsetWidth
-      card.getAnimations({ subtree: true }).forEach(animation => animation.cancel())
-      if (target) activity.textContent = labels[index]
-      if (!frames && !reduced.matches) {
-        const next = chip.offsetWidth
-        const start = previous === next ? next - 12 : previous
-        chip.animate([{ width: start + 'px' }, { width: next + 'px' }], { duration: duration / rate, easing: ease })
-        activity.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration / rate })
-        return
+    const outgoing = find('.outgoing')
+    let timer
+    function changeStatus(label, entering = false) {
+      clearTimeout(timer)
+      if (!entering && activity.textContent === label) return
+      // Sample before cancelling so a quick second change starts at the visible width.
+      const start = entering ? chip.offsetHeight : chip.getBoundingClientRect().width
+      const opacity = getComputedStyle(activity).opacity
+      chip.getAnimations({ subtree: true }).forEach(animation => animation.cancel())
+      outgoing.textContent = activity.textContent
+      activity.textContent = label
+      if (reduced.matches) return
+      const end = chip.getBoundingClientRect().width
+      if (entering) {
+        chip.animate([{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }],
+          { delay: 110 / rate, duration: 150 / rate, easing: ease, fill: 'backwards' })
+      } else {
+        outgoing.animate([{ opacity }, { opacity: 0 }], { duration: 95 / rate })
       }
-      subject.animate(reduced.matches ? [{ opacity: .6 }, { opacity: 1 }] : frames, {
-        duration: reduced.matches ? 100 : duration / rate,
-        easing: frames?.length === 3 ? 'linear' : ease
+      chip.animate([{ width: start + 'px' }, { width: end + 'px' }], {
+        delay: (entering ? 240 : 0) / rate, duration: (entering ? 330 : 280) / rate,
+        easing: 'cubic-bezier(.32,0,.18,1)', fill: 'backwards'
+      })
+      activity.animate([{ opacity: 0 }, { opacity: 1 }], {
+        delay: (entering ? 350 : 65) / rate, duration: 160 / rate, fill: 'backwards'
       })
     }
-    let timer
-    function run(index = 0, sequence = true) {
-      clearTimeout(timer)
-      play(index)
-      if (target && sequence && index + 1 < labels.length) {
-        timer = setTimeout(() => run(index + 1), 900 + durationGap())
+    function step(index) {
+      changeStatus(labels[index], index === 0)
+      if (index + 1 < labels.length) {
+        timer = setTimeout(() => step(index + 1), 850 + (index === 0 ? 570 : 280) / rate)
       }
     }
-    find('.replay').onclick = () => run()
+    function run() {
+      bubble.getAnimations().forEach(animation => animation.cancel())
+      bubble.animate(reduced.matches ? [{ opacity: .6 }, { opacity: 1 }] : frames, {
+        duration: reduced.matches ? 100 : duration / rate,
+        easing: frames.length === 3 ? 'linear' : ease
+      })
+      if (combined) step(0)
+    }
+    find('.replay').onclick = run
     find('form').onsubmit = event => {
       event.preventDefault()
       if (input.value.trim()) bubble.textContent = input.value.trim()
       input.value = ''
-      play()
+      run()
     }
     document.querySelector('section').append(card)
-    return { card, run, stop: () => clearTimeout(timer) }
+    return { card, run, changeStatus, stop: () => clearTimeout(timer) }
   }
-  const durationGap = () => reduced.matches ? 0 : 520 / rate
-  const sends = lifts.map(createPreview)
-  const agents = chips.map(createPreview)
+  const sends = lifts.map(lift => createPreview(lift))
+  const agent = createPreview(lifts[0], true)
   const modes = document.querySelectorAll('.modes button')
   const states = document.querySelector('.states')
   const hint = document.querySelector('#hint')
   const sendHint = hint.textContent
-  const replay = () => (chipMode ? agents : sends).forEach(preview => preview.run())
+  const replay = () => chipMode ? agent.run() : sends.forEach(preview => preview.run())
   function showAgents(active) {
     chipMode = active
-    agents.forEach(({ card, stop }) => { stop(); card.hidden = !active })
+    agent.stop()
+    agent.card.hidden = !active
     sends.forEach(({ card }) => card.hidden = active)
-    modes.forEach((button, i) => button.setAttribute('aria-pressed', i === Number(active)))
+    modes.forEach((button, i) => button.setAttribute('aria-pressed', i === Number(!active)))
     states.hidden = !active
-    hint.textContent = active ? 'Pick a status, or replay the sequence from Sending to Waiting for approval.' : sendHint
+    document.querySelector('.primary span').textContent = active ? 'Replay' : 'Replay all'
+    hint.textContent = active ? 'Send a message to start the sequence, or pick a status below the chat.' : sendHint
   }
-  labels.forEach((label, i) => {
+  new Set(labels).forEach(label => {
     const button = document.createElement('button')
     button.textContent = label
-    button.onclick = () => agents.forEach(preview => preview.run(i, false))
+    button.onclick = () => agent.changeStatus(label)
     states.append(button)
   })
-  showAgents(false)
+  showAgents(true)
   modes.forEach((button, i) => button.onclick = () => {
-    showAgents(i === 1)
+    showAgents(i === 0)
     replay()
   })
   document.querySelector('.primary').onclick = replay
@@ -284,6 +284,6 @@
     speeds.forEach(option => option.setAttribute('aria-pressed', option === button))
     replay()
   })
-  setTimeout(() => { if (!chipMode) replay() }, 450)
+  replay()
 </script>
 </html>
