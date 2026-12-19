@@ -1,3 +1,10 @@
 .crew-helper-list > [data-crew-brick] {
   border-top: 1px solid color-mix(in oklab, var(--connection-agent, var(--border)) 29%, var(--background));
 }
+
+/* Grow toward the outer corner so the badge stays clear of the helper's eyes. */
+.crew-helper-list .blob-badge:is([data-badge="error"], [data-badge="question"], [data-badge="input"]) {
+  transform-box: fill-box;
+  transform-origin: 25% 75%;
+  transform: scale(1.7);
+}
