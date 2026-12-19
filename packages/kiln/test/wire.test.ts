@@ -1017,7 +1017,10 @@ describe("hearth wire", () => {
     expect(models.models.some((model: any) => model.provider === "faux")).toBe(true);
     expect(models.default.modelId).toBe("faux-1");
     const usage = await body(await api("/usage"));
-    expect(typeof usage).toBe("object");
+    expect(usage).toEqual(await stack.harness.usage(context));
+    const report = await body(await api("/usage?report=models&since=1234"));
+    expect(report.sinceMs).toBe(1234);
+    expect(Array.isArray(report.models)).toBe(true);
   });
 
   test("submit reports the queue it went into (steer vs follow-up vs write)", async () => {

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { piCreateDirectory, piLoadDirectories, piLoadMessageHistory } from '../src/piApi';
+import { piCreateDirectory, piLoadDirectories, piLoadMessageHistory, piLoadUsage } from '../src/piApi';
 import type { PiEntry } from '../src/lib/piMapping';
 
 /**
@@ -30,6 +30,27 @@ const setBridge = (piRequest: (path: string) => Promise<{ ok: boolean; status: n
     else (globalThis as { window?: unknown }).window = { ember: previous };
   };
 };
+
+test('usage requests the model report and falls back when an older Kiln returns its ledger', async () => {
+  const report = { sinceMs: null, models: [], totalCalls: 0, totalCost: 0 };
+  let legacy = false;
+  const restore = setBridge(async path => {
+    const url = new URL(path, 'http://localhost');
+    const supported = url.pathname === '/usage' && url.searchParams.get('report') === 'models';
+    const data = supported && !legacy
+      ? { ...report, sinceMs: Number(url.searchParams.get('since')) || null }
+      : { models: {}, tools: {} };
+    return { ok: true, status: 200, data };
+  });
+  try {
+    expect(await piLoadUsage('pi:test')).toEqual(report);
+    expect(await piLoadUsage('pi:test', 1234)).toEqual({ ...report, sinceMs: 1234 });
+    legacy = true;
+    expect(await piLoadUsage('pi:test')).toBeNull();
+  } finally {
+    restore();
+  }
+});
 
 describe('the full history read', () => {
   test('missing entries are not proof of an empty conversation', async () => {

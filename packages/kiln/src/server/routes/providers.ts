@@ -111,6 +111,8 @@ export const handleProviderRoutes = async (ctx: RouteContext): Promise<Response 
     return await availableModelsResponse();
   }
   if (request.method === "GET" && path === "/usage") {
+    // Existing clients read the model and tool maps. Only scan entries for the opt-in report.
+    if (ctx.url.searchParams.get("report") !== "models") return json(await harness.usage(context));
     const rawSince = ctx.url.searchParams.get("since");
     const sinceMs = rawSince ? Number(rawSince) : undefined;
     return json(await computeHostUsage(deps.harness, deps.storage, context, { sinceMs }));

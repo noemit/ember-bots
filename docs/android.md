@@ -23,6 +23,17 @@ Only the preview accepts HTTP on the literal loopback address `127.0.0.1`, for a
 via `adb reverse`. Do not enter a real password in that fixture. Use HTTPS for your computer.
 The preview and production apps do not share data or replace each other.
 
+## Build without a signing key
+
+From the repository root, run `android/gradlew -p android test lint assembleRelease`
+(`android\gradlew.bat` on Windows). Gradle produces
+`android/build/outputs/apk/release/Ember-release-unsigned.apk`. This is an intermediate
+for inspection, **not an installable download**. Do not rename it or upload it to Releases.
+
+Android requires a signature even for direct downloads. A self-signed key is sufficient;
+no paid certificate or Play Store account is needed. Keep the same key for future updates.
+Use the preview to test before a release key is available.
+
 ## Sign an authorized release
 
 1. Build from the same reviewed commit as desktop. Android gets `versionName` from the root

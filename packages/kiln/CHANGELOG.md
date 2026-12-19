@@ -1,5 +1,20 @@
 ## Unreleased
 
+## 1.16.0 — 2026-12-19
+
+### Added
+- OpenCode Go and Vercel AI Gateway model discovery, including Vercel Token Pass.
+- `GET /usage?report=models` reports calls, tokens, costs and timing across conversations and workers. Use `since` in Unix milliseconds to select a time range. Plain `GET /usage` still returns the original `models` and `tools` maps.
+- A `coordinator` tool policy for conversations that delegate execution instead of running commands and editing files directly.
+- `GET /conversations?probe=1&limit=1` checks authenticated access without preparing summaries for every bot.
+
+### Changed
+- Google Antigravity is no longer registered. Before upgrading, switch affected conversations and defaults to another provider.
+
+### Fixed
+- A provider that fails discovery no longer prevents other providers from listing their available models.
+- Improved process reporting on macOS and restart handling when a conversation requests a restart.
+
 ## 1.15.0 — 2026-12-04
 
 ### Changed

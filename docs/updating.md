@@ -76,9 +76,9 @@ remains unverified, not a known failure or a passed test. An updater-enabled old
 can exercise it against the public release now. A newer release needs its own test or explicit
 deferral; it must not inherit a previous release's waiver. See the [release record](releases/1.24.0.md).
 
-## Signing is mandatory for release
+## Signing and manual distribution
 
-Use `bun run dist:mac` and `bun run dist:win` for release candidates. Both request
+Use `bun run dist:mac` and `bun run dist:win` for signed desktop builds. Both request
 `forceCodeSigning=true`; missing signing credentials must fail the build. macOS also sets
 `EMBER_RELEASE=1`, making the existing notarization hook reject missing notarization credentials.
 All three release distribution scripts also inject `emberUpdateChannel=stable`; verify that marker
@@ -87,9 +87,12 @@ Do not remove these flags, disable signature checks, use ad-hoc signing, or adve
 unsigned build as an automatic-update release. Owner-approved unsigned Windows manual distribution
 is a separate path: disclose it, omit latest.yml and the stable updater marker, and keep signature
 verification enabled. `dist`, `dist:mac:local` and direct builder invocations are development
-paths, not release signing gates. The existing Windows native-test workflow is intentionally
-unchanged: its unsigned test artifacts are not release-ready and its upload list is not the updater
-publication checklist.
+paths, not release signing gates.
+
+For **1.28.0**, Windows is unsigned and manual-only. Use the [Windows workflow](../.github/workflows/windows.yml)
+on the release commit, not `dist:win`. Verify its fresh-profile launch and packaged tests pass,
+then audit the staged `ember-windows-x64` files with the `manual` policy. An unsigned Windows
+release does not change the signing requirements for macOS or Android.
 
 ### macOS prerequisites and verification
 
@@ -155,6 +158,7 @@ Stage these files, keeping their generated filenames and bytes:
 | macOS | Contract DMG and ZIP, every generated `.blockmap`, `latest-mac.yml`, Tinder, `SHA256SUMS-macos.txt` |
 | Windows | Contract setup EXE and portable ZIP, every generated `.blockmap`, Tinder, `SHA256SUMS-windows.txt`; `latest.yml` **only for signed updater releases** |
 | Linux | Contract AppImage and tar.gz, `latest-linux.yml`, Tinder, `SHA256SUMS-linux.txt` |
+| Android (from 1.28.0) | [Signed APK](android.md#sign-an-authorized-release) and `SHA256SUMS-android.txt`; no updater metadata |
 
 Exact filenames and permanent URLs live in [RELEASES.md](../RELEASES.md).
 

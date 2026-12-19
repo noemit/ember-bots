@@ -307,11 +307,11 @@ explicitly. A missing, ambiguous or different configuration is blocked; sharing 
 replace provider definitions. Anyone able to use a destination Kiln can use the accounts shared
 there.
 
-**Codex and Antigravity sign-in sharing is experimental and requires a separate acknowledgement.**
+**Codex sign-in sharing is experimental and requires a separate acknowledgement.**
 Each host refreshes its own stored copy; there is no cross-host refresh coordination. Refreshing on
 one computer may invalidate another computer's copy and require signing in again. The implementation
-preserves Codex account information and Antigravity project/account metadata, but offline tests do
-not establish the providers' live refresh-token reuse policies. Other OAuth providers are not shared.
+preserves Codex account information, but offline tests do not establish the provider's live
+refresh-token reuse policy. Other OAuth providers are not shared.
 Signing in separately on each host remains the safer option.
 
 For a cautious live test, start with one nonessential destination that has no credential for the

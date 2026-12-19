@@ -55,7 +55,7 @@ const sinceForDays = (days: number, now: number): number | undefined => {
 };
 
 /**
- * Authoritative model usage across connected Kilns (`GET /usage`) with local `modelStats`
+ * Authoritative model usage across connected Kilns (`GET /usage?report=models`) with local `modelStats`
  * fallback for OpenChamber or legacy Kilns.
  */
 export default function ModelUsagePanel({ instances, modelsByInstance }: Props) {

@@ -155,7 +155,9 @@ continuations rather than repeated report text. New thread workers use [explicit
 | --- | --- |
 | `bun run dist:mac` | macOS desktop distribution |
 | `bun run dist:linux` | Linux AppImage and archive |
-| `bun run dist:win` | Windows desktop installer |
+| `bun run dist:win` | Signed Windows installer and ZIP, not the unsigned workflow below |
+| `bun run dist:android:local` | Installable Android preview with a separate application ID |
+| `bun run dist:android` | Signed Android APK and checksum; see [Android builds](android.md) |
 | `bun run dist:cli` | Standalone Tinder executable |
 
 Build on the target platform. Outputs go to `release/`. On **macOS, Linux and Windows**, the included
@@ -170,10 +172,10 @@ credentials, submits the signed app once, and staples and validates the ticket.
 
 The [Windows workflow](../.github/workflows/windows.yml) builds the installer and Tinder, creates
 checksums, and launches the packaged app with a fresh profile to check its included Kiln lifecycle.
-Successful runs upload the `ember-windows-x64` artifact. Those unsigned native-test artifacts are not
-release candidates. See [Desktop updates and release gates](updating.md) for stable GitHub updater
-metadata, mandatory release signing, publisher verification and the complete upload set.
-**Publication remains paused**; packaging configuration is not release authorization.
+Successful runs upload the `ember-windows-x64` artifact. For an approved unsigned release,
+use the exact release commit's verified artifact with the `manual` policy. Do not include
+`latest.yml` or enable automatic updates. See [Desktop updates and release gates](updating.md)
+for the complete upload set. Packaging does not publish a release.
 
 ## Contributing
 

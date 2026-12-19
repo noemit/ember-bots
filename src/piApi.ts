@@ -1817,8 +1817,8 @@ export type PiHostUsageReport = {
 
 /** Fetch authoritative host-wide usage from Kiln's SQLite ledger (returns null on legacy Kilns). */
 export async function piLoadUsage(endpointId: string, sinceMs?: number): Promise<PiHostUsageReport | null> {
-  const query = sinceMs !== undefined && sinceMs > 0 ? `?since=${Math.floor(sinceMs)}` : '';
-  const response = await request<PiHostUsageReport>(endpointId, `/usage${query}`);
+  const query = sinceMs !== undefined && sinceMs > 0 ? `&since=${Math.floor(sinceMs)}` : '';
+  const response = await request<PiHostUsageReport>(endpointId, `/usage?report=models${query}`);
   if (!response.ok || !response.data || !Array.isArray(response.data.models)) return null;
   return response.data;
 }
