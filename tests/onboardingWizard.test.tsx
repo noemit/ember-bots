@@ -76,7 +76,7 @@ function renderWizard(overrides: {
         initialStepOverride={overrides.initialStepOverride}
         state={overrides.state ?? baseState}
         instanceDefaults={overrides.instanceDefaults ?? {}}
-        models={overrides.models ?? offeredModels}
+        modelsByInstance={{ [overrides.state?.targetInstanceId ?? 'pi:local']: { models: overrides.models ?? offeredModels, defaultModelId: null } }}
         onRefreshModels={() => undefined}
         localProblem={null}
         instances={overrides.instances ?? [piInstance]}
@@ -136,7 +136,9 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
 
   test('shows primary/secondary choice and collapsible Kilns explanation on Welcome', () => {
     const html = renderWizard({ startAtWelcome: true });
-    expect(html).toContain('Is this Ember on your primary or secondary computer?');
+    expect(html.match(/name="computer-role"/g)).toHaveLength(2);
+    expect(html).toContain('Primary computer');
+    expect(html).toContain('Secondary computer');
     expect(html).toContain('What are Kilns?');
   });
 
@@ -153,9 +155,8 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
       instanceDefaults: defaults,
     });
 
-    expect(wizardHtml).toContain('id="onboarding-default-model"');
-    expect(wizardHtml).toContain('Default model for This computer');
-    expect(wizardHtml).toContain('Refresh models');
+    expect(wizardHtml).toContain('Change model');
+    expect(wizardHtml).toContain('Add another provider');
     // OnboardingWizard suppresses ProvidersSettings' duplicate "New chats default to ..." line.
     expect(wizardHtml).not.toContain('New chats default to');
 

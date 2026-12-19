@@ -14,6 +14,7 @@ import { sessionKey, type Instance, type ModelOption, type Session } from '../..
 import DelegatorModelChoices from '../DelegatorModelChoices';
 
 type UseInstructionsEditorArgs = {
+  initialPreset?: 'classic' | 'delegator';
   composerKey: string | null;
   loadedComposerKey: string | null;
   session: Session | null;
@@ -34,6 +35,7 @@ type UseInstructionsEditorArgs = {
 };
 
 export function useInstructionsEditor({
+  initialPreset,
   composerKey,
   loadedComposerKey,
   session,
@@ -52,7 +54,11 @@ export function useInstructionsEditor({
   onLoadInstructions,
   onSaveInstructions,
 }: UseInstructionsEditorArgs) {
-  const [instructions, setInstructions] = React.useState('');
+  // Only reuse a shipped preset, never a previous bot's custom prompt or permissions.
+  const [instructions, setInstructions] = React.useState(() =>
+    draftInstanceId && draftInstance?.kind === 'pi' && initialPreset === 'delegator'
+      ? delegatorInstructions(seedDelegatorChoices(delegatorModels?.[draftInstanceId], modelId, defaultModelId, models))
+      : '');
   const [instructionsOpen, setInstructionsOpen] = React.useState(false);
   const [instructionsDraft, setInstructionsDraft] = React.useState('');
   const [editingCustomInstructions, setEditingCustomInstructions] = React.useState(false);

@@ -326,7 +326,8 @@ let settings: EmberSettings = {
     local: { markerColor: 0 },
     studio: { markerColor: 7 },
   },
-  readMarks: {},
+  readMarks: new URLSearchParams(window.location.search).get('fixture') === 'read-scheduled'
+    ? { 'local::ses_a7': { through: 0, readAt: Date.now() } } : {},
   quoteLinks: [],
   readSince: 0,
   sessionNotes: {

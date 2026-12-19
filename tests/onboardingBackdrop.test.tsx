@@ -32,7 +32,7 @@ describe('OnboardingWizard decorative backdrop', () => {
         startAtWelcome
         state={state}
         instanceDefaults={{}}
-        models={[]}
+        modelsByInstance={{}}
         onRefreshModels={() => undefined}
         localProblem={null}
         instances={[{ id: 'local', label: 'This computer', kind: 'pi', status: 'ready', attachable: true }]}

@@ -111,8 +111,8 @@ const kindLabel: Record<Instance['kind'], string> = {
 const statusLabel: Record<InstanceStatus, string> = {
   checking: 'checking connection…',
   ready: 'connected',
-  unreachable: 'not connected, check the instance',
-  unsupported: 'this instance needs its own openchamber',
+  unreachable: 'not connected, check this computer in Settings',
+  unsupported: 'this computer needs its own OpenChamber',
 };
 
 const statusDot: Record<InstanceStatus, string> = {
@@ -154,7 +154,7 @@ export default function InstanceBar({
   const connected = readyInstanceCount(instances);
   const olderKilns = new Set(instances.filter((instance) => kilnUpdateState(instance) === 'older'));
   const updateNotice = olderKilns.size > 0
-    ? `Kiln update recommended on ${olderKilns.size} ${olderKilns.size === 1 ? 'host' : 'hosts'}. Open Instances for details.`
+    ? `Kiln update recommended on ${olderKilns.size} ${olderKilns.size === 1 ? 'computer' : 'computers'}. Open Computers for details.`
     : undefined;
   const updateNoticeId = React.useId();
   const nativeTitlebar = isMac && window.ember.capabilities?.dockIcon;
@@ -245,7 +245,7 @@ export default function InstanceBar({
           onClick={onShowUsage}
           label="Usage"
           icon={<BarChart3 className="size-3.5" aria-hidden="true" />}
-          ariaLabel="Usage — model calls and reported cost"
+          ariaLabel="Usage — model calls and tokens"
           title="What each model has been doing"
         />
         {onShowScheduled ? (
@@ -276,13 +276,15 @@ export default function InstanceBar({
           <button
             type="button"
             className="flex h-7 min-w-0 items-center gap-1.5 rounded-full border bg-muted/60 px-2.5 text-[12px] transition-colors hover:bg-muted"
-            aria-label="Instances"
+            aria-label="Computers"
             aria-describedby={updateNotice ? updateNoticeId : undefined}
             title={updateNotice}
           >
             <span className={cn('size-1.5 flex-none rounded-full', connected > 0 ? 'bg-success' : 'bg-muted-foreground/50')} />
             <span className="truncate tabular-nums">
-              {instances.length === 0 ? 'No instances' : `${connected}/${instances.length} instances`}
+              {instances.length === 0 ? 'No computers' : instances.length === 1 && instances[0].id === 'pi:local'
+                ? connected ? 'This computer' : 'Not connected'
+                : `${connected}/${instances.length} connected`}
             </span>
             {updateNotice ? (
               <span className="flex flex-none items-center gap-1 text-[11px] font-medium">
@@ -298,18 +300,21 @@ export default function InstanceBar({
         <DropdownMenuContent align="end" className="w-[min(320px,calc(100vw-1rem))]">
           {instances.length === 0 ? (
             <div className="px-2 py-3 text-[12px] text-muted-foreground">
-              No instances in ~/.config/openchamber/settings.json
+              Connect a computer in Settings to start a chat.
             </div>
           ) : (
             <>
               <DropdownMenuLabel className="text-[11px] text-muted-foreground">
-                Connected instances show their sessions; untick one to hide it. Forget removes one
-                you no longer have, whether or not it still answers.
-                {updateNotice ? ' For update steps, see Kiln updates in Instance settings.' : ''}
+                Choose which computers to show in Sessions.
+                {updateNotice ? ' For update steps, open Computers in Settings.' : ''}
               </DropdownMenuLabel>
-              {instances.map((instance) => {
+              {[...instances].sort((a, b) => Number(b.id === 'pi:local') - Number(a.id === 'pi:local')).map((instance, index) => {
                 const row = instanceMenuState(instance, hidden);
                 return (
+                  <React.Fragment key={instance.id}>
+                  {index === 1 && instances.some(entry => entry.id === 'pi:local') ? (
+                    <><DropdownMenuSeparator /><DropdownMenuLabel>Other computers</DropdownMenuLabel></>
+                  ) : null}
                   <div key={instance.id} className="flex items-start gap-1">
                     <DropdownMenuCheckboxItem
                       checked={row.checked}
@@ -328,7 +333,7 @@ export default function InstanceBar({
                         </span>
                         <span className="truncate text-[11px] text-muted-foreground">
                           {kindLabel[instance.kind]}
-                          {instance.url ? ` · ${instance.url}` : ''}
+                          {instance.url && instance.id !== 'pi:local' ? ` · ${instance.url}` : ''}
                           {instance.version ? ` · ${instance.version}` : ''}
                           {' · '}
                           {instance.status === 'ready'
@@ -352,7 +357,7 @@ export default function InstanceBar({
                         ) : null}
                       </span>
                     </DropdownMenuCheckboxItem>
-                    {row.canForget ? (
+                    {row.canForget && instance.id !== 'pi:local' ? (
                       <button
                         type="button"
                         aria-label={`Forget ${instance.label}`}
@@ -364,6 +369,7 @@ export default function InstanceBar({
                       </button>
                     ) : null}
                   </div>
+                  </React.Fragment>
                 );
               })}
             </>
@@ -378,11 +384,11 @@ export default function InstanceBar({
             disabled={refreshing}
           >
             <RefreshCw className={cn(refreshing && 'animate-spin')} />
-            {refreshing ? 'Reprobing…' : 'Reprobe instances'}
+            {refreshing ? 'Checking…' : 'Refresh connections'}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={onOpenInstanceSettings}>
             <Settings />
-            Instance settings
+            Computer settings
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

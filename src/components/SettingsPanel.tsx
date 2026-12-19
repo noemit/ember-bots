@@ -172,7 +172,7 @@ export const confirmFleetYoloOn = (
 export const fleetYoloConfirmationCopy = (instances: readonly Pick<Instance, 'id' | 'label'>[]): string =>
   instances.length === 1
     ? `Enable YOLO mode by default on ${instances[0].label}? New conversations there will approve every tool call automatically. Existing chats keep their settings.`
-    : `Enable YOLO mode by default across all ${instances.length} machines/containers? New conversations on each Kiln will approve every tool call automatically. Existing chats keep their settings.`;
+    : `Enable YOLO mode by default across all ${instances.length} computers? New conversations on each Kiln will approve every tool call automatically. Existing chats keep their settings.`;
 
 /**
  * Defaults for starting work, one row per instance.
@@ -202,7 +202,7 @@ export const InstanceDefaultsSettings = ({
   if (instances.length === 0) {
     return (
       <Alert>
-        <AlertDescription>No computers or containers are connected yet.</AlertDescription>
+        <AlertDescription>No computers are connected yet. Open Computers to connect one.</AlertDescription>
       </Alert>
     );
   }
@@ -256,7 +256,7 @@ export const InstanceDefaultsSettings = ({
     <div className="flex flex-col gap-3">
       {/* Set every instance at once. Each control writes to all rows below it. */}
       <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-2.5">
-        <span className="text-[11px] font-medium text-muted-foreground">Defaults across machines/containers</span>
+        <span className="text-[11px] font-medium text-muted-foreground">Defaults across computers</span>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -297,7 +297,7 @@ export const InstanceDefaultsSettings = ({
           <div
             className="flex flex-col gap-2 border-t pt-2 text-xs"
             role="group"
-            aria-label="Turn YOLO on across machines/containers"
+            aria-label="Turn YOLO on across computers"
           >
             <p className="text-muted-foreground">{fleetYoloConfirmationCopy(instances)}</p>
             <div className="flex flex-wrap items-center gap-2">
@@ -541,7 +541,7 @@ const RemoteListenerStatus = ({
   const status = state?.status ?? 'starting';
   const detail = (() => {
     if (status === 'listening') {
-      const address = state?.address ? `http://${state.address}${state.port ? `:${state.port}` : ''}` : 'this machine';
+      const address = state?.address ? `http://${state.address}${state.port ? `:${state.port}` : ''}` : 'this computer';
       return { tone: 'ok' as const, text: proxyOrigin
         ? `Local listener ready on ${address}. HTTPS proxy configured; verify ${proxyOrigin} from your phone.`
         : `Listening on ${address}` };
@@ -598,7 +598,7 @@ const ConversationsYoloDefault = ({
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="font-medium">YOLO mode by default</span>
           <span className="text-[11px] text-muted-foreground">
-            Automatically allow tool calls for new chats across {instances.length === 1 ? 'this machine' : `all ${instances.length} machines/containers`}. Existing chats keep their setting.
+            Automatically allow tool calls for new chats on {instances.length === 1 ? 'this computer' : `all ${instances.length} computers`}. Existing chats keep their setting.
           </span>
         </div>
         <Toggle
@@ -643,7 +643,7 @@ const ConversationsYoloDefault = ({
           onClick={onOpenMachines}
           className="self-start text-[11px] text-muted-foreground underline hover:text-foreground"
         >
-          Customize per machine in Machines/Containers →
+          Customize defaults in Computers →
         </button>
       ) : null}
     </div>
@@ -751,7 +751,7 @@ export default function SettingsPanel({
                     Connections
                   </h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Each machine keeps its own conversations. Connect another computer or container, or share this one from Remote access.
+                    Each computer keeps its own conversations. To share this one, open Remote access.
                   </p>
                 </div>
                 <EndpointsSettings
@@ -771,7 +771,7 @@ export default function SettingsPanel({
                     Defaults for new conversations
                   </h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Choose a model, project folder, and approval mode per machine. Existing chats keep their choices.
+                    Choose a model, project folder, and approval mode for each computer. Existing chats keep their choices.
                   </p>
                 </div>
                 <InstanceDefaultsSettings

@@ -238,6 +238,7 @@ export function AppDialogs({
           instances={instances}
           projectsByInstance={projectsByInstance}
           sessionNotes={settings.sessionNotes}
+          botTopics={settings.botTopics}
           onOpenChange={setCommandPaletteOpen}
           onSelectSession={(session) => {
             if (session.archived) void handleRestoreAndOpen(session);
@@ -381,7 +382,7 @@ export function AppDialogs({
             updateCheckConsent={settings.updateCheckConsent}
             state={onboardingState}
             projectUsageByInstance={projectUsageByInstance}
-            models={modelsByInstance[onboardingState.targetInstanceId ?? '']?.models ?? []}
+            modelsByInstance={modelsByInstance}
             onRefreshModels={(id, options) => void refreshModels(id, { upstream: true, ...options })}
             localProblem={onboardingProblem}
             instances={instances}

@@ -6,8 +6,9 @@ test('Add connection asks where, keeps help optional, tests a draft and saves de
   await page.evaluate(() => {
     window.ember.testPiEndpoint = async endpoint => ({ outcome: 'ready', host: endpoint.label, message: 'Synthetic readiness report' });
   });
-  await page.getByRole('button', { name: 'Instances', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Instance settings/ }).click();
+  await page.getByRole('button', { name: 'Computers', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Computer settings/ }).click();
+  await page.getByText('Connect another computer', { exact: true }).click();
   const area = page.getByRole('region', { name: 'Add connection', exact: true });
   await expect(area.getByRole('group', { name: 'Where is Kiln running?' })).toBeVisible();
   await expect(area.getByRole('textbox', { name: 'Kiln URL', exact: true })).toHaveCount(0);
@@ -43,8 +44,8 @@ test('safe one-click sharing keeps main’s explicit enable and separate credent
     };
     window.ember.kilnSharingDetails = async () => enabled ? { url: 'http://100.72.1.9:3002', token: 'synthetic-only' } : null;
   });
-  await page.getByRole('button', { name: 'Instances', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Instance settings/ }).click();
+  await page.getByRole('button', { name: 'Computers', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Computer settings/ }).click();
   await page.getByRole('tab', { name: 'Remote access', exact: true }).click();
   const area = page.getByRole('region', { name: 'Share this Kiln' });
   await expect(area).toContainText('included Kiln stops when you quit Ember');
@@ -68,8 +69,8 @@ test('unsupported platform cannot offer mutation controls and keeps recovery and
   await page.evaluate(() => {
     window.ember.kilnSharing = async () => ({ state: 'blocked', enabled: false, canChange: false, message: 'Tailscale native authentication is not supported here. Review the commands on this host; Ember will not use unsafe CLI writes.', instructions: 'tailscale serve status --json' });
   });
-  await page.getByRole('button', { name: 'Instances', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Instance settings/ }).click();
+  await page.getByRole('button', { name: 'Computers', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Computer settings/ }).click();
   await page.getByRole('tab', { name: 'Remote access', exact: true }).click();
   const area = page.getByRole('region', { name: 'Share this Kiln' });
   await area.getByRole('button', { name: 'Check sharing', exact: true }).click();
@@ -89,8 +90,9 @@ test('browser remote capability never invites endpoint secret entry or editing',
     delete window.ember.kilnSharingDetails;
     delete window.ember.localHarnessToken;
   });
-  await page.getByRole('button', { name: 'Instances', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Instance settings/ }).click();
+  await page.getByRole('button', { name: 'Computers', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Computer settings/ }).click();
+  await page.getByText('Connect another computer', { exact: true }).click();
   const area = page.getByRole('region', { name: 'Add connection', exact: true });
   await area.getByRole('button', { name: 'On another computer or container', exact: true }).click();
   await expect(area).toContainText('Open Ember on the desktop');

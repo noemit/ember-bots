@@ -122,10 +122,10 @@ describe('context recommendation rendering', () => {
     expect(render({ tokens: undefined })).toBe('');
     expect(render({ tokens: 99_999 })).toBe('');
   });
-  test('ChatView uses host snapshot above input and has no automatic compaction effect', () => {
+  test('ChatView leaves automatic summaries to the host, without a second trigger or advisory banner', () => {
     const source = readFileSync(new URL('../src/components/ChatView.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('tokens={session.currentContextTokens}');
-    expect(source.indexOf('<ContextRecommendation')).toBeLessThan(source.indexOf('data-composer-surface'));
+    expect(source).not.toContain('<ContextRecommendation');
+    expect(source).not.toContain('<ContextMeter');
     expect(source).not.toContain('autoCompactedRef');
     expect(source).not.toContain('onCompact();');
   });

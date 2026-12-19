@@ -27,20 +27,13 @@ const formatTokens = (count: number): string => {
   if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k`;
   return String(Math.round(count));
 };
-const formatUsd = (amount: number): string => {
-  if (amount <= 0) return '$0.00';
-  if (amount < 0.01) return `$${amount.toFixed(4)}`;
-  if (amount < 1) return `$${amount.toFixed(3)}`;
-  return `$${amount.toFixed(2)}`;
-};
 
 type AggregatedUsageRow = {
   providerID: string;
   modelID: string;
   count: number;
-  totalCost: number;
-  costSamples: number;
-  subscriptionIncluded: boolean;
+  tokenCalls: number;
+  cacheWriteTokens: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -126,9 +119,8 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
           providerID: row.providerID,
           modelID: row.modelID,
           count: 0,
-          totalCost: 0,
-          costSamples: 0,
-          subscriptionIncluded: row.subscriptionIncluded,
+          tokenCalls: 0,
+          cacheWriteTokens: 0,
           inputTokens: 0,
           outputTokens: 0,
           cacheReadTokens: 0,
@@ -144,12 +136,14 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
         groups.set(key, group);
       }
       group.count += row.calls;
-      group.totalCost += row.cost;
-      group.costSamples += row.costSamples;
-      group.subscriptionIncluded = group.subscriptionIncluded || row.subscriptionIncluded;
-      group.inputTokens += row.inputTokens;
-      group.outputTokens += row.outputTokens;
-      group.cacheReadTokens += row.cacheReadTokens;
+      if (Number.isFinite(row.inputTokens) && Number.isFinite(row.outputTokens)) {
+        group.tokenCalls += row.tokenCalls ?? row.calls;
+        // Unlike the local prompt observation, Kiln reports fresh input separately.
+        group.inputTokens += row.inputTokens + (row.cacheReadTokens ?? 0) + (row.cacheWriteTokens ?? 0);
+        group.outputTokens += row.outputTokens;
+        group.cacheReadTokens += row.cacheReadTokens ?? 0;
+        group.cacheWriteTokens += row.cacheWriteTokens ?? 0;
+      }
       group.errors += row.errors;
       group.lastUsed = Math.max(group.lastUsed, row.lastUsedAt);
       group.instanceCounts.set(instId, (group.instanceCounts.get(instId) ?? 0) + row.calls);
@@ -185,9 +179,8 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
           providerID: entry.providerID,
           modelID: entry.modelID,
           count: 0,
-          totalCost: 0,
-          costSamples: 0,
-          subscriptionIncluded: entry.providerID === 'openai-codex' || entry.providerID === 'github-copilot',
+          tokenCalls: 0,
+          cacheWriteTokens: 0,
           inputTokens: 0,
           outputTokens: 0,
           cacheReadTokens: 0,
@@ -203,8 +196,10 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
         groups.set(key, group);
       }
       group.count += entry.count;
-      group.totalCost += entry.totalCost;
-      group.costSamples += entry.costSamples;
+      group.tokenCalls += entry.tokenCalls;
+      group.inputTokens += entry.promptTokens;
+      group.outputTokens += entry.outputTokens;
+      group.cacheReadTokens += entry.cacheReadTokens;
       group.errors += entry.errors;
       group.lastUsed = Math.max(group.lastUsed, entry.lastUsed);
       for (const [id, count] of entry.instances) {
@@ -225,9 +220,8 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
         providerID: group.providerID,
         modelID: group.modelID,
         count: group.count,
-        totalCost: group.totalCost,
-        costSamples: group.costSamples,
-        subscriptionIncluded: group.subscriptionIncluded,
+        tokenCalls: group.tokenCalls,
+        cacheWriteTokens: group.cacheWriteTokens,
         inputTokens: group.inputTokens,
         outputTokens: group.outputTokens,
         cacheReadTokens: group.cacheReadTokens,
@@ -257,7 +251,11 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
     [instances]
   );
   const total = usage.reduce((sum, entry) => sum + entry.count, 0);
-  const totalCost = usage.reduce((sum, entry) => sum + (entry.subscriptionIncluded ? 0 : entry.totalCost), 0);
+  const offline = instances.filter(instance => instance.status !== 'ready' &&
+    (effectiveInstanceId === ALL || instance.id === effectiveInstanceId));
+  const noReport = instances.filter(instance => instance.status === 'ready' && hostReports[instance.id] === null &&
+    (effectiveInstanceId === ALL || instance.id === effectiveInstanceId));
+  const incomplete = offline.length > 0 || noReport.length > 0 || Boolean(error);
 
   return (
     <section
@@ -268,17 +266,17 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-[14px] font-semibold tracking-wide text-highlight">Usage</h1>
         <p className="text-[12px] text-muted-foreground">
-          All model calls across your instances, including background tasks and tool steps.
+          Model calls across your computers, including background tasks and tool steps.
         </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Select value={effectiveInstanceId} onValueChange={setInstanceId}>
-          <SelectTrigger size="sm" className="w-[170px] text-xs" aria-label="Instance">
+          <SelectTrigger size="sm" className="w-[170px] text-xs" aria-label="Computer">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All instances</SelectItem>
+            <SelectItem value={ALL}>All computers</SelectItem>
             {instances.map((instance) => (
               <SelectItem key={instance.id} value={instance.id}>
                 {instance.label}
@@ -299,7 +297,9 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
           </SelectContent>
         </Select>
         <span className="ml-auto text-[11px] tabular-nums text-muted-foreground">
-          {total} calls · {usage.length} models{totalCost > 0 ? ` · ${formatUsd(totalCost)} API spend` : ''}
+          {loading || loadingHosts ? 'Checking usage…' : incomplete && !total ? 'Totals unavailable' : (
+            <>{total} {total === 1 ? 'call' : 'calls'}{incomplete ? ' observed' : ''} · {usage.length} {usage.length === 1 ? 'model' : 'models'}</>
+          )}
         </span>
       </div>
 
@@ -313,11 +313,17 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {offline.length ? <p role="status" className="pb-2 text-xs text-muted-foreground">
+          Usage may be incomplete. Check {offline.map(instance => instance.label).join(', ')} in Computers.
+        </p> : null}
+        {noReport.length ? <p role="status" className="pb-2 text-xs text-muted-foreground">
+          Ember only has local observations for {noReport.map(instance => instance.label).join(', ')}. Check the connection in Computers for a full report.
+        </p> : null}
         {(loading || loadingHosts) && usage.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-12 text-center text-[12px] text-muted-foreground">
             Loading model usage…
           </div>
-        ) : usage.length === 0 && !error ? (
+        ) : usage.length === 0 && !incomplete ? (
           <div className="flex flex-col items-center gap-2 py-12 text-center text-[12px] text-muted-foreground">
             <ChartColumn className="size-5" />
             No model calls observed in this range.
@@ -328,7 +334,6 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
               const key = modelRefKey(entry);
               const known = catalogue.get(key);
               const share = total ? entry.count / total : 0;
-              const hasTokens = entry.inputTokens > 0 || entry.outputTokens > 0 || entry.cacheReadTokens > 0;
               return (
                 <li key={key} className="flex flex-col gap-1.5 rounded-lg border p-2.5">
                   <div className="flex items-baseline gap-2">
@@ -351,20 +356,14 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] tabular-nums text-muted-foreground">
                     <span>median {seconds(entry.duration)}</span>
                     <span>{rate(entry.rate)}</span>
-                    <span>
-                      {entry.subscriptionIncluded
-                        ? 'Included in subscription'
-                        : entry.costSamples > 0 && entry.totalCost > 0
-                          ? formatUsd(entry.totalCost)
-                          : '—'}
-                    </span>
-                    {hasTokens ? (
+                    {entry.tokenCalls ? (
                       <span>
-                        {formatTokens(entry.inputTokens + entry.cacheReadTokens)} in
-                        {entry.cacheReadTokens > 0 ? ` (${formatTokens(entry.cacheReadTokens)} cached)` : ''} ·{' '}
-                        {formatTokens(entry.outputTokens)} out
+                        {formatTokens(entry.inputTokens)} in · {formatTokens(entry.outputTokens)} out
+                        {entry.cacheReadTokens > 0 ? ` · ${formatTokens(entry.cacheReadTokens)} cache read` : ''}
+                        {entry.cacheWriteTokens > 0 ? ` · ${formatTokens(entry.cacheWriteTokens)} cache write` : ''}
+                        {entry.tokenCalls < entry.count ? ` (${entry.tokenCalls} of ${entry.count} calls reporting tokens)` : ''}
                       </span>
-                    ) : null}
+                    ) : <span>Tokens not reported</span>}
                     {entry.errors ? <span className="text-destructive">{entry.errors} errors</span> : null}
                   </div>
                   {effectiveInstanceId === ALL && entry.instances.length > 0 ? (
@@ -381,8 +380,7 @@ export default function ModelUsagePanel({ instances, modelsByInstance }: Props) 
         )}
       </div>
       <p className="text-[10px] text-muted-foreground">
-        Calls are individual model turns (including tool-use steps and background tasks); spend reflects
-        provider-reported API rates.
+        Input includes tokens read from and written to the cache.
       </p>
     </section>
   );

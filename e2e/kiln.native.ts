@@ -71,8 +71,8 @@ test('Retry starts a missing bundled Kiln; isolated profiles have different port
     app = await launch(home, missing);
     const window = await app.firstWindow();
     await expect(window.getByTestId('onboarding')).toBeVisible();
-    await window.getByRole('button', { name: /Where to run Kiln/ }).click();
-    await expect(window.getByText(/Kiln is not ready/)).toBeVisible();
+    await window.getByRole('button', { name: /Connect a computer/ }).click();
+    await expect(window.getByText(/Local engine is not ready/)).toBeVisible();
     expect(await window.evaluate(async () => (await window.ember.getSettings()).piEndpoints)).toEqual([]);
     await symlink(binary, missing);
     await window.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -89,23 +89,13 @@ test('Retry starts a missing bundled Kiln; isolated profiles have different port
     expect(await otherWindow.evaluate(async () => Boolean((await window.ember.getSettings()).onboardedAt))).toBe(false);
     await otherWindow.reload();
     await expect(otherWindow.getByTestId('onboarding')).toBeVisible();
-    await otherWindow.getByRole('button', { name: /Ember and Kiln/ }).click();
+    const primary = otherWindow.getByRole('radio', { name: /Primary computer/ });
+    await expect(primary).toBeChecked();
+    await expect(otherWindow.getByRole('radio')).toHaveCount(2);
     await otherWindow.screenshot({ path: test.info().outputPath('onboarding-introduction.png') });
-    const diagram = otherWindow.getByRole('figure', { name: /Ember.*included Kiln.*other computers/ });
-    await expect(diagram).toBeVisible();
-    for (const host of ['Container', 'Mac Studio', 'Old PC running Omarchy']) await expect(diagram.getByText(host, { exact: true })).toBeVisible();
     const introduction = await otherWindow.getByTestId('onboarding').innerText();
     expect(introduction).not.toMatch(/\b(instance|harness|GUI|credential|NAS)\b/i);
-    expect(introduction).toMatch(/Ember.*direct|direct.*Ember/s);
-    expect(introduction).toMatch(/requests.*review results.*scheduled/s);
-    expect(introduction).toContain('Pi-durable');
-    expect(introduction).toMatch(/Kiln.*work/s);
-    const textSizes = await diagram.locator('div, p, figcaption').evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).fontSize)));
-    expect(textSizes.every(size => size >= 16)).toBe(true);
-    const introTextSizes = await otherWindow.getByTestId('onboarding').locator('p').evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).fontSize)));
-    expect(introTextSizes.every(size => size >= 16)).toBe(true);
-    const emberWeight = await otherWindow.locator('strong').filter({ hasText: /^Ember\b/ }).evaluate(node => parseInt(getComputedStyle(node).fontWeight));
-    expect(emberWeight).toBeGreaterThanOrEqual(600);
+    expect(introduction).toMatch(/start chats.*manage.*bots/i);
     const surface = await otherWindow.getByTestId('onboarding-surface').evaluate(node => {
       const bounds = node.getBoundingClientRect();
       return { width: bounds.width, height: bounds.height, viewportWidth: innerWidth, viewportHeight: innerHeight,
@@ -114,15 +104,15 @@ test('Retry starts a missing bundled Kiln; isolated profiles have different port
     expect(surface.width).toBe(surface.viewportWidth);
     expect(surface.height).toBe(surface.viewportHeight);
     expect(surface.radius).toBe('0px');
-    await otherWindow.screenshot({ path: test.info().outputPath('onboarding-diagram.png') });
-    await otherWindow.getByRole('button', { name: /Where to run Kiln/ }).click();
-    await expect(otherWindow.getByText('Connected to this computer', { exact: true })).toBeVisible();
-    // Connection setup now uses reviewed URL/token entry; sharing is deliberate on the host,
-    // not a generic Tailscale shell prompt copied from first-run setup.
-    await expect(otherWindow.getByText(/included Kiln can be shared deliberately from Settings/)).toBeVisible();
-    await expect(otherWindow.getByRole('group', { name: 'Where is Kiln running?' })).toBeVisible();
-    await otherWindow.screenshot({ path: test.info().outputPath('onboarding-where.png') });
-    await otherWindow.getByRole('button', { name: /First bot/ }).click();
+    await primary.press('ArrowDown');
+    await expect(otherWindow.getByRole('radio', { name: /Secondary computer/ })).toBeChecked();
+    await otherWindow.getByTestId('onboarding-next').click();
+    await expect(otherWindow.getByRole('button', { name: 'Show it' })).toBeVisible();
+    await otherWindow.getByRole('button', { name: 'Back', exact: true }).click();
+    await primary.check();
+    await otherWindow.getByTestId('onboarding-next').click();
+    await expect(otherWindow.getByRole('searchbox').first()).toBeVisible();
+    await expect(otherWindow.getByRole('button', { name: /Pick a workspace/ })).toBeDisabled();
     // This offline profile has no provider/default model: setup must not claim to be finished.
     await expect(otherWindow.getByTestId('onboarding-next')).toBeDisabled();
     await expect(otherWindow.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
@@ -132,7 +122,7 @@ test('Retry starts a missing bundled Kiln; isolated profiles have different port
     await otherWindow.reload();
     await expect(otherWindow.getByTestId('onboarding')).toHaveCount(0);
     await expect(otherWindow.getByRole('textbox', { name: 'Message your bot', exact: true })).toBeVisible();
-    await expect(otherWindow.getByLabel('New bot instance')).toBeVisible();
+    await expect(otherWindow.getByLabel('New bot instance')).toHaveCount(0);
     await expect(otherWindow.getByTestId('home-view')).toHaveCount(0);
     await otherWindow.getByRole('textbox', { name: 'Message your bot', exact: true }).fill('Unsent first session draft');
     await expect.poll(() => otherWindow.evaluate(async () => (await window.ember.getSettings()).composerDrafts['new::pi:local']?.text)).toBe('Unsent first session draft');

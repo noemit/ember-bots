@@ -259,6 +259,52 @@ html.motion-paused *::after {
 .conversation-prose h3 { font-size: 1.15em; }
 .conversation-prose code, .conversation-prose table { font-size: .9em; }
 .conversation-prose pre, .conversation-prose :not(pre) > code { background-color: var(--muted); }
+
+[data-bot-palette] {
+  --user-bubble: color-mix(in srgb, var(--bot-accent) 28%, white);
+  --user-bubble-foreground: #17202a;
+}
+.dark [data-bot-palette] {
+  --user-bubble: color-mix(in srgb, var(--bot-accent) 24%, #181c21);
+  --user-bubble-foreground: #fafafa;
+}
+[data-bot-palette] .bg-user-bubble,
+[data-bot-palette] .bot-jump {
+  border: 1px solid var(--bot-accent);
+  background-color: var(--user-bubble);
+  color: var(--user-bubble-foreground);
+}
+[data-unread-navigation] {
+  background-color: color-mix(in srgb, var(--bot-accent, var(--highlight)) 8%, transparent);
+  border-color: color-mix(in srgb, var(--bot-accent, var(--highlight)) 22%, transparent);
+}
+
+/* Reserve transcript room even while a question and its tray are both open. */
+[data-chat-composer] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[data-chat-composer] > .safe-composer { flex: none; }
+[data-composer-extras] { overflow-y: auto; }
+[data-composer-extras] > * { flex: none; }
+[data-reading-pane] {
+  container: reading / size;
+  overflow: hidden;
+}
+@container reading (height < 130px) {
+  [data-unread-navigation], [data-jump-bar], [data-resume] { display: none; }
+}
+/* Leave the last few lines of a small pane usable for inline question controls. */
+@container reading (height < 230px) {
+  [data-float-row] { position: static; padding-block: 2px; }
+  [data-jump-bar] { display: none; }
+}
+@container reading (width < 440px) {
+  [data-read-label], [data-prev-bot] { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .connection-band { transition: none; }
 }

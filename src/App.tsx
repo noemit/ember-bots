@@ -265,7 +265,6 @@ export default function App() {
     archiveConfirmKey,
     newSessionInstanceId,
     newSessionDirectory,
-    messageCacheRef: transcriptStore.messageCacheRef,
   });
   selectedSessionRef.current = selectors.selectedSession;
 
@@ -872,7 +871,6 @@ export default function App() {
     resolveDraftIdentity: avatars.resolveDraftIdentity,
     mentionNamesFor: selectors.mentionNamesFor,
     crewWorkers: selectors.crewWorkers,
-    crewCostByKey: selectors.crewCostByKey,
     workerKeys: selectors.workerKeys,
     quietKeys: selectors.quietKeys,
     repairHalts,
@@ -1025,9 +1023,6 @@ export default function App() {
                 <InstanceOutageToasts
                   entries={selectors.silentInstancesList}
                   retrying={refreshing}
-                  protectDecisions={workspace.columns.some(
-                    (key) => avatars.moods[key] === 'input' || avatars.moods[key] === 'question'
-                  )}
                   onRetry={() => void streams.refreshInstances()}
                   onDismiss={lifecycle.dismissOutage}
                   onSettings={() => {
@@ -1060,6 +1055,8 @@ export default function App() {
                       everySession={selectors.everySession}
                       moods={avatars.moods}
                       previews={selectors.previews}
+                      botTopics={settings.botTopics}
+                      composerDrafts={settings.composerDrafts}
                       selectedKey={selectors.selectedKey}
                       selectedSession={selectors.selectedSession}
                       avatarIdentities={avatars.avatarIdentities}
@@ -1118,6 +1115,7 @@ export default function App() {
                       {scheduledOpen ? (
                         <React.Suspense fallback={null}>
                           <ScheduledView
+                            onExample={(id, example) => workspace.beginNewAgent(id, undefined, example)}
                             tasks={selectors.scheduledTaskList}
                             runs={selectors.scheduledRuns}
                             instances={instances}
@@ -1148,6 +1146,7 @@ export default function App() {
                           instanceMarkerColor={undefined}
                           newSessionInstanceId={newSessionInstanceId}
                           newSessionPrefill={selectors.newSessionPrefill}
+                          scheduleExample={workspace.scheduleExample}
                           recentDirectories={recentProjectDirectories(
                             sessionsByInstance[newSessionInstanceId ?? ''] ?? []
                           )}

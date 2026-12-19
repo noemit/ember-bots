@@ -101,6 +101,7 @@ type MockConversation = {
   busy: boolean;
   /** True while a compaction task is in flight (manual, threshold or overflow). */
   compacting: boolean;
+  contextCompaction?: { entryId: number; reason: string };
   currentContextTokens?: number;
   /** Estimated older content before the latest user message; excludes system instructions/tools and usage totals. */
   currentContextHistoryTokens?: number;
@@ -1315,6 +1316,7 @@ const summaryOf = (conversation: MockConversation): Record<string, unknown> => (
   busy: conversation.busy,
   autoAccept: conversation.autoAccept.enabled,
   compacting: conversation.compacting,
+  contextCompaction: conversation.contextCompaction,
   currentContextTokens: conversation.currentContextTokens,
   currentContextHistoryTokens: conversation.currentContextHistoryTokens,
   currentContextEpoch: conversation.currentContextEpoch,
@@ -1503,6 +1505,12 @@ const cursorBeforeOf = (raw: string | null): number | undefined => {
 // stop both. `?processStopFail` makes the leader's stop answer 503 — the banner's Retry case — and
 // `?processStopRefused` makes programs take SIGTERM and stay, which is the force question.
 const hideProcessesFixture = fixtureParam === 'hide-processes';
+if (fixtureParam === 'processes') {
+  fixtureA.processes = [
+    { pid: 71001, command: 'vite dev', rssBytes: 20 * 1024 * 1024, startedAt: Date.now() },
+    { pid: 71002, command: 'bun test --watch', rssBytes: 12 * 1024 * 1024, startedAt: Date.now() },
+  ];
+}
 const hideStopFailure = new URLSearchParams(window.location.search).has('processStopFail');
 /** Programs that take SIGTERM and stay: the force question's state. */
 const processStopRefused = new URLSearchParams(window.location.search).has('processStopRefused');
@@ -1699,6 +1707,7 @@ const piRequest = async (
     })) });
   }
   if (url.pathname === '/scheduled-tasks' && method === 'GET') {
+    if (fixtureParam === 'empty-schedule') return ok({ timezone: 'UTC', tasks: [] });
     return ok({
       timezone: 'UTC',
       tasks: [
@@ -2113,9 +2122,11 @@ const piRequest = async (
     // in flight the conversation summary reports `compacting` (mirrors Hearth's pi.live.compactions).
     conversation.compacting = true;
     emit(conversation.id, 'compaction_start');
-    conversation.entries.push({ id: nextEntryId(), kind: 'pi.compaction' });
     schedule(conversation, 1_500, () => {
       conversation.compacting = false;
+      const entryId = nextEntryId();
+      conversation.entries.push({ id: entryId, kind: 'pi.compaction' });
+      conversation.contextCompaction = { entryId, reason: 'manual' };
       if (conversation.currentContextTokens !== undefined) {
         conversation.currentContextTokens = 20_000;
         conversation.currentContextEpoch = 'compact-' + nextEntryId();
@@ -2613,7 +2624,7 @@ let settings: EmberSettings = {
     ? {
         kind: 'failed',
         notice:
-          'The local Kiln server did not start: it did not answer on 127.0.0.1:3002 within 20s. You can still add a host in Settings → Machines/Containers. Log: ~/.ember/kiln.log',
+          'The local Kiln server did not start: it did not answer on 127.0.0.1:3002 within 20s. You can still add a host in Settings → Computers. Log: ~/.ember/kiln.log',
       }
     : { kind: 'started', url: 'http://127.0.0.1:3002', notice: null },
   remoteAccessEnabled: false,

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, CheckCheck, CircleAlert, History, Loader2, Wrench } from 'lucide-react';
+import { ArrowDown, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, History, Loader2, Wrench } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,7 @@ import { quoteRangeIn } from '../lib/quoteHighlight';
 import { validateQuoteAnchor } from '../lib/quoteLinks';
 import { EMPTY_QUOTE_LINKS, quoteLinksForMessage, type MessageQuoteLink } from '../lib/quoteLinkScope';
 import { isMessageRead } from '../lib/readState';
+import { readingPosition, rememberReadingPosition, type ReadingPosition } from '../lib/readingPosition';
 import { readReceiptDismissIn } from '../lib/readReceiptTimer';
 import type { RepairHalt } from '../lib/repairBudget';
 import { gestureLeavesBottom, scrollIntent } from '../lib/scrollIntent';
@@ -34,6 +35,7 @@ import { shouldShowTimeline, timelineTicksForItems } from '../lib/transcriptTime
 import { isTurnLive, outputSignature } from '../lib/turnActivity';
 import { isUnreadEligible } from '../lib/unreadDigest';
 import Blob from '../blob/Blob';
+import ContextCompactionStatus from './ContextCompactionStatus';
 import type {
   AvatarIdentity,
   BallMood,
@@ -108,7 +110,7 @@ type Props = {
    * that is already known to fail.
    */
   repairHalt?: RepairHalt | null;
-  /** Compact the session on the host, which is what actually shrinks a history past the cap. */
+  compactionSession?: Session;
   onCompact?: () => void;
   compacting?: boolean;
   permissions: PermissionRequest[];
@@ -133,8 +135,6 @@ type Props = {
   expandToolCalls: boolean;
   /** `collapsed` folds a turn's tool calls behind one line; `list` draws a row per group. */
   toolDisplay: ToolDisplay;
-  /** Whether this host reports spend; false hides every cost in the footer. */
-  showCost?: boolean;
   /** Explicit per-message read state. Navigation never changes it. */
   readMark?: SessionReadMark;
   /** Hide unread prompts and read receipts, not messages or explicit read-state evidence. */
@@ -160,7 +160,7 @@ type Props = {
   onMarkAllRead?: () => void;
   /** Quote this message in the composer's existing reply context. */
   onReply?: (message: ChatMessage) => void;
-  /** The per-turn footer metadata (model, duration, tokens, cost, time). */
+  /** The per-turn footer metadata (model, duration, tokens, time). */
   showMessageDetails: boolean;
   /** A leader's crew workers; the status line reports a wait on the ones still in flight. */
   crew?: Session[];
@@ -218,6 +218,7 @@ function Transcript({
   onLoadEarlier,
   repairHalt = null,
   onCompact,
+  compactionSession,
   compacting = false,
   permissions,
   questions,
@@ -233,7 +234,6 @@ function Transcript({
   showQuestions,
   expandToolCalls,
   toolDisplay,
-  showCost = true,
   readMark,
   notificationsMuted = false,
   onMarkRead,
@@ -267,6 +267,23 @@ function Transcript({
   const messageRefs = React.useRef(new Map<string, HTMLDivElement>());
   const followRef = React.useRef(true);
   const [following, setFollowing] = React.useState(true);
+  const [resume, setResume] = React.useState(() => readingPosition(quoteSessionKey ?? null));
+  const savedAnchor = React.useRef<ReadingPosition | null | undefined>(undefined);
+  const [unreadCursor, setUnreadCursor] = React.useState<string | null>(null);
+  React.useLayoutEffect(() => {
+    setResume(readingPosition(quoteSessionKey ?? null));
+    savedAnchor.current = undefined;
+    setUnreadCursor(null);
+    if (!quoteSessionKey) return;
+    const save = () => {
+      if (savedAnchor.current !== undefined) rememberReadingPosition(quoteSessionKey, savedAnchor.current);
+    };
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.removeEventListener('pagehide', save);
+      save();
+    };
+  }, [quoteSessionKey]);
   /**
    * Whether this opened session has had its one opening scroll.
    *
@@ -448,17 +465,22 @@ function Transcript({
     // Find the nearest assistant and human messages scrolled above the top of the viewport.
     let nextPrevBot = -1;
     let nextPrevUser = -1;
+    let anchor: ReadingPosition | undefined;
     for (let index = 0; index < items.length; index++) {
       const item = items[index];
       const node = messageRefs.current.get(item.message.id);
       if (!node) continue;
       const rect = node.getBoundingClientRect();
+      if (!anchor && rect.bottom > viewport.top && rect.top < viewport.bottom) {
+        anchor = { id: item.message.id, offset: rect.top - viewport.top };
+      }
       if (rect.top >= viewport.top - 8) continue;
       if (isHumanReadingMessage(item.message)) nextPrevUser = index;
       else if (item.message.role === 'assistant') nextPrevBot = index;
     }
     setPrevBotIndex(nextPrevBot);
     setPrevUserIndex(nextPrevUser);
+    if (!followRef.current && anchor && scroller.clientHeight > 0) savedAnchor.current = anchor;
   });
   const readingGeometryScheduler = React.useMemo(
     () => createReadingGeometryScheduler(updateReadingGeometry),
@@ -523,8 +545,9 @@ function Transcript({
       return `${message.text}\n${reasoning}\n${tools}\n${message.error ?? ''}`.toLowerCase().includes(find.toLowerCase());
     }) ? [index] : []
   ) : [], [find, items, messages]);
-  const jumpToIndex = useStableCallback((index: number, align: 'start' | 'center' = 'center') => {
+  const jumpToIndex = useStableCallback((index: number, align: 'start' | 'center' = 'center', offset: number = 28) => {
     if (!items[index]) return;
+    setResume(null);
     followRef.current = false;
     setFollowing(false);
     setHighlightedMessageId(items[index].message.id);
@@ -533,7 +556,8 @@ function Transcript({
       const message = messageRefs.current.get(items[index].message.id);
       const scroller = scrollRef.current;
       if (align === 'start' && message && scroller) {
-        scroller.scrollTop += message.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 28;
+        const rect = message.getBoundingClientRect();
+        scroller.scrollTop += rect.top - scroller.getBoundingClientRect().top - Math.max(offset, 16 - rect.height);
       } else message?.scrollIntoView({ block: 'center' });
     };
     if (virtualized) {
@@ -675,12 +699,12 @@ function Transcript({
   }, [seed]);
 
   React.useEffect(() => {
-    if (openedRef.current || items.length === 0) return;
+    if (openedRef.current || items.length === 0 || focusMessageId) return;
     openedRef.current = true;
     scrollToBottom();
     // The virtualiser measures as it paints; one more pass after that frame reaches the true end.
-    window.requestAnimationFrame(() => scrollToBottom());
-  }, [items.length, scrollToBottom]);
+    window.requestAnimationFrame(() => { if (followRef.current) scrollToBottom(); });
+  }, [items.length, focusMessageId, scrollToBottom, seed]);
 
   // Stay pinned **while the reader is at the bottom**; growth from streaming text, tool rows or
   // enter animations all land here via the ResizeObserver rather than per-update effects. Nothing
@@ -777,9 +801,13 @@ function Transcript({
       gestureWindowMs: USER_SCROLL_WINDOW,
     });
     lastScrollTopRef.current = el.scrollTop;
-    if (el.scrollHeight > el.clientHeight + 24) revealJumpBar();
+    if (el.scrollHeight > el.clientHeight + 24 && Date.now() - userScrollAt.current < USER_SCROLL_WINDOW) revealJumpBar();
     const next = intent === 'follow';
     if (intent === 'ignore') return;
+    if (pointerDown.current || Date.now() - userScrollAt.current < USER_SCROLL_WINDOW) {
+      setResume(null);
+      if (next) savedAnchor.current = null;
+    }
     if (next !== followRef.current) {
       followRef.current = next;
       setFollowing(next);
@@ -787,6 +815,8 @@ function Transcript({
   };
 
   const jumpToLatest = () => {
+    savedAnchor.current = null;
+    setResume(null);
     followRef.current = true;
     setFollowing(true);
     scrollToBottom(virtualized ? 'auto' : 'smooth');
@@ -800,6 +830,15 @@ function Transcript({
       ? [index] : []
   ), [items, messages, readMark]);
   const unreadIds = React.useMemo(() => new Set(unreadIndices.map((index) => items[index].message.id)), [items, unreadIndices]);
+  const cursor = unreadIndices.findIndex(index => items[index].message.id === unreadCursor);
+  const cycleUnread = (step: number) => {
+    const count = unreadIndices.length;
+    const position = cursor < 0 ? (step > 0 ? 0 : count - 1) : (cursor + step + count) % count;
+    const index = unreadIndices[position];
+    setUnreadCursor(items[index].message.id);
+    jumpToIndex(index, 'start');
+  };
+  const resumeIndex = resume && !focusMessageId ? itemKeys.indexOf(resume.id) : -1;
   /**
    * The read receipt currently on screen, and which way it went.
    *
@@ -850,7 +889,28 @@ function Transcript({
     setToastHovered(false);
     setToastReleased(true);
   };
-  const markMessageRead = useStableCallback((message: ChatMessage) => {
+  // Find and scroll can recycle a virtual row during the double-click grace period.
+  // The pending click belongs to this conversation, not the mounted row.
+  const pendingReads = React.useRef(new Map<string, number>());
+  React.useLayoutEffect(() => {
+    const timers = pendingReads.current;
+    return () => {
+      timers.forEach(timer => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, [seed, showUnreadControls]);
+  const markMessageRead = useStableCallback((message: ChatMessage, action: 'read' | 'delay' | 'cancel' = 'read') => {
+    const timers = pendingReads.current;
+    window.clearTimeout(timers.get(message.id));
+    timers.delete(message.id);
+    if (action === 'cancel') return;
+    if (action === 'delay') {
+      timers.set(message.id, window.setTimeout(() => {
+        timers.delete(message.id);
+        if (window.getSelection()?.isCollapsed) markMessageRead(message);
+      }, 300));
+      return;
+    }
     const original = messages.find((entry) => entry.id === message.id);
     if (showUnreadControls && original && isUnreadEligible(original) && unreadIds.has(original.id) && onMarkRead) {
       onMarkRead(original);
@@ -962,7 +1022,7 @@ function Transcript({
 
   return (
     <ExpansionContext.Provider value={expansion.current}>
-    <div className="relative flex min-h-0 flex-1 flex-col" onKeyDown={(event) => {
+    <div data-reading-pane="" className="relative flex min-h-0 flex-1 flex-col" onKeyDown={(event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault();
         setFind((current) => current ?? '');
@@ -989,24 +1049,39 @@ function Transcript({
       </div> : null}
       {navigationUnavailable ? <p role="status" className="px-3 py-2 text-xs text-muted-foreground">Ember could not find this linked message in the available history. Use Refresh in the session menu to try again, or select an available passage for a new annotation.</p> : null}
       {showUnreadControls && unreadIndices.length > 0 ? (
-        <div data-unread-navigation="" className="flex flex-none flex-wrap items-center justify-between gap-x-2 border-b border-highlight/20 bg-highlight/5 px-3 py-1">
+        <div data-unread-navigation="" className="flex flex-none items-center gap-1 border-b px-2 py-1 text-foreground">
+          {unreadIndices.length > 1 ? (
+            <Button size="icon-sm" variant="ghost" aria-label="Previous unread reply" onClick={() => cycleUnread(-1)}>
+              <ChevronLeft />
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="ghost"
-            className="text-highlight"
-            onClick={() => jumpToIndex(unreadIndices[unreadIndices.length - 1], 'start')}
-            title="Go to the newest unread reply without marking it as read"
+            className="tabular-nums"
+            onClick={() => cycleUnread(1)}
+            title="Browse unread replies without marking them as read"
           >
-            New unread messages
-            <span className="text-xs tabular-nums text-muted-foreground">{unreadIndices.length}{hasOlderHistory ? '+' : ''}</span>
+            <span aria-live="polite">{cursor < 0 ? `New unread messages · ${unreadIndices.length}` : `Unread ${cursor + 1} of ${unreadIndices.length}`}{hasOlderHistory ? '+' : ''}</span>
           </Button>
+          {unreadIndices.length > 1 ? (
+            <Button size="icon-sm" variant="ghost" aria-label="Next unread reply" onClick={() => cycleUnread(1)}>
+              <ChevronRight />
+            </Button>
+          ) : null}
           {onMarkAllRead && unreadIndices.length > 1 ? (
-            <Button size="sm" variant="ghost" onClick={onMarkAllRead}>
+            <Button size="sm" variant="ghost" className="ml-auto" aria-label="Mark all as read" title="Mark all as read" onClick={onMarkAllRead}>
               <CheckCheck aria-hidden="true" />
-              Mark all as read
+              <span data-read-label="">Mark all as read</span>
             </Button>
           ) : null}
         </div>
+      ) : null}
+      {resume && resumeIndex >= 0 && following ? (
+        <Button data-resume="" size="sm" variant="ghost" className="self-center text-xs text-muted-foreground"
+          onClick={() => jumpToIndex(resumeIndex, 'start', resume.offset)}>
+          <History />Resume where you left off
+        </Button>
       ) : null}
         {hasOlderHistory ? (
           <div
@@ -1019,11 +1094,6 @@ function Transcript({
             role="status"
           >
             <History className="size-3 flex-none" aria-hidden="true" />
-            {/* A spinner here claimed progress the client could not verify, and spun for ever when
-                the full read could not land. Say what is true — this part is not loaded — and give
-                the reader the one action that can change it. When the breaker has stopped repairing
-                the session, "Load them" would be that same futile request, so the line says why and
-                offers the host's compaction instead: it is the only thing that makes the read fit. */}
             {repairHalt ? (
               <>
                 <span>
@@ -1034,18 +1104,6 @@ function Transcript({
                 {onLoadEarlier ? (
                   <Button size="xs" variant="ghost" className="h-5 px-1.5 text-[11px]" onClick={onLoadEarlier}>
                     Load them
-                  </Button>
-                ) : null}
-                {onCompact ? (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    className="h-5 px-1.5 text-[11px]"
-                    onClick={onCompact}
-                    disabled={compacting}
-                    aria-label="Compact context for the model"
-                  >
-                    {compacting ? 'Compacting…' : 'Compact'}
                   </Button>
                 ) : null}
               </>
@@ -1064,6 +1122,8 @@ function Transcript({
       <div className="relative flex min-h-0 flex-1 flex-col">
       {(prevBotIndex >= 0 || showLastMessageJump || prevUserIndex >= 0) ? (
         <div
+          data-jump-bar=""
+          inert={!jumpBarVisible}
           onPointerEnter={() => {
             jumpBarHoverRef.current = true;
             window.clearTimeout(jumpBarTimerRef.current);
@@ -1085,11 +1145,11 @@ function Transcript({
             }
           }}
           className={cn(
-            'pointer-events-auto absolute inset-x-0 top-0 z-20 flex h-11 items-start justify-between px-4 pt-2 transition-opacity duration-200',
-            jumpBarVisible ? 'opacity-100' : 'opacity-0 hover:opacity-100'
+            'pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center px-2 pt-1',
+            jumpBarVisible ? 'animate-in fade-in [&_button]:pointer-events-auto' : 'invisible'
           )}
         >
-          <div>
+          <div data-prev-bot="" className="absolute left-2">
             {prevBotIndex >= 0 ? (
               <Button size="xs" variant="secondary" className="rounded-full shadow-sm" onClick={() => jumpToIndex(prevBotIndex, 'start')}>
                 ↑ Prev bot reply
@@ -1098,11 +1158,11 @@ function Transcript({
           </div>
           <div>
             {prevUserIndex >= 0 ? (
-              <Button size="xs" variant="secondary" className="rounded-full shadow-sm" onClick={() => jumpToIndex(prevUserIndex, 'start')}>
+              <Button size="xs" variant="secondary" className="bot-jump rounded-full shadow-sm" onClick={() => jumpToIndex(prevUserIndex, 'start')}>
                 {prevUserIndex === latestUserIndex ? '↑ Jump to your last message' : '↑ Prev user message'}
               </Button>
             ) : showLastMessageJump ? (
-              <Button size="xs" variant="secondary" className="rounded-full shadow-sm" onClick={() => jumpToIndex(latestUserIndex, 'start')}>
+              <Button size="xs" variant="secondary" className="bot-jump rounded-full shadow-sm" onClick={() => jumpToIndex(latestUserIndex, 'start')}>
                 ↑ Jump to your last message
               </Button>
             ) : null}
@@ -1181,7 +1241,6 @@ function Transcript({
                 showQuestions={showQuestions}
                 expandToolCalls={expandToolCalls}
                 toolDisplay={toolDisplay}
-                showCost={showCost}
                 unread={unreadIds.has(message.id)}
                 onMarkRead={showUnreadControls ? markMessageRead : undefined}
                 onMarkUnread={canManageUnread && onMarkUnread ? markMessageUnread : undefined}
@@ -1253,7 +1312,12 @@ function Transcript({
                     activity && 'animate-pulse'
                   )}
                 />
-                {activity ? (
+                {compactionSession && onCompact ? (
+                  <ContextCompactionStatus key={seed} session={compactionSession} host={instanceLabel ?? 'Your computer'}
+                    onCompact={onCompact} turnBusy={busy || blocked} compacting={compacting}>
+                    {activity ? <ActivityLabel label={activity} since={activeSince} /> : botWaitingLabel}
+                  </ContextCompactionStatus>
+                ) : activity ? (
                   <span className="flex min-w-0 items-center gap-1.5">
                     {runningTool ? <Wrench className="size-3 flex-none" /> : null}
                     <ActivityLabel label={activity} since={activeSince} />

@@ -75,12 +75,10 @@ export const CopyAsMarkdown = ({ message }: { message: ChatMessage }) => (
 export const MessageFooter = ({
   message,
   showMetadata,
-  showCost = true,
   onReply,
 }: {
   message: ChatMessage;
   showMetadata: boolean;
-  showCost?: boolean;
   onReply?: (message: ChatMessage) => void;
 }) => {
   const duration =
@@ -92,12 +90,11 @@ export const MessageFooter = ({
       : null;
   const model = showMetadata ? modelLabel(message.model) : null;
   const cache = showMetadata ? cacheSummary(message.tokens) : null;
-  const tokens = message.tokens;
+  const tokens = showMetadata ? message.tokens : undefined;
   const tps = showMetadata ? tokensPerSecond(message) : null;
-  const cost = showMetadata && showCost && message.cost !== undefined ? message.cost : null;
   const rawReceived = showMetadata ? message.completedAt ?? message.createdAt : undefined;
   const received = rawReceived !== undefined && rawReceived > 0 ? rawReceived : undefined;
-  if (!model && !duration && !cache && tps === null && cost === null && received === undefined) {
+  if (!model && !duration && !tokens && tps === null && received === undefined) {
     return null;
   }
 
@@ -115,6 +112,12 @@ export const MessageFooter = ({
         </span>
       ) : null}
       {duration ? <span className="flex-none">· {duration}</span> : null}
+      {tokens ? (
+        <span className="tabular-nums" title="Input includes cached tokens. Reasoning is reported separately, not added to output.">
+          · {formatTokens(tokens.input + tokens.cacheRead + tokens.cacheWrite)} in · {formatTokens(tokens.output)} out
+          {tokens.reasoning ? ` · ${formatTokens(tokens.reasoning)} reasoning` : ''}
+        </span>
+      ) : null}
       {cache && tokens ? (
         <span
           className="flex flex-none items-center gap-0.5"
@@ -129,7 +132,6 @@ export const MessageFooter = ({
           · {tps >= 10 ? Math.round(tps) : tps.toFixed(1)} tok/s
         </span>
       ) : null}
-      {cost !== null ? <span className="flex-none">{`· ${formatCost(cost)}`}</span> : null}
       {received !== undefined ? <ReceivedTime timestamp={received} /> : null}
       {hasMarkdownToCopy(message) ? (
         <span

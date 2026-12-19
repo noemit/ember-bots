@@ -85,10 +85,10 @@ async function start(page: Page, baseURL: string, hosts: Instance[]) {
   };
 }
 
-const instancesButton = (page: Page) => page.getByRole('button', { name: 'Instances', exact: true });
+const instancesButton = (page: Page) => page.getByRole('button', { name: 'Computers', exact: true });
 const menuHost = (page: Page, label: string) => page.getByRole('menuitemcheckbox').filter({ hasText: label });
 async function openComparisonFromMenu(page: Page) {
-  await page.getByRole('menuitem', { name: 'Instance settings', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Computer settings', exact: true }).click();
   return page.getByRole('region', { name: 'Kiln updates', exact: true });
 }
 

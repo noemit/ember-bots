@@ -110,7 +110,7 @@ test('model scorecard appears in the existing model picker', async ({ page }) =>
 test('healthy instances become usable while a slow instance is still checking', async ({ page }) => {
   await page.goto('/?fixture=performance&noDock&slowInstance&legacy');
   await expect(page.getByRole('log').first().getByText('Synthetic message 9999', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Instances', exact: true }).click();
+  await page.getByRole('button', { name: 'Computers', exact: true }).click();
   await expect(page.getByRole('menuitemcheckbox').filter({ hasText: 'Studio (ssh)' })).toContainText('checking connection');
   await page.evaluate(() => window.emberFixture!.releaseSlowInstance());
   await expect(page.getByRole('menuitemcheckbox').filter({ hasText: 'Studio (ssh)' })).not.toContainText('checking connection');

@@ -169,6 +169,10 @@ export type ModelUsage = ReturnType<typeof summarizeModel> & {
   providerID: string;
   modelID: string;
   totalCost: number;
+  tokenCalls: number;
+  promptTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
   lastUsed: number;
   /** Call counts, most used first. '' is the model default / unknown effort. */
   variants: [string, number][];
@@ -194,13 +198,24 @@ export const summarizeUsage = (
     if (group) group.push(row);
     else groups.set(key, [row]);
   });
-  return [...groups.values()].map((group) => ({
-    ...summarizeModel(group),
-    providerID: group[0].providerID,
-    modelID: group[0].modelID,
-    totalCost: group.reduce((sum, row) => sum + (row.cost ?? 0), 0),
-    lastUsed: Math.max(...group.map((row) => row.completedAt)),
-    variants: countsOf(group.map((row) => row.variant ?? '')),
-    instances: countsOf(group.map((row) => row.instanceId)),
-  })).sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed);
+  return [...groups.values()].map((group) => {
+    let tokenCalls = 0, promptTokens = 0, outputTokens = 0, cacheReadTokens = 0;
+    for (const row of group) {
+      if (row.prompt === undefined || row.output === undefined) continue;
+      tokenCalls++;
+      promptTokens += row.prompt;
+      outputTokens += row.output;
+      cacheReadTokens += row.cacheRead ?? 0;
+    }
+    return {
+      ...summarizeModel(group),
+      providerID: group[0].providerID,
+      modelID: group[0].modelID,
+      totalCost: group.reduce((sum, row) => sum + (row.cost ?? 0), 0),
+      tokenCalls, promptTokens, outputTokens, cacheReadTokens,
+      lastUsed: Math.max(...group.map((row) => row.completedAt)),
+      variants: countsOf(group.map((row) => row.variant ?? '')),
+      instances: countsOf(group.map((row) => row.instanceId)),
+    };
+  }).sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed);
 };

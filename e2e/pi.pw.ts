@@ -16,13 +16,13 @@ test('the top bar has no Directory tab: names are registered, not browsed', asyn
   // there is nothing to go and look at.
   await expect(page.getByRole('group', { name: 'Views' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Bot directory/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Usage — model calls and reported cost' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Usage — model calls and tokens' })).toBeVisible();
 });
 
 test('the rail lists Hearth conversations and the top bar shows the instance', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Habit onboarding QA/ }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /Remote access hardening/ }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Instances', exact: true })).toContainText('1/1');
+  await expect(page.getByRole('button', { name: 'Computers', exact: true })).toContainText('1/1');
 });
 
 test('opening a conversation renders its pi transcript', async ({ page }) => {
@@ -239,16 +239,14 @@ test('a compaction the host accepts and does not perform says so', async ({ page
   await page.goto('/?compactNoop');
   await page.getByRole('button', { name: /Habit onboarding QA/ }).first().click();
   const column = page.locator('main[data-session-key="pi:hearth::10"]');
-  const meter = column.locator('button[data-context-meter]');
-  await expect(meter).toBeVisible();
-  await meter.click();
+  await column.getByRole('button', { name: 'View options' }).click();
+  await page.getByRole('menuitem', { name: 'Summarize earlier messages' }).click();
 
   // The notice is the app's own toast, next to the search button in the top bar.
   await expect(page.getByRole('status').filter({ hasText: /Nothing to compact/ })).toBeVisible({
     timeout: 10_000,
   });
-  // The transcript is untouched, and the meter is idle again rather than spinning for ever.
-  await expect(meter).toBeEnabled();
+  await expect(column.getByText(/Summarizing earlier messages|Summary saved/)).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
 
   // And the attempt is written down: the next "nothing happened" has to be answerable from a file,
@@ -259,14 +257,14 @@ test('a compaction the host accepts and does not perform says so', async ({ page
   expect(logged).toContain('session=10');
 });
 
-test('a compaction that runs keeps the meter spinning until its summary lands', async ({ page }) => {
+test('a manual summary reports running and then the confirmed receipt, briefly', async ({ page }) => {
   await page.getByRole('button', { name: /Habit onboarding QA/ }).first().click();
   const column = page.locator('main[data-session-key="pi:hearth::10"]');
-  const meter = column.locator('button[data-context-meter]');
-  await expect(meter).toBeVisible();
-  await meter.click();
-  await expect(column.getByRole('button', { name: 'Compacting context…' })).toBeVisible({ timeout: 10_000 });
-  await expect(column.getByRole('button', { name: 'Compacting context…' })).toHaveCount(0, { timeout: 15_000 });
+  await column.getByRole('button', { name: 'View options' }).click();
+  await page.getByRole('menuitem', { name: 'Summarize earlier messages' }).click();
+  await expect(column.getByText(/Summarizing earlier messages/)).toBeVisible();
+  await expect(column.getByText('Summary saved')).toBeVisible();
+  await expect(column.getByText('Summary saved')).toHaveCount(0);
 });
 
 test('a fast run of messages keeps the transcript at the end instead of stranding it', async ({ page }) => {
@@ -399,12 +397,10 @@ test('the eye menu toggles what the transcript shows, and stays open', async ({ 
 test('compacting stays visible while the compaction is in flight', async ({ page }) => {
   await page.getByRole('button', { name: /Remote access hardening/ }).first().click();
   const column = page.locator('main[data-session-key="pi:hearth::11"]');
-  const compact = column.getByRole('button', { name: /Click to compact/ });
-  await expect(compact).toBeVisible();
-  await compact.click();
-  // The meter stays compacting until the summary lands — not just for the HTTP request.
-  await expect(column.getByRole('button', { name: 'Compacting context…' })).toBeVisible({ timeout: 5_000 });
-  await expect(column.getByRole('button', { name: /Click to compact/ })).toBeVisible({ timeout: 10_000 });
+  await column.getByRole('button', { name: 'View options' }).click();
+  await page.getByRole('menuitem', { name: 'Summarize earlier messages' }).click();
+  await expect(column.getByText(/Summarizing earlier messages/)).toBeVisible();
+  await expect(column.getByText(/Summarizing earlier messages/)).toHaveCount(0, { timeout: 10_000 });
 });
 
 test('an answered question stays in the transcript as a Q&A record', async ({ page }) => {
@@ -423,16 +419,17 @@ test('an answered question stays in the transcript as a Q&A record', async ({ pa
   await expect(column.getByText(/You answered:/)).toBeVisible();
 });
 
-test('Settings → Machines/Containers manages Hearth endpoints', async ({ page }) => {
+test('Settings → Computers manages Hearth endpoints', async ({ page }) => {
   // The mock ships one endpoint; it is listed with its URL and status.
-  await page.getByRole('button', { name: 'Instances', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Instance settings/ }).click();
+  await page.getByRole('button', { name: 'Computers', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Computer settings/ }).click();
   const row = page.locator('[data-endpoint="pi:hearth"]');
   await expect(row).toBeVisible();
   await expect(row).toContainText('ember-harness (mock)');
   await expect(row).toContainText('http://127.0.0.1:3002');
 
   // Add a second endpoint.
+  await page.getByText('Connect another computer', { exact: true }).click();
   await page.getByRole('button', { name: 'On another computer or container' }).click();
   await page.getByLabel('Computer or container name').fill('Studio (test)');
   await page.getByLabel('Kiln URL').fill('http://127.0.0.1:3999');
@@ -484,18 +481,16 @@ test('a scheduled run is an ordinary session, marked with the plan that started 
   await expect(plan.getByRole('button', { name: 'Run Nightly brief now' })).toBeVisible();
 });
 
-test('a new bot is named from its first message, not given a number', async ({ page }) => {
+test('the first exchange gives a new bot the same task name in the chat and session list', async ({ page }) => {
   await page.getByRole('button', { name: 'New bot' }).first().click();
   await page.getByRole('button', { name: 'New bot project' }).waitFor();
   const composer = page.locator('textarea').first();
   await composer.fill('For context: the demo is tomorrow.\nPlease fix the flaky tailnet reconnect.');
   await composer.press('Enter');
 
-  // The subject survives naming, and the dock exposes the same identity as the conversation.
-  const column = page.locator('main[data-session-key]').first();
-  await expect(column).toBeVisible();
-  await expect(column.locator('header')).toContainText('Flaky tailnet reconnect');
-  await expect(page.locator('[data-active-chat]')).toContainText('Flaky tailnet reconnect');
+  const title = page.locator('main header[data-active=true]');
+  await expect(title).toContainText('Tailnet Reconnect Fixer');
+  await expect(page.locator('aside [data-selected=true] [data-session-title]')).toHaveText('Tailnet Reconnect Fixer');
 });
 
 test('closing every column keeps the rail available, and Sessions reopens a chat', async ({ page }) => {
@@ -556,10 +551,10 @@ test('the session list has three widths: mini, normal, wide', async ({ page }) =
   await page.screenshot({ path: '/tmp/ember-topbar-sidebar.png' });
 });
 
-test('the new-agent folder picker lists Hearth directories', async ({ page }) => {
+test('the new-agent folder picker starts with folders when there is no usage history', async ({ page }) => {
   await page.getByRole('button', { name: 'New bot' }).click();
   await page.getByRole('button', { name: 'New bot project' }).click();
-  await page.getByRole('button', { name: 'Browse folders on this host' }).click();
+  await expect(page.getByRole('heading', { name: 'Browse folders' })).toBeVisible();
   const habitFolder = page.getByRole('button', { name: 'Open folder /workspace/habit' });
   await expect(habitFolder).toBeVisible();
   await habitFolder.click();

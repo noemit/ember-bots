@@ -11,6 +11,7 @@ export type ModelUsageSummary = {
   providerID: string;
   modelID: string;
   calls: number;
+  tokenCalls: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -84,6 +85,7 @@ export async function computeHostUsage(
     providerID: string;
     modelID: string;
     calls: number;
+    tokenCalls: number;
     inputTokens: number;
     outputTokens: number;
     cacheReadTokens: number;
@@ -120,6 +122,7 @@ export async function computeHostUsage(
             providerID,
             modelID,
             calls: 0,
+            tokenCalls: 0,
             inputTokens: 0,
             outputTokens: 0,
             cacheReadTokens: 0,
@@ -138,6 +141,11 @@ export async function computeHostUsage(
         bucket.calls += 1;
         if (timestamp > bucket.lastUsedAt) bucket.lastUsedAt = timestamp;
 
+        // The totals alone cannot distinguish a reported zero from absent usage.
+        const usage = msg.usage;
+        if (usage && [usage.input, usage.output, usage.cacheRead, usage.cacheWrite].some(
+          (value) => typeof value === "number" && Number.isFinite(value) && value >= 0
+        )) bucket.tokenCalls += 1;
         const input = num(msg.usage?.input);
         const output = num(msg.usage?.output);
         const cacheRead = num(msg.usage?.cacheRead);
@@ -180,6 +188,7 @@ export async function computeHostUsage(
       providerID: bucket.providerID,
       modelID: bucket.modelID,
       calls: bucket.calls,
+      tokenCalls: bucket.tokenCalls,
       inputTokens: bucket.inputTokens,
       outputTokens: bucket.outputTokens,
       cacheReadTokens: bucket.cacheReadTokens,

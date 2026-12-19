@@ -22,7 +22,7 @@ const prepare = async (page: Page) => {
         const providers = label === 'Missing' ? [p('custom-local-destination', 'api_key', { hasCredential: false, source: 'missing', configIdentity: { ...binding, id: 'custom-local-destination' } }), p('custom-mismatch', 'api_key', { hasCredential: false, source: 'missing', configIdentity: { ...binding, id: 'custom-mismatch', name: 'Different API', baseUrl: 'https://different.example/v1' } })]
           : label === 'Existing' ? [p('new-generic-provider'), p('environment-provider', 'api_key', { source: 'environment', shareable: false })]
           : [p('new-generic-provider', 'api_key', { key: 'provider-secret-never-render' }), p('openai-codex', 'oauth', { experimental: true }), p('other-oauth', 'oauth', { shareable: false }), p('environment-provider', 'api_key', { source: 'environment', shareable: false }), p('custom-test', 'api_key', { configIdentity: binding }), p('custom-mismatch', 'api_key', { configIdentity: { ...binding, id: 'custom-mismatch', name: 'Different API' } })];
-        return reply({ apiKeys: ['new-generic-provider'], signIns: 3, peers: [], providers });
+        return reply({ apiKeys: ['new-generic-provider'], signIns: 3, peers: peers.map(({ id, label, url }) => ({ id, label, url })), providers });
       }
       if (path === '/alignment/connections') return reply({ peers });
       if (path === '/alignment/share') {
@@ -33,7 +33,7 @@ const prepare = async (page: Page) => {
     };
   });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
+  await page.getByRole('tab', { name: 'Computers', exact: true }).click();
   const alignment = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Align all my connections' }) });
   await alignment.getByRole('button', { name: 'Review', exact: true }).click();
   await alignment.getByRole('button', { name: 'Review connections', exact: true }).click();

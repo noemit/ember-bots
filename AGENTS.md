@@ -71,8 +71,9 @@ their existing names; archive references in the implementation notes below descr
   eligibility; ordinary navigation, Copy/Reply and explicit context-menu read commands remain available.
   Muting never hides approvals or pending questions. Legacy
   `readMarks.quiet` is migrated at the settings boundary and never advances reading automatically.
-- Unread navigation lives above the transcript: “New unread messages” jumps to the newest unread
-  finished reply without marking it. Multiple unread replies offer “Mark all as read”. Each reply's
+- Unread navigation cycles through finished replies, oldest first, without marking them. The
+  banner uses a light tint of the current bot's color and theme foreground for legibility.
+  Multiple unread replies offer “Mark all as read”. Each reply's
   `MessageReadButton` has a 44px hit area and immediate check/spin/fade confirmation (fade only for
   reduced motion). Read eligibility is shared with `unreadDigest`; live output is never marked early.
   Explicit read actions also show a conversation-scoped “Marked read” toast with Undo and a brief
@@ -317,7 +318,7 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   event summaries, bounded and de-duped by event id), `useSelectionComments` (watches the document
   selection inside one transcript and positions the comment bar over it; `Mod+Alt+C` opens its
   reply input, so the bar never needs a mouse).
-- `src/lib/` — `sessionNames` (offline extractive task/object phrases, never invented roles or folder-derived topics; vague prompts use New conversation). First completed substantive exchanges may refine once via `sessionRename` / `sessionRenameQueue`. Only `settings.taskTitleSeeds` enrols new-policy creations; legacy `automaticTitleSeeds` is deliberately ignored so installing an update cannot rename existing chats. Human edits end eligibility; title writes remain serialized and poll-guarded. Collisions append a number to the informative task. Tests cover plain objects, compound requests, entities, privacy and first-exchange boundaries), `useStableCallback` (pin a prop's identity for `React.memo` children),
+- `src/lib/` — `sessionNames` supplies provisional task phrases. `botNames` suggests a subject and role offline after the first substantive exchange via `sessionRenameQueue`; unrelated or weak evidence leaves the provisional title alone. Only new `settings.botTitleSeeds` enrol creations. Human edits end eligibility; writes remain serialized and poll-guarded. Short, filtered `botTopics` preserve search across renames. `useStableCallback` (pin a prop's identity for `React.memo` children),
   `messageSignature` (digest-based change detection for polls), `invalidation` (event → resource
   mapping and the coalescing `InvalidationQueue`), `projectGroups` (`buildRailEntries` grouping +
   `blobStripLayout`), `bulkArchive` (bulk-archive target selection), `workspace`, `clipboard`,
@@ -389,7 +390,7 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   attachable (send, queue and steer alike): `piInputContent` turns an attachment into a pi-ai
   content part, and anything that is not an image is refused by name since the agent reads those
   from its own workspace.
-  Endpoints are managed in Settings → Computers and Containers (`src/components/EndpointsSettings.tsx`
+  Endpoints are managed in Settings → Computers (`src/components/EndpointsSettings.tsx`
   + `src/lib/endpoints.ts`): add/edit/remove, masked tokens, a live status from the instance
   list, and a Test probe through `piRequest`. Values are user config in `settings.piEndpoints`
   — never code — so the feature is safe for a public repo; main resolves a just-added endpoint
@@ -444,20 +445,10 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   draft as a note. The header shows a stop button while the session is busy; pressing it marks the
   session idle at once and renders any in-flight step as `[step interrupted]` (`handleAbort` in
   App), then reconciles when Hearth's abort or its `run_end` event lands — a second press can't be
-  lost (the button is a spinner until then). A context-usage
-  cost badge beside the folder reads `crewCostState(crewCostOf(…))` (`src/lib/crewCost.ts`) — the
-  session's own ledger **plus every worker below it, at any depth** — because Hearth sums one
-  conversation's usage and a worker is another conversation: measured, a leader showed $1.07 while its
-  17 workers held $3.87. A `+` on the total means some turns in the family were unpriced (the tooltip
-  says it is a floor); nothing priced anywhere still reads "Cost unknown". The crew strip deliberately
-  shows no per-worker number.
-  ring (`ContextMeter.tsx`) shows the last turn's tokens against the selected model's window and
-  compacts the session on click (`POST /api/session/:id/compact`); while a compaction is in flight
-  it shows a "Compacting context…" spinner driven by the summary's `compacting` flag (not just the
-  request), so the pending state is visible until the summary lands. The host answers `202` even when
-  there is nothing to compact and then posts nothing at all, so `handleCompact` watches that flag
-  for ~2s and, if it never appears, says **Nothing to compact — the recent turns already fit**
-  (`src/lib/compaction.ts`, pure and tested). Every attempt also writes one line to
+  lost (the button is a spinner until then). Kiln owns automatic compaction. Show progress in
+  the bot activity line, never a threshold warning or a cost badge. Only a newly landed summary
+  earns a brief confirmation. View options offers manual summarization; acceptance alone does
+  not mean a summary was saved (`src/lib/compaction.ts`). Manual attempts write one line to
   `<userData>/ember-compact.log` (`electron/compactLog.ts`, mode 0600, bounded) with the outcome,
   whether the flag was ever seen, and the transcript's size either side. Beside it sits a `?` button
   (`Ask a side question`) that opens a one-line input to ask a side question (`POST /conversations/:id/btw`):
@@ -555,10 +546,9 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   `unsupported`), so the next outage warns, and an explicit reprobe clears it too (asking again is
   asking again), which is the only route back once the row is gone. A host reporting
   `unsupported` is never dismissable: that is a settings problem, not an outage. It offers Settings.
-  The safe-area-aware toast stack is independent of rail scrolling/width and mobile closure, capped
-  at 40dvh/24rem with internal scrolling, and below modal layers. When a visible conversation needs
-  a decision, its measured height reserves workspace clearance so approval/question controls stay
-  reachable; otherwise only the toast itself intercepts pointers. Polls do not rewrite its live text.
+  Connection notices stay above the workspace, independent of rail scrolling/width and mobile
+  closure. The stack reserves its own space (capped at 30dvh/15rem with internal scrolling) so
+  it cannot cover unread navigation or decisions. Polls do not rewrite its live text.
 - `src/components/ProjectCard.tsx` — a multi-session project: name, `+`, and a row of 48px
   mood-carrying blobs that shrink then overflow to `+N`. Every blob carries the session title
   beneath it as a two-line chip (hard-clipped, no ellipsis), so `blobStripLayout`
@@ -594,11 +584,9 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   `directoryEmptyCopy`) plus `resolveAgentName`, which governs a bare name resolving only when unique
   across hosts — the rule a cross-host `send` would rest on. `loadDirectory` in
   `api.ts` still reads `GET /directory` per host; nothing in the UI calls it today.
-- `src/components/ModelUsagePanel.tsx` — the **Usage** view: every model Ember has seen reply to,
-  across instances (calls, median time, throughput, provider-reported cost, reasoning levels, the
-  instance split), from `useModelStats`/`summarizeUsage`. A panel rendered in the main area, not a
-  dialog: `ModelUsageDialog` is gone. It counts single model turns, not whole tasks, and only sessions
-  Ember has loaded.
+- `src/components/ModelUsagePanel.tsx` — the **Usage** view counts model calls, not tasks.
+  Prefer Kiln `/usage` reports for each computer; fall back to local observations only where
+  no authoritative report is available. Show reported tokens, cache use, time and throughput.
 - `src/components/CommandPalette.tsx` — `Cmd/Ctrl+K` session/note search plus new-agent commands.
 - `src/components/ui/` — shadcn/ui primitives (Tailwind v4, `radix-ui`). Add more with
   `bunx --bun shadcn@latest add <name>`.
@@ -741,7 +729,7 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   answer, not a crash), and "Earlier output was dropped" when the host kept only the tail),
   session-named live activity line ("Habit onboarding QA · thinking", its title ellipsized, plain
   "Thinking" without one; suppressed until initial history resolves), per-message footer (model, duration,
-  cache read/write, output tok/s, provider cost when the API reports one, and a self-ticking
+  input/output tokens, cache read/write, output tok/s, reported reasoning and a self-ticking
   "x min ago" received time), a **Copy** control in the message's hover gutter at the card's top-right
   (hidden until the row is hovered or the control is focused) that copies the message's own
   **Markdown source** (`lib/messageMarkdown.ts` — fences stay fences; reasoning and tool calls are
@@ -1050,7 +1038,7 @@ live in `docs/usage.md`, `docs/instances.md` and `docs/development.md`.
 
 ## Instance alignment
 
-`InstanceAlignment.tsx` owns the explicit Settings → Computers and Containers connection review/apply flow.
+`InstanceAlignment.tsx` owns the explicit Settings → Computers connection review/apply flow.
 `ProviderSharing.tsx` shares the reviewed provider flow with Settings → Providers. Alignment is
 one-time and fill-only: imported connections preserve existing URLs/tokens; provider sharing chooses
 one source and explicit provider/destination pairs. Stored API keys are supported; Codex and

@@ -8,7 +8,6 @@ import type { AnnotationGuard } from '../lib/annotationNavigation';
 import { isAsyncQuestion, questionsForSupervisor } from '../lib/asyncQuestions';
 import type { DraftChanges } from '../lib/composerDrafts';
 import { isWorker, threadDescendants, threadRows, threadSourcesFor } from '../lib/crew';
-import type { CrewCostState } from '../lib/crewCost';
 import type { DelegatorChoices } from '../lib/delegatorModels';
 import { instanceMarkerColor } from '../lib/instanceMarker';
 import { effectiveInstanceDefaultModel } from '../lib/instanceDefaultModel';
@@ -67,7 +66,6 @@ export type SessionColumnSharedProps = {
   resolveDraftIdentity: (instanceId: string, directory: string) => AvatarIdentity;
   mentionNamesFor: Record<string, string[]>;
   crewWorkers: Map<string, Session[]>;
-  crewCostByKey: Map<string, CrewCostState>;
   workerKeys: Set<string>;
   quietKeys: Set<string>;
   repairHalts: Record<string, RepairHalt>;
@@ -168,7 +166,6 @@ export function SessionColumn({
   resolveDraftIdentity,
   mentionNamesFor,
   crewWorkers,
-  crewCostByKey,
   workerKeys,
   quietKeys,
   repairHalts,
@@ -400,7 +397,6 @@ export function SessionColumn({
         crew={crewWorkers.get(columnKey) ?? []}
         threadRows={threadRows(session, crewWorkers)}
         threadTargets={threadSourcesFor(session, crewWorkers, sessionsByInstance[session.instanceId] ?? [])}
-        crewCost={crewCostByKey.get(columnKey)}
         workerState={(worker) => states[sessionKey(worker)] ?? 'unknown'}
         workerAutoAcceptByKey={Object.fromEntries(
           threadDescendants(session, crewWorkers).map((worker) => [

@@ -1792,6 +1792,8 @@ export type PiHostUsageModel = {
   providerID: string;
   modelID: string;
   calls: number;
+  /** Older Kilns send totals but no count of calls reporting tokens. */
+  tokenCalls?: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;

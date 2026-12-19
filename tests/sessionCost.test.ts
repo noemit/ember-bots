@@ -60,26 +60,8 @@ describe('cost copy', () => {
   });
 });
 
-describe('the badge is wired to all three states', () => {
-  test('the old `cost > 0` gate is gone, so an unpriced ran session is not silent', () => {
-    // The badge used to be `typeof session?.cost === 'number' && session.cost > 0`, which is exactly
-    // the condition that hid the live unpriced case.
-    expect(chatView).not.toContain('session.cost > 0');
-    expect(chatView).toContain("costState.kind === 'priced'");
-    expect(chatView).toContain("costState.kind === 'unknown'");
-    expect(chatView).toContain('COST_UNKNOWN_LABEL');
-  });
-
-  test('"has run" comes from the transcript, not from the cost itself', () => {
-    expect(chatView).toContain('sessionCostState(session?.cost, messages.length > 0)');
-  });
-
-  test('an OpenChamber column draws no cost state at all', () => {
-    // Not `unknown`: that badge claims the host tried and reported nothing. This host has nothing to
-    // report, so the state is `none` and no badge is drawn.
-    expect(chatView).toContain('hostReportsCost(instance?.kind)');
-    expect(chatView).toContain("({ kind: 'none' } as const)");
-  });
+test('chat columns leave ledger data out of the conversation for every host', () => {
+  expect(chatView).not.toMatch(/COST_UNKNOWN_LABEL|crewCostLabel|session\.cost/);
 });
 
 /**

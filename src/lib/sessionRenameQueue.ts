@@ -1,6 +1,7 @@
 /** Pure eligibility and transcript evidence selection; persistence belongs to the caller. */
 import type { ChatMessage } from '../types';
 import { replyIsSubstantive, upgradedName } from './sessionRename';
+import { botName } from './botNames';
 
 export type RenameCandidate = {
   key: string;
@@ -57,6 +58,6 @@ export const isRenamable = (candidate: RenameCandidate): boolean =>
 
 /** Caller consumes the provisional mark after assessing substantive evidence, even for null. */
 export const renameFor = (candidate: RenameCandidate, reply: string | null, taken: readonly string[]): string | null => {
-  if (!isRenamable(candidate) || !reply) return null;
-  return upgradedName({ ...candidate, initialTitle: candidate.expectedTitle, reply, taken });
+  if (!isRenamable(candidate) || !reply || !replyIsSubstantive(reply)) return null;
+  return botName(candidate.request, reply, taken) ?? upgradedName({ ...candidate, initialTitle: candidate.expectedTitle, reply, taken });
 };

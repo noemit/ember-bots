@@ -3,7 +3,6 @@ import type { AutoAcceptPolicy, ModelList, ScheduledTask } from '../api';
 import { useUnreadDigests } from '../hooks/useUnreadDigests';
 import { isAsyncQuestion } from '../lib/asyncQuestions';
 import { crewByLeader, crewNeedsInputKeySet, isWorker, workerKeySet } from '../lib/crew';
-import { crewCostsByKey } from '../lib/crewCost';
 import { reconcileOutageDismissals, silentInstances } from '../lib/instanceHealth';
 import type { SessionMessageSummary } from '../lib/messageSummary';
 import { newSessionDirectoryPrefill, newSessionModelPrefill } from '../lib/newSessionDefaults';
@@ -12,7 +11,6 @@ import { projectUsageForHost } from '../lib/projectUsage';
 import { buildScheduledRuns, countUnseenScheduledRuns, scheduledReadSessions } from '../lib/scheduledView';
 import { instancesWithFreshStates, sessionStates } from '../lib/sessionState';
 import { notificationUnreadKeys } from '../lib/sessionUnread';
-import type { TranscriptCache } from '../lib/transcriptCache';
 import { startupNotice } from '../lib/transcriptStatus';
 import { parseSessionKey } from '../lib/workspace';
 import { sessionKey } from '../types';
@@ -53,7 +51,6 @@ type Options = {
   archiveConfirmKey: string | null;
   newSessionInstanceId: string | null;
   newSessionDirectory: string | null;
-  messageCacheRef: React.RefObject<TranscriptCache>;
 };
 
 /**
@@ -84,7 +81,6 @@ export function useSessionSelectors({
   archiveConfirmKey,
   newSessionInstanceId,
   newSessionDirectory,
-  messageCacheRef,
 }: Options) {
   // A coarse clock so an answer that is no longer being refreshed can age into `unknown` even when
   // every poll is failing: a failing poll changes no state, so nothing else would re-render.
@@ -326,37 +322,13 @@ export function useSessionSelectors({
     [knownIds, sessionsByInstance, hidden]
   );
 
-  /**
-   * Every known session, **workers included**.
-   *
-   * The rail hides workers, but their summaries are what the cost badge needs: a worker is a separate
-   * conversation with its own ledger, so a leader's own `cost` is only its own turns. This is the
-   * list the crew walk reads — not `allSessions`, which is deliberately worker-free.
-   */
+  /** Unlike the rail, crew and task lookups also need workers. */
   const everyKnownSession = React.useMemo(
     () =>
       Object.entries(sessionsByInstance)
         .filter(([instanceId]) => knownIds.has(instanceId) && !hidden.has(instanceId))
         .flatMap(([, list]) => list),
     [knownIds, sessionsByInstance, hidden]
-  );
-
-  /**
-   * What each session has actually cost, its crew included (`lib/crewCost`). Keyed by session, so a
-   * column can look its own up without walking the tree again on every render of the list.
-   */
-  const crewCostByKey = React.useMemo(
-    () =>
-      crewCostsByKey(
-        everyKnownSession,
-        (session) =>
-          // "Has this run at all?" — the summary's newest entry id answers it without a transcript read;
-          // a priced ledger or a cached transcript covers the instances that send no entry ids.
-          session.lastEntryId !== undefined ||
-          (typeof session.cost === 'number' && session.cost > 0) ||
-          (messageCacheRef.current.get(sessionKey(session))?.length ?? 0) > 0
-      ),
-    [everyKnownSession, messageCacheRef]
   );
 
   /**
@@ -594,6 +566,7 @@ export function useSessionSelectors({
         newSessionDirectory ??
         newSessionDirectoryPrefill(list, projectsByInstance[newSessionInstanceId] ?? [], defaults),
       model: newSessionModelPrefill(defaults),
+      instructionPreset: defaults.instructionPreset,
       bypass: defaults.bypass === true,
     };
   }, [newSessionInstanceId, newSessionDirectory, newSessionInstanceDefaults, sessionsByInstance, projectsByInstance]);
@@ -675,7 +648,6 @@ export function useSessionSelectors({
     everySession,
     allSessions,
     everyKnownSession,
-    crewCostByKey,
     silentInstancesList,
     allInstanceSessions,
     crewWorkers,

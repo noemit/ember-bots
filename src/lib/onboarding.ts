@@ -14,7 +14,7 @@ import { modelRefKey, type ModelRef, type ModelOption } from '../types';
 /** The steps, in the order they are drawn when every one applies. */
 export type OnboardingStepId = 'welcome' | 'connection' | 'token' | 'providers' | 'first-agent' | 'updates' | 'privacy';
 
-export type OnboardingSetupRole = 'primary' | 'connect-remote' | 'secondary';
+export type OnboardingSetupRole = 'primary' | 'secondary';
 
 export type OnboardingStep = {
   id: OnboardingStepId;
@@ -30,7 +30,7 @@ export type OnboardingStep = {
 
 export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
   { id: 'welcome', title: 'Welcome to Ember', summary: 'How you’ll use Ember here' },
-  { id: 'connection', title: 'Connect a computer', summary: 'Connect to another Ember machine', blocking: true },
+  { id: 'connection', title: 'Connect a computer', summary: 'Retry here or connect another computer', blocking: true },
   { id: 'token', title: 'Your token', summary: 'Password for connecting from another computer' },
   { id: 'providers', title: 'Choose an AI', summary: 'Sign in or add an API key' },
   { id: 'first-agent', title: 'Pick a workspace', summary: 'Choose a folder for your bots' },
@@ -83,8 +83,6 @@ export const stepsFor = (
     if (role === 'primary') {
       if (step.id === 'token') return false;
       if (step.id === 'connection') return !state.localReady && !state.remoteReady;
-    } else if (role === 'connect-remote') {
-      if (step.id === 'token') return false;
     } else if (role === 'secondary') {
       if (step.id === 'connection' && state.localReady) return false;
     }
@@ -128,13 +126,7 @@ export const stepStates = (state: OnboardingState, problem?: string | null): Rec
 export const firstIncompleteStep = (state: OnboardingState): OnboardingStepId =>
   state.localReady ? (state.remoteReady ? 'providers' : 'providers') : 'connection';
 
-/**
- * Whether the person can leave the wizard for the workspace.
- *
- * A blocking step that failed keeps the *guide* open on its own step, but never traps anyone: the
- * app behind the wizard works, and "Skip for now" is always available. This function only decides
- * whether the primary button says "Finish" or "Continue".
- */
+/** A connected computer lets setup proceed to model selection, not past it. */
 export const canFinish = (state: OnboardingState): boolean => state.localReady || state.remoteReady;
 
 /**
@@ -147,7 +139,7 @@ export const canFinish = (state: OnboardingState): boolean => state.localReady |
 export const workspaceHint = (root: string | null): string => {
   if (!root) return 'Each folder in here is a project — a place a bot can read, write and run things.';
   if (root === '/workspace') {
-    return 'Each folder in here is a project. On this machine the default is /workspace, the container mount.';
+    return 'Each folder in here is a project. On this computer the default is /workspace, the container mount.';
   }
   return `Each folder in here is a project. The default is ${root}; you can point it anywhere.`;
 };
@@ -156,8 +148,7 @@ export const workspaceHint = (root: string | null): string => {
 export const onboardingModelReady = (model: ModelRef | undefined, models: ModelOption[]): boolean =>
   Boolean(model && models.some((entry) => modelRefKey(entry) === modelRefKey(model)));
 
-/** Fresh setup requires a chosen default model before dismissing via Skip or Escape. */
-export const canDismissOnboarding = (startAtWelcome: boolean, modelReady: boolean): boolean =>
-  !startAtWelcome || modelReady;
+export const canDismissOnboarding = (fresh: boolean, modelReady: boolean, workspaceReady: boolean): boolean =>
+  !fresh || (modelReady && workspaceReady);
 
-export const OPENCODE_ONBOARDING_TIP = 'No provider account yet? You can sign in or sign up on OpenCode’s website, which may offer free models. Availability and pricing can change; not every model is free. Copy an API key from OpenCode, paste it into OpenCode Zen below and select Save, then choose a model.';
+export const FREE_MODEL_TIP = 'Create an OpenRouter API key, find OpenRouter below, paste the key and select Save key. Choose a model ending in :free. Request limits apply and availability can change. OpenCode’s free chat models require the OpenCode app.';

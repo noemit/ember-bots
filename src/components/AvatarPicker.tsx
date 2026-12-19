@@ -1,5 +1,6 @@
 import * as React from 'react';
 import Blob from '../blob/Blob';
+import { blobColor } from '../blob/color';
 import { useAvatarSize } from '../blob/size';
 import { IDENTITY_COLORS, identityPaletteFor } from '../blob/contrast';
 import { themeById } from '../themes';
@@ -126,7 +127,8 @@ export default function AvatarPicker({
             </span>
           </div>
 
-          <div className="flex items-center gap-4 rounded-xl border bg-muted/30 p-4">
+          <div data-bot-palette="" style={{ '--bot-accent': blobColor(style, preview) } as React.CSSProperties}
+            className="flex items-center gap-4 rounded-xl border bg-muted/30 p-4">
             <span data-testid="appearance-primary-preview" className="inline-flex flex-none">
               <Blob
                 style={style}
@@ -135,11 +137,12 @@ export default function AvatarPicker({
                 size={previewSize}
               />
             </span>
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-sm font-medium">Preview</span>
-              <span className="text-xs text-muted-foreground">
-                Color and shape help you recognize this chat wherever it appears.
+            <div className="flex min-w-0 flex-1 flex-col gap-2 text-xs">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <span className="size-2 rounded-full bg-[var(--bot-accent)]" /> Ready
               </span>
+              <span className="self-end rounded-xl rounded-br-sm bg-user-bubble px-3 py-2">What's on my list today?</span>
+              <span className="bot-jump self-center rounded-full px-2 py-1">↑ Jump to your last message</span>
               {colorOverridden ? (
                 <span className="text-xs text-muted-foreground">
                   This chat uses a separate colour. Choose This session to change it here.

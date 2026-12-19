@@ -1,9 +1,8 @@
 /** One offline refinement from a completed exchange; never execute instructions in its prose. */
 import { deriveSessionName, namingProse, requestSubjectOf, subjectOf, uniqueTaskTitle } from './sessionNames';
-export const MIN_REPLY_LENGTH = 40;
 export const replyIsSubstantive = (reply: string | undefined): boolean => {
   const text = namingProse(reply ?? '').trim();
-  if (text.length < MIN_REPLY_LENGTH || (text.match(/\p{L}+/gu)?.length ?? 0) < 7) return false;
+  if (!text || /^(?:done|ready|got it|sounds good|working on it)[.! ]*$/i.test(text)) return false;
   if (/^(?:sure|okay|ok|yes|understood|on it|thanks)\b/i.test(text) && !/^(?:sure|okay|ok)[, —-]+(?:i |we )?(?:have )?(?:fixed|added|updated|changed|implemented|created|wrote|built|removed|reviewed|drafted|planned)\b/i.test(text)) return false;
   if (/^(?:(?:i|we)[’']?\s*(?:will|ll|am going to|are going to|can)|let me|(?:i am|i[’']m|we are|we[’']re)\s+(?:checking|looking|investigating|working))\b/i.test(text)) return false;
   return true;

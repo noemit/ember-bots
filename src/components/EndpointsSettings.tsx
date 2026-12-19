@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ArrowUpCircle, Check, Copy, Trash2 } from 'lucide-react';
+import { ArrowUpCircle, Check, Copy, Plus, Trash2 } from 'lucide-react';
 import InstanceAlignment from './InstanceAlignment';
 import EndpointForm from './EndpointForm';
 import SshEndpointSetup from './SshEndpointSetup';
@@ -102,6 +102,7 @@ export default function EndpointsSettings({
   const [location, setLocation] = React.useState<'local' | 'remote' | 'ssh'>(() => initialEndpointLocation(endpoints));
   const [draft, setDraft] = React.useState<EndpointDraft>(empty);
   const [editing, setEditing] = React.useState<string | null>(null);
+  const connectionForm = React.useRef<HTMLDetailsElement>(null);
   const [removing, setRemoving] = React.useState<string | null>(initialRemovingId);
   const [removingInFlight, setRemovingInFlight] = React.useState<string | null>(null);
   const [updatingSshId, setUpdatingSshId] = React.useState<string | null>(null);
@@ -229,8 +230,19 @@ export default function EndpointsSettings({
     return `systemctl --user disable --now ember-kiln.service 2>/dev/null; rm -f "$HOME/.config/systemd/user/ember-kiln.service" "${bin}"`;
   };
   return <div className="flex flex-col gap-4">
-    <section aria-label="Add connection" className="flex flex-col gap-3">
-      <h3 className="text-sm font-medium">Add computer or container</h3>
+    {endpoints.some(e => e.id === BUILTIN_LOCAL_ENDPOINT_ID) ? <section aria-label="This computer" className="rounded-lg bg-muted/40 p-3">
+      <h3 className="text-sm font-medium">This computer</h3>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {instances.some(i => i.id === BUILTIN_LOCAL_ENDPOINT_ID && i.status === 'ready')
+          ? 'Running locally · Connected'
+          : 'The local engine is not connected. Check its status below.'}
+      </p>
+    </section> : null}
+    <details ref={connectionForm} open={onboarding || undefined}>
+      <summary className="flex cursor-pointer items-center gap-2 rounded-md py-2 text-sm font-medium text-highlight">
+        <Plus className="size-4" />{editing ? 'Edit connection' : 'Connect another computer'}
+      </summary>
+      <section aria-label="Add connection" className="mt-2 flex flex-col gap-3">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Where is Kiln running?">
         <Button size="sm" variant={location === 'local' ? 'secondary' : 'outline'} aria-pressed={location === 'local'} onClick={() => setLocation('local')}>On this computer</Button>
         <Button size="sm" variant={location === 'remote' ? 'secondary' : 'outline'} aria-pressed={location === 'remote'} onClick={() => setLocation('remote')}>On another computer or container</Button>
@@ -262,10 +274,11 @@ export default function EndpointsSettings({
           {results.draft && <p role="status" className="text-xs">{results.draft}</p>}
         </>}
       </>}
-    </section>
-    {endpoints.length > 0 && <section aria-label="Machines/Containers" className="flex flex-col gap-2 border-t pt-3">
-      <h3 className="text-xs font-medium">Machines/Containers</h3>
-      {endpoints.map(endpoint => {
+      </section>
+    </details>
+    {endpoints.some(canRemoveEndpoint) && <section aria-label="Computers" className="flex flex-col gap-2 border-t pt-3">
+      <h3 className="text-xs font-medium">Other computers</h3>
+      {endpoints.filter(canRemoveEndpoint).map(endpoint => {
         const instance = instances.find(i => i.id === endpoint.id);
         const updateOlder = Boolean(endpoint.ssh && canSsh && instance && kilnUpdateState(instance) === 'older');
         return <div data-endpoint={endpoint.id} key={endpoint.id} className="rounded-lg border p-3 text-xs">
@@ -278,7 +291,17 @@ export default function EndpointsSettings({
                 {updatingSshId === endpoint.id ? 'Updating via SSH…' : 'Update via SSH'}
               </Button>
             ) : null}
-            <Button size="xs" variant="ghost" disabled={saving || removingInFlight !== null} onClick={() => { setRemoving(null); setRemoveError(''); changeDraft(endpoint); setEditing(endpoint.id); setLocation('remote'); }}>Edit {endpoint.label}</Button>
+            <Button size="xs" variant="ghost" disabled={saving || removingInFlight !== null} onClick={() => {
+              setRemoving(null);
+              setRemoveError('');
+              changeDraft(endpoint);
+              setEditing(endpoint.id);
+              setLocation('remote');
+              if (connectionForm.current) {
+                connectionForm.current.open = true;
+                connectionForm.current.scrollIntoView({ block: 'nearest' });
+              }
+            }}>Edit {endpoint.label}</Button>
             {canRemoveEndpoint(endpoint) && (
               <Button
                 size="xs"
@@ -363,7 +386,7 @@ export default function EndpointsSettings({
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
         <div>
           <p className="font-medium">Run Ember on this computer</p>
-          <p className="text-muted-foreground">Turn off if you only connect to remote machines.</p>
+          <p className="text-muted-foreground">Turn off if your bots only run on other computers.</p>
         </div>
         <Button
           size="sm"

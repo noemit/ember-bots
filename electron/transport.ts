@@ -816,6 +816,7 @@ export type DelegatorModels = {
 };
 
 export type InstanceDefaults = {
+  instructionPreset?: 'classic' | 'delegator';
   /** User-chosen parent folder for discovering projects on this instance. */
   workspaceDirectory?: string;
   directory?: string;
@@ -891,6 +892,8 @@ export const parseInstanceDefaults = (value: unknown): Record<string, InstanceDe
       ? entry.preferredProvider
       : undefined;
     defaults[instanceId] = {
+      ...(entry.instructionPreset === 'classic' || entry.instructionPreset === 'delegator'
+        ? { instructionPreset: entry.instructionPreset } : {}),
       ...(typeof entry.workspaceDirectory === 'string' && entry.workspaceDirectory.trim() && entry.workspaceDirectory.length <= 4096
         ? { workspaceDirectory: entry.workspaceDirectory.trim() } : {}),
       directory: typeof entry.directory === 'string' && entry.directory ? entry.directory : undefined,
@@ -962,8 +965,9 @@ export type EmberSettings = {
   readSince?: number;
   /** Sessions whose unread messages should not raise notification indicators. */
   mutedSessions?: string[];
-  /** Plain-task policy creation seeds awaiting their first exchange. Never migrate legacy automaticTitleSeeds. */
-  taskTitleSeeds?: Record<string, string>;
+  /** New bot identities only. Never enroll older automaticTitleSeeds or taskTitleSeeds. */
+  botTitleSeeds?: Record<string, string>;
+  botTopics?: Record<string, string>;
   /** Manually snoozed session keys (`instance::session`); independent of hide, mute and read state. */
   snoozedSessions: string[];
   composerDrafts: Record<string, StoredComposerDraft>;

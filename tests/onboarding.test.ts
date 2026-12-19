@@ -3,7 +3,7 @@ import {
   canDismissOnboarding,
   canFinish,
   onboardingModelReady,
-  OPENCODE_ONBOARDING_TIP,
+  FREE_MODEL_TIP,
   firstIncompleteStep,
   isCompactStep,
   needsOnboarding,
@@ -72,7 +72,6 @@ describe('which steps to draw', () => {
     const remote = world({ remoteReady: true });
     expect(stepsFor(remote, false).some(step => step.id === 'updates')).toBe(false);
     expect(stepsFor(remote, true).map(step => step.id)).toEqual(['welcome', 'providers', 'first-agent', 'updates', 'privacy']);
-    expect(stepsFor(remote, true, 'connect-remote').map(step => step.id)).toEqual(['welcome', 'connection', 'providers', 'first-agent', 'updates', 'privacy']);
     expect(stepsFor(world({ localReady: true }), true, 'secondary').map(step => step.id)).toEqual(['welcome', 'token', 'providers', 'first-agent', 'updates', 'privacy']);
   });
 
@@ -159,18 +158,16 @@ describe('explicit onboarding model choice', () => {
     expect(onboardingModelReady({ providerID: 'other', modelID: 'chosen' }, offeredModels)).toBe(false);
   });
   test('the optional tip describes the key flow and qualifies free availability', () => {
-    expect(OPENCODE_ONBOARDING_TIP).toMatch(/No provider account/i);
-    expect(OPENCODE_ONBOARDING_TIP).toMatch(/sign in or sign up.*OpenCode/);
-    expect(OPENCODE_ONBOARDING_TIP).toMatch(/may offer free/);
-    expect(OPENCODE_ONBOARDING_TIP).toMatch(/not every model is free/);
-    expect(OPENCODE_ONBOARDING_TIP).toMatch(/API key.*paste.*OpenCode Zen.*Save/);
-    expect(OPENCODE_ONBOARDING_TIP).not.toMatch(/!|undefined|null|OAuth/);
+    expect(FREE_MODEL_TIP).toMatch(/OpenRouter API key.*paste.*Save/);
+    expect(FREE_MODEL_TIP).toMatch(/:free.*limits.*availability/i);
+    expect(FREE_MODEL_TIP).toMatch(/OpenCode.*require/i);
+    expect(FREE_MODEL_TIP).not.toMatch(/!|undefined|null|OAuth/);
   });
-  test('fresh setup requires a chosen model before Skip or Escape can dismiss', () => {
-    expect(canDismissOnboarding(true, false)).toBe(false);
-    expect(canDismissOnboarding(true, true)).toBe(true);
-    expect(canDismissOnboarding(false, false)).toBe(true);
-    expect(canDismissOnboarding(false, true)).toBe(true);
+  test('only fresh setup requires both choices before Skip or Escape can dismiss', () => {
+    expect(canDismissOnboarding(true, false, true)).toBe(false);
+    expect(canDismissOnboarding(true, true, false)).toBe(false);
+    expect(canDismissOnboarding(true, true, true)).toBe(true);
+    expect(canDismissOnboarding(false, false, false)).toBe(true);
   });
 });
 

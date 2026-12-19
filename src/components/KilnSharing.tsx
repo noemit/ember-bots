@@ -45,7 +45,7 @@ export default function KilnSharing() {
         {status.state === 'ready' && !details && <Button size="sm" variant="outline" disabled={busy} onClick={() => void reveal()}>Reveal connection details</Button>}
       </div>}
       {status?.state === 'ready' && details && <div className="flex flex-col gap-2 rounded bg-muted p-2">
-        <p>In the other Ember, open Settings → Machines/Containers, choose On another computer or container, and enter these details. The token grants full control of this Kiln.</p>
+        <p>In the other Ember, open Settings → Computers, choose On another computer or container, and enter these details. The token grants full control of this Kiln.</p>
         <label>Remote Kiln URL<input aria-label="Shared Kiln URL" readOnly value={details.url} className="mt-1 w-full rounded border bg-background p-2" /></label>
         <label>Bearer token<SecretInput aria-label="Shared Kiln bearer token" readOnly value={details.token} className="mt-1 w-full rounded border bg-background p-2" /></label>
         <div className="flex gap-2"><Button size="xs" variant="outline" onClick={async () => setNotice(await copyText(details.url) ? 'Kiln URL copied.' : 'Ember could not copy the URL. Select the URL above and copy it manually.')}>Copy Kiln URL</Button><Button size="xs" variant="outline" onClick={async () => setNotice(await copyText(details.token) ? 'Bearer token copied. Keep it private.' : 'Ember could not copy the token. Try copying again.')}>Copy bearer token</Button><Button size="xs" variant="ghost" onClick={() => setDetails(null)}>Hide details</Button></div>

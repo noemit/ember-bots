@@ -2,7 +2,7 @@ import { useAvatarSize } from '../blob/size';
 import ProcessIndicator from './ProcessIndicator';
 import * as React from 'react';
 import { motion } from 'motion/react';
-import { AlarmClock, AlarmClockOff, Eye, Bell, BellOff, CalendarClock, CheckCheck, Loader2, Palette, Play, Plus, RefreshCw, Sparkles, EyeOff } from 'lucide-react';
+import { AlarmClock, AlarmClockOff, Eye, Bell, BellOff, CalendarClock, CheckCheck, Loader2, Palette, Pencil, Play, Plus, RefreshCw, Sparkles, EyeOff } from 'lucide-react';
 import Blob from '../blob/Blob';
 import ProjectCleanupMenu from './ProjectCleanupMenu';
 import RailDescription from './RailDescription';
@@ -27,6 +27,7 @@ export { RelativeTime } from './RailDescription';
 const spring = { type: 'spring', stiffness: 420, damping: 34, mass: 0.8 } as const;
 
 export type SessionRowProps = {
+  hasDraft?: boolean;
   session: Session;
   onArchiveMany?: (sessions: Session[]) => void;
   instanceLabel: string | undefined;
@@ -182,6 +183,7 @@ const SessionRow = React.memo(function SessionRow({
   session,
   onArchiveMany,
   instanceLabel,
+  hasDraft,
   projectName,
   preview,
   selected,
@@ -223,7 +225,7 @@ const SessionRow = React.memo(function SessionRow({
   const archiveLabel = archived ? 'Unhide session' : 'Hide session';
   const archiveBusyLabel = archived ? 'Unhiding…' : 'Hiding…';
   const ArchiveIcon = archived ? Eye : EyeOff;
-  const actionsAlwaysVisible = Boolean(archiving || scheduledRunning);
+  const actionsAlwaysVisible = Boolean(archived || archiving || scheduledRunning);
   const rowTooltip = [title, session.directory || projectName, instanceLabel].filter(Boolean).join(' · ');
 
   return (
@@ -279,6 +281,7 @@ const SessionRow = React.memo(function SessionRow({
                   ) : <RailFolder name={projectName} path={session.directory} />}
                 </div>
                 <div data-rail-title-row="" className="flex min-w-0 items-baseline gap-2">
+                  {hasDraft ? <Pencil aria-label="Unsent draft" className="size-3 flex-none text-muted-foreground" /> : null}
                   {snoozed ? <span className="flex-none text-[10px] text-muted-foreground">Snoozed</span> : null}
                   {/* A run the scheduler started is an ordinary session; this mark is the only thing
                       that says so, and the tooltip names the task so it can be found in the rail's

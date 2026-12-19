@@ -59,7 +59,7 @@ test('Questions send once, keep uncertain drafts and append independent context 
   const latest = await page.evaluate(() => (window as unknown as { questionMutationCalls: Array<{ path: string; body: { requestId: string } }> }).questionMutationCalls);
   expect(latest.at(-1)?.path).toBe('/questions/81/nested%3Adecision/context');
   expect(latest.at(-1)?.body.requestId).not.toBe(calls[0].body.requestId);
-  await nested.getByRole('button', { name: 'Go to question' }).click();
+  await nested.getByRole('button', { name: 'Go to chat' }).click();
   const dialog = page.getByTestId('thread-session-modal');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Keep the migration backup?');
@@ -68,8 +68,8 @@ test('Questions send once, keep uncertain drafts and append independent context 
   await page.keyboard.press('Escape');
   await expect(composer).toHaveValue('Keep my working draft');
   const own = panel.locator('article').filter({ hasText: 'Keep the rollout gradual?' });
-  await own.getByRole('button', { name: 'Withdraw question', exact: true }).click();
-  await expect(own).toContainText('withdrawn');
+  await own.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await expect(own).toContainText(/dismissed/i);
 });
 
 test('Questions own source opens its canonical message, not a fabricated target', async ({ page }) => {
@@ -79,7 +79,7 @@ test('Questions own source opens its canonical message, not a fabricated target'
   const tab = leader.getByRole('tab', { name: /Questions/ });
   if (await tab.getAttribute('aria-expanded') !== 'true') await tab.click();
   const own = leader.getByRole('tabpanel', { name: /Questions/ }).locator('article').filter({ hasText: 'Keep the rollout gradual?' });
-  await own.getByRole('button', { name: 'Go to question' }).click();
+  await own.getByRole('button', { name: /Keep the rollout gradual/ }).click();
   await expect(leader.locator('[data-message-id="e91"]')).toBeVisible();
   await expect(leader.locator('[data-message-id="e91"]')).toHaveAttribute('data-highlighted', 'true');
 });
@@ -180,7 +180,7 @@ test('a late original-answer response cannot erase the next context draft after 
   await expect(answerComposer.getByRole('button', { name: 'Send answer', exact: true })).toBeEnabled();
 });
 
-test('Spec Q answer mode keeps single composer, detaches child dock, preserves drafts across tabs, and returns via Escape', async ({ page }) => {
+test('answer mode keeps a single composer and preserves drafts across tasks, tabs and Escape', async ({ page }) => {
   await page.goto('/?fixture=async-questions');
   await page.getByRole('button', { name: /Crew: auth refactor/ }).first().click();
   const leader = page.locator('main[data-session-key="pi:hearth::16"]');
@@ -195,19 +195,14 @@ test('Spec Q answer mode keeps single composer, detaches child dock, preserves d
   await expect(answerComposer).toBeVisible();
   await expect(leader.locator('textarea')).toHaveCount(1);
   await expect(answerComposer).toContainText('Answer for this conversation');
-  await expect(page.locator('[data-active-chat]')).toBeVisible();
+  await expect(answerComposer.getByRole('textbox')).toBeInViewport();
 
-  // Dock height stays well under 38dvh when answering on desktop.
-  const dockBox = await page.locator('[data-active-chat]').boundingBox();
-  const viewport = page.viewportSize()!;
-  expect(dockBox!.height).toBeLessThan(viewport.height * 0.38);
-
-  // Page to child task question -> LeftRail dock detaches cleanly and provenance updates.
+  // Page to the child task without switching the active chat.
   await expect(answerComposer).toContainText('1 / 2');
   await answerComposer.getByRole('button', { name: 'Next question', exact: true }).click();
   await expect(answerComposer).toContainText('2 / 2');
   await expect(answerComposer).toContainText('Answer for task · Backup audit');
-  await expect(page.locator('[data-active-chat]')).toHaveCount(0);
+  await expect(leader).toBeVisible();
 
   // Combined choice + long note > 32 chars works cleanly and survives tab switching.
   await answerComposer.getByRole('button', { name: 'Keep', exact: true }).click();
@@ -215,7 +210,7 @@ test('Spec Q answer mode keeps single composer, detaches child dock, preserves d
   await answerComposer.getByRole('textbox', { name: 'Add a note' }).fill(note);
   await leader.getByRole('tab', { name: /Tasks/ }).click();
   await expect(chatInput).toHaveValue('Draft stays intact');
-  await expect(page.locator('[data-active-chat]')).toBeVisible();
+  await expect(chatInput).toBeInViewport();
 
   await tab.click();
   await expect(answerComposer.getByRole('button', { name: 'Keep', exact: true })).toHaveAttribute('aria-pressed', 'true');

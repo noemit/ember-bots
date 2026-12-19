@@ -6,7 +6,7 @@ for (const width of [1440, 390]) {
     await page.goto('/?noDock');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-    const names = ['Providers', 'Machines/Containers', 'Appearance', 'Conversations', 'Remote access'];
+    const names = ['Providers', 'Computers', 'Appearance', 'Conversations', 'Remote access'];
     await expect(dialog.getByRole('tab', { name: 'Providers', exact: true })).toHaveAttribute('aria-selected', 'true');
     for (const name of names) {
       await dialog.getByRole('tab', { name, exact: true }).click();
@@ -37,7 +37,7 @@ for (const width of [1440, 390]) {
 }
 
 
-test('Conversations exposes the real host-owned 70k/5k compaction settings', async ({ page }) => {
+test('Conversations starts with the host retention default and accepts an explicit 70k/5k preference', async ({ page }) => {
   await page.goto('/?noDock');
   await page.waitForFunction(() => Boolean(window.ember?.piRequest));
   await page.evaluate(() => {
@@ -52,7 +52,8 @@ test('Conversations exposes the real host-owned 70k/5k compaction settings', asy
   await page.getByRole('tab', { name: 'Conversations', exact: true }).click();
   const area = page.getByRole('region', { name: 'Context & compaction', exact: true });
   await expect(area.getByLabel('Compact at tokens', { exact: true })).toHaveValue('70000');
-  await expect(area.getByLabel('Keep recent tokens', { exact: true })).toHaveValue('5000');
+  await expect(area.getByLabel('Keep recent tokens', { exact: true })).toHaveValue('20000');
+  await area.getByLabel('Keep recent tokens', { exact: true }).fill('5000');
   await area.getByRole('button', { name: 'Save compaction settings', exact: true }).click();
   await expect(area.getByRole('status')).toContainText('Saved on');
   await expect(area.getByRole('button', { name: 'Reset to defaults', exact: true })).toBeEnabled();

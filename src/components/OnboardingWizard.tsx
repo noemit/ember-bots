@@ -8,12 +8,11 @@ import OnboardingUpdates from './OnboardingUpdates';
 import { useDesktopUpdateSnapshot } from '../hooks/useDesktopUpdateSnapshot';
 import Blob from '../blob/Blob';
 import { blobColor } from '../blob/color';
-import { MoodBadge } from '../blob/overlays';
-import { randomId } from '@/lib/randomId';
-import type { PiProviderInfo } from '../piApi';
+import { piLoadDirectories, type PiProviderInfo } from '../piApi';
+import type { ModelList } from '../api';
 import LocalTokenSettings from './LocalTokenSettings';
 import ProvidersSettings from './ProvidersSettings';
-import ProjectPicker from './ProjectPicker';
+import ProjectPicker, { directoryName } from './ProjectPicker';
 import { withInstanceDefaultModel } from '@/lib/instanceDefaultModel';
 import { cn } from '@/lib/utils';
 import { groupOnboardingModels } from '@/lib/onboardingModels';
@@ -21,7 +20,7 @@ import {
   canDismissOnboarding,
   canFinish,
   onboardingModelReady,
-  OPENCODE_ONBOARDING_TIP,
+  FREE_MODEL_TIP,
   isCompactStep,
   stepStates,
   stepsFor,
@@ -31,7 +30,7 @@ import {
   type OnboardingStepId,
 } from '@/lib/onboarding';
 import { modelRefKey } from '../types';
-import type { EmberSettings, EmberSettingsPatch, InstanceDefaults, ModelOption, Instance, LocalHarnessToken, PiEndpoint } from '../types';
+import type { EmberSettings, EmberSettingsPatch, InstanceDefaults, Instance, LocalHarnessToken, PiEndpoint } from '../types';
 
 type Props = {
   open: boolean;
@@ -40,7 +39,7 @@ type Props = {
   state: OnboardingState;
   projectUsageByInstance?: Record<string, ProjectUsage[]>;
   instanceDefaults: Record<string, InstanceDefaults>;
-  models: ModelOption[];
+  modelsByInstance: Record<string, ModelList>;
   onRefreshModels: (instanceId: string, options?: { upstream?: boolean; providers?: readonly string[] }) => void;
   /** The sentence from `localHarnessNotice` when the local host did not start. */
   localProblem: string | null;
@@ -77,9 +76,8 @@ const stepIcon = (id: OnboardingStepId) => {
 /**
  * The first-run guide.
  *
- * A full-window surface rather than a dialog over Home, because a dialog over an empty Home reads
- * as an error to clear. Existing installs can dismiss from every step (Esc included): the app behind it
- * works. Fresh setup requires a model choice before dismissal so it cannot silently adopt a host fallback.
+ * Existing installs can dismiss from every step. Fresh setup requires a model and a confirmed
+ * workspace on the same computer, including when leaving through Escape.
  *
  * Adaptive by design — see `lib/onboarding.ts` for the decisions. A person connected to one
  * computer never sees the container instructions, and the token step shrinks to a line.
@@ -88,10 +86,10 @@ export default function OnboardingWizard({
   open,
   startAtWelcome = false,
   updateCheckConsent,
-  state,
+  state: initialState,
   instanceDefaults = {},
   projectUsageByInstance,
-  models,
+  modelsByInstance,
   onRefreshModels,
   localProblem,
   instances,
@@ -105,21 +103,27 @@ export default function OnboardingWizard({
   initialStepOverride,
 }: Props) {
   const { supportsChecks } = useDesktopUpdateSnapshot();
+  const [selectedComputer, setSelectedComputer] = React.useState<string>();
+  const target = selectedComputer && endpoints.some(endpoint => endpoint.id === selectedComputer)
+    ? selectedComputer : initialState.targetInstanceId;
+  const state = { ...initialState, targetInstanceId: target };
+  const models = React.useMemo(() => modelsByInstance[target ?? '']?.models ?? [], [modelsByInstance, target]);
   const [setupRole, setSetupRole] = React.useState<OnboardingSetupRole>('primary');
   const steps = stepsFor(state, supportsChecks, setupRole);
-  const initialStep: OnboardingStepId = initialStepOverride ?? (startAtWelcome ? 'welcome' : state.localReady ? 'providers' : 'connection');
+  const initialStep: OnboardingStepId = initialStepOverride ?? (startAtWelcome ? 'welcome' : target ? 'providers' : 'connection');
   const [active, setActive] = React.useState<OnboardingStepId>(initialStep);
   const [retrying, setRetrying] = React.useState(false);
   const returnFocus = React.useRef<HTMLElement | null>(null);
   const activeStepButton = React.useRef<HTMLButtonElement | null>(null);
   const marks = stepStates(state, localProblem);
-  const target = state.targetInstanceId;
   const [projectChoice, setProjectChoice] = React.useState<{ instanceId: string | null; directory: string }>({ instanceId: null, directory: '' });
   const project = projectChoice.instanceId === target ? projectChoice.directory : '';
   const setProject = (directory: string) => setProjectChoice({ instanceId: target, directory });
   const defaultModel = target ? instanceDefaults[target]?.model : undefined;
   const [providerCatalog, setProviderCatalog] = React.useState<{ id: string; providers: PiProviderInfo[] } | null>(null);
   const targetInstance = instances.find((instance) => instance.id === target);
+  const kind = targetInstance?.kind;
+  const ready = targetInstance?.status === 'ready';
   const activeCatalog = target && providerCatalog?.id === target ? providerCatalog.providers : null;
   const groupedModels = React.useMemo(
     () => groupOnboardingModels(models, activeCatalog, targetInstance?.kind === 'pi'),
@@ -129,15 +133,49 @@ export default function OnboardingWizard({
     () => groupedModels.flatMap((group) => group.models),
     [groupedModels]
   );
-  const providersReady = Boolean(target && (
+  const providersReady = Boolean(target && targetInstance?.status === 'ready' && (
     (providerCatalog?.id === target && providerCatalog.providers.some((provider) => provider.credential || provider.envVar || provider.custom)) ||
     models.some((model) => model.providerID === 'ollama' || model.providerID === 'lmstudio') ||
     targetInstance?.kind !== 'pi'
   ));
-  const modelReady = providersReady && onboardingModelReady(defaultModel, visibleModels.length > 0 ? visibleModels : models);
-  const canDismiss = canDismissOnboarding(startAtWelcome, modelReady);
+  const modelReady = providersReady && onboardingModelReady(defaultModel, visibleModels);
+  const workspace = target ? instanceDefaults[target]?.workspaceDirectory : undefined;
+  const [location, setLocation] = React.useState<{ id: string; saved?: string; folder?: string }>();
+  const checked = location && location.id === target && location.saved === workspace ? location : undefined;
+  const folder = checked?.folder;
+  const workspaceReady = Boolean(folder && workspace === folder);
+  const canDismiss = canDismissOnboarding(startAtWelcome, modelReady, workspaceReady);
+  const [saving, setSaving] = React.useState(false);
+  const [saveFailed, setSaveFailed] = React.useState(false);
+  const [catalogOpen, setCatalogOpen] = React.useState(false);
+  const [editingModel, setEditingModel] = React.useState(false);
+  const modelSelect = React.useRef<HTMLSelectElement>(null);
+  const showModel = providersReady && (!modelReady || editingModel);
+  React.useEffect(() => {
+    if (active === 'providers' && showModel) {
+      modelSelect.current?.focus({ preventScroll: true });
+      modelSelect.current?.parentElement?.scrollIntoView({ block: 'start' });
+    }
+  }, [active, showModel, target]);
+  React.useEffect(() => {
+    if (active !== 'first-agent' || !target || !ready || checked) return;
+    let current = true;
+    const suggest = async () => {
+      if (kind !== 'pi') return workspace;
+      if (!workspace && target === 'pi:local' && window.ember.suggestWorkspace) {
+        return (await window.ember.suggestWorkspace()) ?? undefined;
+      }
+      const listing = await piLoadDirectories(target, workspace, workspace ? 'computer' : 'workspace');
+      return listing?.path ? workspace || listing.path : undefined;
+    };
+    void suggest().catch(() => undefined).then(folder => {
+      if (current) setLocation({ id: target, saved: workspace, folder });
+    });
+    return () => { current = false; };
+  }, [active, target, kind, ready, workspace, checked]);
   if (updateCheckConsent === 'allowed' || updateCheckConsent === 'declined') marks.updates = { kind: 'done' };
   if (modelReady) marks.providers = { kind: 'done' };
+  if (workspaceReady) marks['first-agent'] = { kind: 'done' };
 
   const hasOpened = React.useRef(false);
   React.useEffect(() => {
@@ -157,16 +195,31 @@ export default function OnboardingWizard({
   const index = Math.max(0, steps.findIndex((step) => step.id === active));
   const step = steps[index] ?? steps[0];
   const last = index === steps.length - 1;
-  const next = () => {
-    const following = steps[index + 1];
-    if (following) setActive(following.id);
-    else onDismiss();
+  const allowed = (id: OnboardingStepId) => {
+    if (id === 'welcome' || id === 'connection' || id === 'token') return true;
+    if (id === 'providers') return canFinish(state);
+    if (id === 'first-agent') return modelReady;
+    return modelReady && workspaceReady;
   };
-
-  const finish = () => {
-    const workspace = target ? instanceDefaults[target]?.workspaceDirectory : undefined;
-    if (target && workspace && modelReady) onStartAgent({ instanceId: target, directory: project || workspace });
-    else onDismiss();
+  const choosingFolder = step.id === 'first-agent';
+  const following = steps[index + 1];
+  const canAdvance = !saving && (choosingFolder ? modelReady && !!folder :
+    following ? allowed(following.id) : modelReady && workspaceReady);
+  const next = async () => {
+    if (!canAdvance) return;
+    if (choosingFolder && target && folder && !workspaceReady) {
+      setSaving(true);
+      setSaveFailed(false);
+      try {
+        await onChange({ instanceDefaults: { ...instanceDefaults, [target]: { ...instanceDefaults[target], workspaceDirectory: folder } } });
+        setLocation({ id: target, saved: folder, folder });
+      } catch {
+        setSaveFailed(true);
+        return;
+      } finally { setSaving(false); }
+    }
+    if (following) setActive(following.id);
+    else if (target && workspace && modelReady && workspaceReady) onStartAgent({ instanceId: target, directory: project || workspace });
   };
 
   const retry = async () => {
@@ -229,7 +282,7 @@ export default function OnboardingWizard({
               <span className="text-base text-muted-foreground">
                 Step {index + 1} of {steps.length}
               </span>
-              <Button size="sm" variant="ghost" onClick={onDismiss} disabled={!canDismiss} title={!canDismiss ? "Choose a default model in Choose an AI before finishing setup" : undefined}>
+              <Button size="sm" variant="ghost" onClick={onDismiss} disabled={!canDismiss || saving} title={!canDismiss ? "Choose a model and workspace before finishing setup" : undefined}>
                 Skip for now
               </Button>
             </div>
@@ -251,10 +304,11 @@ export default function OnboardingWizard({
                     <button
                       ref={current ? activeStepButton : undefined}
                       type="button"
+                      disabled={saving || (startAtWelcome && !allowed(entry.id))}
                       onClick={() => setActive(entry.id)}
                       aria-current={current ? 'step' : undefined}
                       className={cn(
-                        'flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-left transition-colors md:w-full md:items-start md:whitespace-normal md:rounded-md md:px-2',
+                        'flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-left transition-colors disabled:opacity-55 md:w-full md:items-start md:whitespace-normal md:rounded-md md:px-2',
                         current ? 'bg-background shadow-sm ring-1 ring-border/60 md:ring-0' : 'hover:bg-background/60'
                       )}
                     >
@@ -280,7 +334,7 @@ export default function OnboardingWizard({
             </ol>
 
             <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background/50">
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7">
+              <div key={step.id} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7">
                 {step.id === 'welcome' ? (
                   <Welcome
                     setupRole={setupRole}
@@ -305,11 +359,41 @@ export default function OnboardingWizard({
                   <Token state={state} compact={isCompactStep('token', state)} loadToken={loadToken} onRefreshInstances={onRefreshInstances} />
                 ) : null}
 
-                {step.id === 'providers' && providersReady ? (
+                {step.id === 'providers' && endpoints.length > 1 ? (
+                  <label className="mb-5 flex flex-wrap items-center gap-3">
+                    Computer
+                    <select className="min-w-0 rounded-md border bg-background px-3 py-2" value={target ?? ''} onChange={event => {
+                      const id = event.target.value;
+                      setSelectedComputer(id);
+                      setCatalogOpen(false);
+                      setEditingModel(false);
+                      setProviderCatalog(null);
+                      setProject('');
+                      onRefreshModels(id);
+                    }}>
+                      {!target ? <option value="" disabled>Choose a computer</option> : null}
+                      {endpoints.map(endpoint => {
+                        const ready = instances.some(i => i.id === endpoint.id && i.status === 'ready');
+                        return <option key={endpoint.id} value={endpoint.id} disabled={!ready}>{endpoint.label}{ready ? '' : ' (offline)'}</option>;
+                      })}
+                    </select>
+                  </label>
+                ) : null}
+                {step.id === 'providers' && modelReady && !editingModel ? (
+                  <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4">
+                    <Check className="size-5 text-success" />
+                    <div className="mr-auto min-w-0">
+                      <p className="text-sm text-muted-foreground">{groupedModels.find(group => group.providerId === defaultModel?.providerID)?.label}</p>
+                      <strong>{visibleModels.find(m => modelRefKey(m) === modelRefKey(defaultModel!))?.label}</strong>
+                    </div>
+                    <Button variant="secondary" onClick={() => setEditingModel(true)}>Change model</Button>
+                  </div>
+                ) : null}
+                {step.id === 'providers' && showModel ? (
                   <div className="mb-6 flex flex-col gap-3 rounded-xl border border-border/80 bg-card/60 p-4 shadow-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label htmlFor="onboarding-default-model" className="text-base font-semibold">
-                        Default model for {instances.find((instance) => instance.id === target)?.label ?? 'this instance'}
+                        Default model for {targetInstance?.id === 'pi:local' ? 'this computer' : targetInstance?.label ?? 'this computer'}
                       </label>
                       <Button
                         size="sm"
@@ -322,14 +406,17 @@ export default function OnboardingWizard({
                         Refresh models
                       </Button>
                     </div>
-                    <p className="text-base text-muted-foreground">Choose the model Ember will use for new bots on this instance. This does not change Kiln’s own default or existing conversations.</p>
+                    <p className="text-base text-muted-foreground">New bots on this computer will start with this model. Existing bots keep their models.</p>
                     <select
+                      ref={modelSelect}
                       id="onboarding-default-model"
                       className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base shadow-xs transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                       value={defaultModel ? modelRefKey(defaultModel) : ''}
                       onChange={(event) => {
                         const model = models.find((entry) => modelRefKey(entry) === event.target.value);
                         if (!target || !model) return;
+                        setEditingModel(false);
+                        setCatalogOpen(false);
                         onChange({ instanceDefaults: { ...instanceDefaults, [target]: withInstanceDefaultModel(instanceDefaults[target], model) } });
                       }}
                     >
@@ -359,7 +446,9 @@ export default function OnboardingWizard({
                       <Button variant="secondary" onClick={() => setActive('connection')}>Where to run Kiln</Button>
                     </div>
                   ) : (
-                    <Providers instanceDefaults={instanceDefaults} state={state} endpoints={endpoints} instances={instances} onChange={onChange} onRefreshInstances={onRefreshInstances} onRefreshModels={onRefreshModels} onProviderCatalog={(id, providers) => setProviderCatalog({ id, providers })} providersReady={providersReady} />
+                    <Providers instanceDefaults={instanceDefaults} state={state} endpoints={endpoints} instances={instances} onRefreshInstances={onRefreshInstances} onRefreshModels={onRefreshModels} onProviderCatalog={(id, providers) => setProviderCatalog({ id, providers })} providersReady={providersReady}
+                      collapsed={modelReady && !catalogOpen} onExpand={() => setCatalogOpen(true)}
+                      onConnected={() => setEditingModel(true)} />
                   )
                 ) : null}
 
@@ -370,12 +459,16 @@ export default function OnboardingWizard({
                     projectUsageByInstance={projectUsageByInstance}
                     state={state}
                     instances={instances}
-                    onChange={onChange}
-                    onStart={next}
+                    folder={folder}
+                    checked={!!checked}
+                    onChoose={directory => {
+                      if (!target) return;
+                      setProject('');
+                      setLocation({ id: target, saved: workspace, folder: directory });
+                    }}
                     onGoToConnection={() => setActive('connection')}
                     project={project}
                     setProject={setProject}
-                    modelReady={modelReady}
                   />
                 ) : null}
                 {step.id === 'updates' ? <OnboardingUpdates consent={updateCheckConsent} onChoose={choice => onChange({ updateCheckConsent: choice })} /> : null}
@@ -387,19 +480,17 @@ export default function OnboardingWizard({
                   size="sm"
                   variant="ghost"
                   onClick={() => setActive(steps[Math.max(0, index - 1)]?.id ?? 'welcome')}
-                  disabled={index === 0}
+                  disabled={index === 0 || saving}
                 >
                   Back
                 </Button>
                 <div className="flex-1" />
-                {last && !modelReady ? <span className="text-sm text-muted-foreground md:text-base">Choose a default model in Choose an AI before finishing setup.</span> : null}
-                {last || (canFinish(state) && step.id === 'first-agent') ? null : (
-                  <span className="text-sm text-muted-foreground md:text-base">
-                    {!target && (step.id === 'providers' || step.id === 'first-agent') ? 'Connect this computer first' : step.id === 'providers' && !providersReady ? 'Connect a provider first' : step.id === 'providers' && !modelReady ? 'Choose a default model to continue' : marks[step.id]?.kind === 'pending' ? 'Continue when you’re ready' : ''}
-                  </span>
-                )}
-                <Button size="sm" disabled={(last || step.id === 'providers' || step.id === 'first-agent') && !modelReady} onClick={last ? finish : next} data-testid="onboarding-next">
-                  {last ? 'Finish' : canFinish(state) && step.id === 'providers' ? 'Continue' : 'Next'}
+                {saveFailed && choosingFolder ? <span role="alert">Ember could not save this workspace. Try again or choose another folder.</span> : null}
+                {!canAdvance && !saving && step.id !== 'connection' ? <span className="text-sm text-muted-foreground">
+                  {!target ? 'Connect a computer first' : !providersReady ? 'Connect a provider first' : !modelReady ? 'Choose a default model to continue' : 'Choose a workspace to continue'}
+                </span> : null}
+                <Button size="sm" className="max-w-full" disabled={!canAdvance} onClick={next} data-testid="onboarding-next">
+                  <span className="truncate">{last ? 'Finish' : choosingFolder && folder ? `Use ${directoryName(folder)}` : step.id === 'providers' ? 'Continue' : 'Next'}</span>
                   <ArrowRight />
                 </Button>
               </div>
@@ -422,17 +513,12 @@ function Welcome({
     {
       id: 'primary',
       title: 'Primary computer',
-      detail: 'Use Ember right here out of the box.',
-    },
-    {
-      id: 'connect-remote',
-      title: 'Connect to another computer',
-      detail: 'Run bots on another Mac, Linux PC, or container over SSH or Tailscale.',
+      detail: 'Start chats and manage your bots here.',
     },
     {
       id: 'secondary',
       title: 'Secondary computer',
-      detail: 'Show this machine’s token so your main computer can connect here.',
+      detail: 'Let your primary computer run bots here.',
     },
   ];
   return (
@@ -444,32 +530,29 @@ function Welcome({
         <div className="flex flex-col gap-1">
           <h3 className="text-2xl font-semibold">Welcome to Ember</h3>
           <p className="text-base leading-relaxed text-muted-foreground">
-            Direct bots to do work, review what they built, and schedule recurring tasks — all saved locally on your machine.
+            Start a chat, review your bots’ work and schedule recurring tasks. Each bot keeps its conversation on the computer where it runs.
           </p>
         </div>
       </div>
 
       <div className="flex flex-col gap-2" role="radiogroup" aria-label="How are you using Ember on this computer?">
-        <p className="text-sm font-medium text-foreground">Is this Ember on your primary or secondary computer?</p>
+        <p className="text-sm font-medium text-foreground">How will you use this computer?</p>
         {roles.map((role) => {
           const active = setupRole === role.id;
           return (
-            <button
+            <label
               key={role.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              onClick={() => onSelectRole(role.id)}
               className={cn(
-                'flex flex-col items-start gap-0.5 rounded-lg border px-3.5 py-2.5 text-left transition-colors',
+                'flex cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors focus-within:ring-2 focus-within:ring-ring',
                 active
                   ? 'border-highlight bg-highlight/5'
                   : 'border-border/80 bg-background/60 hover:border-border hover:bg-muted/30'
               )}
             >
-              <span className="text-sm font-semibold text-foreground">{role.title}</span>
-              <span className="text-sm text-muted-foreground">{role.detail}</span>
-            </button>
+              <input type="radio" name="computer-role" checked={active} onChange={() => onSelectRole(role.id)} />
+              <span><span className="block font-semibold text-foreground">{role.title}</span>
+              <span className="text-sm text-muted-foreground">{role.detail}</span></span>
+            </label>
           );
         })}
       </div>
@@ -477,7 +560,7 @@ function Welcome({
       <details className="rounded-lg border border-border/70 bg-muted/20 px-3.5 py-2.5 text-sm text-muted-foreground">
         <summary className="cursor-pointer font-medium text-foreground">What are Kilns?</summary>
         <p className="mt-2 leading-relaxed">
-          They are Ember instances that can run on headless systems (like another PC or server). If you don’t know what that is, don’t worry about it — it’s just another way to use Ember.
+          Kiln runs your bots and stores their conversations. Ember includes one on this computer. You can connect to another computer later in Settings → Computers.
         </p>
       </details>
     </div>
@@ -615,7 +698,9 @@ function Providers({
   state,
   endpoints,
   instances,
-  onChange,
+  collapsed,
+  onExpand,
+  onConnected,
   instanceDefaults,
   onRefreshInstances,
   onRefreshModels,
@@ -626,37 +711,39 @@ function Providers({
   endpoints: PiEndpoint[];
   instanceDefaults: Record<string, InstanceDefaults>;
   instances: Instance[];
-  onChange: (patch: EmberSettingsPatch) => void;
+  collapsed: boolean;
+  onExpand: () => void;
+  onConnected: () => void;
   onRefreshInstances: () => void;
   onRefreshModels: (instanceId: string, options?: { upstream?: boolean; providers?: readonly string[] }) => void;
   onProviderCatalog: (id: string, providers: PiProviderInfo[]) => void;
   providersReady: boolean;
 }) {
-  const [tipSeed] = React.useState(() => randomId());
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-base font-semibold">{providersReady ? 'Connected AI services' : 'Connect an AI service'}</h3>
+      {collapsed ? <Button variant="outline" onClick={onExpand} className="self-start">Add another provider</Button> : null}
+      <div hidden={collapsed}>
+      <h3 className="text-base font-semibold">{providersReady ? 'Other AI services' : 'Connect an AI service'}</h3>
       {!providersReady ? <p className="text-base text-muted-foreground">Sign in, paste an API key, or connect Ollama below, then pick a default model.</p> : null}
-      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-        <span aria-hidden="true" className="relative inline-flex size-20 flex-none">
-          <Blob style="buddy" seed={tipSeed} size={80} mood="thinking" />
-          <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 size-full"><MoodBadge mood="question" /></svg>
-        </span>
-        <aside className="rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground" aria-label="Tip for getting started">
-          <strong className="font-bold text-highlight">TIP</strong> — {OPENCODE_ONBOARDING_TIP}{' '}
+      {!providersReady ? <details className="my-3 rounded-lg bg-muted/40 px-3 py-2 text-muted-foreground">
+          <summary className="cursor-pointer font-medium text-highlight">No token provider yet? Free tokens are available.</summary>
+          <p className="my-2">{FREE_MODEL_TIP}</p>
+          <button type="button" className="mr-4 underline" onClick={() => void window.ember.openExternal('https://openrouter.ai/settings/keys')}>Open OpenRouter</button>
           <button type="button" className="underline" onClick={() => void window.ember.openExternal('https://opencode.ai/zen')}>Open OpenCode</button>
-        </aside>
+      </details> : null}
       </div>
+      <div hidden={collapsed}>
       <ProvidersSettings
         onboarding
+        onConnected={onConnected}
         onProviderCatalog={onProviderCatalog}
         endpoints={endpoints}
         instances={instances}
         onProviderChange={(id, options) => { onRefreshInstances(); onRefreshModels(id, options); }}
         instanceDefaults={instanceDefaults}
-        onDefaultChange={(id, model) => onChange({ instanceDefaults: { ...instanceDefaults, [id]: { ...instanceDefaults[id], model, variant: model?.variant } } })}
         {...(state.targetInstanceId ? { initialEndpointId: state.targetInstanceId } : {})}
       />
+      </div>
       <p className="text-base text-muted-foreground">
         You can change all of this later in Settings → Providers (it saves as you go).
       </p>
@@ -664,17 +751,17 @@ function Providers({
   );
 }
 
-function FirstAgent({ state, instances, projectUsageByInstance, instanceDefaults, onChange, onStart, onGoToConnection, modelReady, project, setProject }: {
+function FirstAgent({ state, instances, projectUsageByInstance, instanceDefaults, folder, checked, onChoose, onGoToConnection, project, setProject }: {
   state: OnboardingState;
   instances: Instance[];
   projectUsageByInstance?: Record<string, ProjectUsage[]>;
   instanceDefaults: Record<string, InstanceDefaults>;
-  onChange: (patch: EmberSettingsPatch) => void;
-  onStart: () => void;
+  folder?: string;
+  checked: boolean;
+  onChoose: (directory: string) => void;
   onGoToConnection: () => void;
   project: string;
   setProject: (directory: string) => void;
-  modelReady: boolean;
 }) {
   const target = instances.find((instance) => instance.id === state.targetInstanceId);
   const workspace = target ? instanceDefaults[target.id]?.workspaceDirectory : undefined;
@@ -697,28 +784,18 @@ function FirstAgent({ state, instances, projectUsageByInstance, instanceDefaults
         You can pick a project inside it for each new chat. You can always access folders elsewhere if you wish,
         as well.
       </p>
-      {/* The approved copy omits the per-step model hint. Model validation stays unchanged;
-          the final step's footer explains how to choose a default before finishing setup. */}
       <div className="rounded-lg border bg-background/60 p-4">
         <p className="mb-2 text-sm text-muted-foreground">Workspace on {target.label}</p>
-        <ProjectPicker key={target.id} instance={target} projects={[]} projectUsage={projectUsageByInstance?.[target.id]} workspaceOnly value={workspace ?? ''} workspace={workspace}
-          onWorkspaceChange={(directory) => {
-            setProject('');
-            onChange({ instanceDefaults: { ...instanceDefaults, [target.id]: { ...instanceDefaults[target.id], workspaceDirectory: directory } } });
-          }} onSelect={() => {}} />
-        {workspace ? <p className="mt-2 break-all text-sm text-muted-foreground">{workspace}</p> : null}
+        <ProjectPicker key={target.id} instance={target} projects={[]} projectUsage={projectUsageByInstance?.[target.id]} workspaceOnly value={folder ?? ''} workspace={folder}
+          onWorkspaceChange={onChoose} onSelect={() => {}} />
+        {folder ? <p className="mt-2 break-all text-sm text-muted-foreground">{folder}</p> :
+          checked && workspace ? <p role="status">{target.label} could not open {workspace}. Choose another workspace above.</p> : null}
       </div>
-      {workspace ? <div>
-        <p className="mb-2 text-sm text-muted-foreground">Start in a project, or work directly in your workspace.</p>
-        <ProjectPicker key={`${target.id}:${workspace}`} instance={target} projects={[]} projectUsage={projectUsageByInstance?.[target.id]} value={project || workspace} workspace={workspace}
-          onWorkspaceChange={(directory) => {
-            setProject('');
-            onChange({ instanceDefaults: { ...instanceDefaults, [target.id]: { ...instanceDefaults[target.id], workspaceDirectory: directory } } });
-          }} onSelect={setProject} />
-      </div> : null}
-      <Button className="self-start" disabled={!workspace || !modelReady} onClick={() => {
-        if (workspace && modelReady) onStart();
-      }}>Continue<ArrowRight /></Button>
+      {folder ? <details open={project ? true : undefined}>
+        <summary className="mb-2 cursor-pointer text-sm text-muted-foreground">Start in a different project (optional)</summary>
+        <ProjectPicker key={`${target.id}:${folder}`} instance={target} projects={[]} projectUsage={projectUsageByInstance?.[target.id]} value={project || folder} workspace={folder}
+          onWorkspaceChange={onChoose} onSelect={setProject} />
+      </details> : null}
     </div>
   );
 }

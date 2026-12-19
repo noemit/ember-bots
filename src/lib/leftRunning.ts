@@ -163,5 +163,5 @@ export const forceStopQuestion = (labels: readonly string[]): string => {
 export const stopFailedNotice = (hostLabel: string | undefined, pids: readonly number[]): string => {
   const host = hostLabel?.trim() || 'The host';
   const command = pids.length > 0 ? `kill ${pids.join(' ')}` : 'kill <pid>';
-  return `${host} didn't answer the stop request, so nothing was stopped. Try again, or run ${command} in a terminal on that machine.`;
+  return `${host} didn't answer the stop request, so nothing was stopped. Try again, or run ${command} in a terminal on that computer.`;
 };

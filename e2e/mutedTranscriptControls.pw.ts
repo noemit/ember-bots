@@ -45,7 +45,7 @@ test('muting hides multi-reply prompts, cancels a held receipt and restores only
 
 test('same-id chats on two hosts have independent muted transcript controls in split columns', async ({ page }) => {
   // In-memory fixture only: both mock hosts serve id 10. No live settings or endpoint is used.
-  await page.route('**/src/dev/mockPi.ts', async route => {
+  await page.route(/\/src\/dev\/mockPi\.ts(?:\?.*)?$/, async route => {
     const response = await route.fetch();
     await route.fulfill({ response, body: (await response.text()) + '\nconst muteTestHosts = await bridge.listInstances(false); bridge.listInstances = async () => [...muteTestHosts, { ...muteTestHosts[0], id: "pi:tower", label: "Tower mock" }]; Object.assign(await bridge.getSettings(), { splitView: true, openSessions: ["pi:hearth::10", "pi:tower::10"], activeSession: "pi:hearth::10", mutedSessions: ["pi:hearth::10"] });\n' });
   });
@@ -97,6 +97,9 @@ test('muted chats retain ordinary last-message navigation without acknowledging 
   await expect(chat.locator('[data-unread-navigation]')).toHaveCount(0);
   await expect(readButtons(chat)).toHaveCount(0);
   const jump = chat.getByRole('button', { name: '↑ Jump to your last message', exact: true });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await chat.getByLabel('Conversation history', { exact: true }).hover();
+  await page.mouse.wheel(0, -100);
   await expect(jump).toBeVisible();
   await jump.click();
   await expect(chat.locator('[data-message-id="e3"]')).toBeInViewport();

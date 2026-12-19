@@ -165,7 +165,7 @@ test('fewer than two Kilns disables Compare providers and guides user to add ano
   expect(sharingSetupGuidance([])).toBe(SINGLE_KILN_SHARING_GUIDANCE);
   expect(sharingSetupGuidance([localEndpoint])).toBe(SINGLE_KILN_SHARING_GUIDANCE);
   expect(sharingSetupGuidance([localEndpoint, remoteEndpoint])).toBeNull();
-  expect(SINGLE_KILN_SHARING_GUIDANCE).toContain('Settings → Machines/Containers');
+  expect(SINGLE_KILN_SHARING_GUIDANCE).toContain('Settings → Computers');
   expect(SINGLE_KILN_SHARING_GUIDANCE).not.toMatch(/undefined|null|HTTP|Something went wrong|!/);
 
   for (const [endpoints, instances] of [

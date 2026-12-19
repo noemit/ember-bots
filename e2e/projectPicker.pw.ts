@@ -164,13 +164,13 @@ test('setup workspace choice is explicit and keeps the selected model default', 
   await expect.poll(() => select.locator('option').count()).toBeGreaterThan(1);
   const modelKey = (await select.locator('option').nth(1).getAttribute('value'))!;
   await select.selectOption(modelKey);
-  await guide.getByRole('button', { name: /First bot/ }).click();
-  await expect(guide.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
+  await guide.getByRole('button', { name: /Pick a workspace/ }).click();
+  await expect(guide.getByRole('button', { name: 'Skip for now' })).toBeDisabled();
   await guide.getByRole('button', { name: 'Choose workspace' }).click();
   const workspace = page.getByRole('dialog', { name: 'Choose your workspace' });
   await expect(workspace.getByRole('button', { name: 'Choose this workspace' })).toBeEnabled();
   await workspace.getByRole('button', { name: 'Choose this workspace' }).click();
-  await expect(guide.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
+  await guide.getByTestId('onboarding-next').click();
   await expect.poll(() => page.evaluate(async () => (await window.ember.getSettings()).instanceDefaults['pi:local'])).toMatchObject({
     model: { providerID: modelKey.split('/')[0], modelID: modelKey.slice(modelKey.indexOf('/') + 1) }, workspaceDirectory: '/workspace',
   });
@@ -179,7 +179,7 @@ test('setup workspace choice is explicit and keeps the selected model default', 
 test('Settings shares search-first global project selection without changing the model default', async ({ page }) => {
   await page.goto('/?fixture=project-picker');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
+  await page.getByRole('tab', { name: 'Computers', exact: true }).click();
   await page.getByRole('button', { name: 'Edit first connection' }).click();
   const defaults = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: /mock\) defaults/ }) });
   const originalModel = await page.evaluate(async () => (await window.ember.getSettings()).instanceDefaults['pi:hearth']?.model);
@@ -225,7 +225,7 @@ for (const delayed of ['listing', 'creation'] as const) {
     await project(page).click();
     await expect(picker(page)).toContainText('Tower (mock)');
     await expect(picker(page)).not.toContainText('/Volumes/Studio/atlas');
-    await picker(page).getByRole('button', { name: 'Browse folders on this host' }).click();
+    // Tower has no usage history, so the picker starts in browse mode.
     await expect(picker(page).getByRole('heading', { name: 'srv', exact: true })).toBeVisible();
     await page.evaluate(() => (window as unknown as { releasePickerRequest?: () => void }).releasePickerRequest!());
     await expect.poll(() => page.evaluate(() => (window as unknown as { pickerRequestDone?: boolean }).pickerRequestDone)).toBe(true);

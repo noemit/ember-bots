@@ -136,7 +136,7 @@ require(process.env.EMBER_TEST_ENTRY);
       // Native content size can settle before React's responsive controls receive the resize.
       // Wait for the actual toolbar layout as well; keep the same visible-boundary assertion.
       await expect.poll(async () => {
-        const instances = (await toolbar.getByRole('button', { name: 'Instances', exact: true }).boundingBox())!;
+        const instances = (await toolbar.getByRole('button', { name: 'Computers', exact: true }).boundingBox())!;
         return instances.x + instances.width;
       }).toBeLessThanOrEqual(720);
       const mobileControl = (await toolbar.getByRole('button', { name: 'Toggle sessions sidebar', exact: true }).boundingBox())!;
@@ -164,15 +164,18 @@ require(process.env.EMBER_TEST_ENTRY);
       expect(JSON.stringify(stored)).not.toContain('Native fixture response');
     });
 
-    await test.step('avatar size persists through IPC and each composer names its own destination', async () => {
+    await test.step('avatar size persists through IPC and each column names its own destination', async () => {
       expect((await nativeWindow.evaluate(() => window.ember.getSettings())).blobSize).toBe('standard');
       await nativeWindow.evaluate(() => window.ember.setSettings({ blobSize: 'extra-large' }));
       expect(JSON.parse(await readFile(join(ember, 'settings.json'), 'utf8')).blobSize).toBe('extra-large');
       await nativeWindow.reload();
-      await expect(nativeWindow.locator('[data-composer-identity]')).toHaveCount(2);
-      await expect(nativeWindow.locator('[data-composer-identity]').nth(0)).toContainText('Native session a');
-      await expect(nativeWindow.locator('[data-composer-identity]').nth(1)).toContainText('Native session b');
-      await expect(nativeWindow.locator('[data-composer-identity] .blob').first()).toHaveCSS('width', '83px');
+      for (const id of ['a', 'b']) {
+        const column = nativeWindow.locator(`main[data-session-key="fixture::${id}"]`);
+        await expect(column.locator('header')).toContainText(`Native session ${id}`);
+        await expect(column.locator('textarea')).toHaveValue(`Native draft ${id.toUpperCase()}`);
+        // These two bots share one project card, whose 48px avatars scale to 72px.
+        await expect(nativeWindow.locator(`aside [data-session-key="fixture::${id}"] .blob`).first()).toHaveCSS('width', '72px');
+      }
     });
 
     await test.step('conversation size is validated, saved through IPC, and restored after reload', async () => {

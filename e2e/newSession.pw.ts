@@ -127,7 +127,7 @@ test('leaving the draft lets the create finish, and offers the session instead o
   await page.evaluate(() => window.emberCreateFixture?.releaseCreate());
 
   // The session is real, and the rail says so — but the reader is not pulled off what they opened.
-  await expect(page.getByText(/Started “.*” on ember-harness \(mock\)\./)).toBeVisible();
+  await expect(page.getByText(/Started “.*” on ember-harness \(mock\)\./).filter({ visible: true })).toBeVisible();
   await expect(reading).toHaveAttribute('data-session-key', readingKey ?? '');
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.locator('main[data-session-key]')).not.toHaveAttribute('data-session-key', readingKey ?? '');
@@ -178,8 +178,7 @@ test('a create whose answer was lost is adopted on retry, never created twice', 
     'ambiguous create'
   );
   // The adopted chat keeps its original topic name; retry does not create a numbered duplicate.
-  await expect(page.locator('aside').getByRole('button', { name: 'Ambiguous create', exact: true })).toHaveCount(1);
-  await expect(page.locator('aside').getByRole('button', { name: /^Ambiguous create \d/ })).toHaveCount(0);
+  await expect(page.locator('aside [data-session-title]').filter({ hasText: /^Ambiguous create\b/ })).toHaveText(['Ambiguous create']);
 });
 
 test('a create that succeeds but whose send fails lands in the session, without a banner', async ({ page }) => {

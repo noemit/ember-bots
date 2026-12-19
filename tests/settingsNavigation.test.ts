@@ -6,9 +6,9 @@ describe('Settings destinations', () => {
     expect(settingsSection('instances')).toBe('computers');
     expect(settingsSection('unknown')).toBe('providers');
   });
-  test('has exactly five real destinations, including machines/containers', () => {
+  test('has exactly five real destinations, including computers', () => {
     expect(SETTINGS_SECTIONS).toHaveLength(5);
-    expect(SETTINGS_SECTIONS.find(section => section.id === 'computers')?.label).toBe('Machines/Containers');
+    expect(SETTINGS_SECTIONS.find(section => section.id === 'computers')?.label).toBe('Computers');
     for (const section of SETTINGS_SECTIONS) expect(settingsSection(section.id)).toBe(section.id);
   });
 });

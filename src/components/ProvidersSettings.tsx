@@ -36,6 +36,7 @@ type Props = {
   inventory?: boolean;
   /** Suppresses the duplicate default-model summary when OnboardingWizard renders `#onboarding-default-model` above. */
   onboarding?: boolean;
+  onConnected?: () => void;
   endpoints: PiEndpoint[];
   instances: Instance[];
   /**
@@ -69,10 +70,12 @@ const credentialLabel: Record<NonNullable<PiProviderInfo['credential']>, string>
  */
 export default function ProvidersSettings(props: Props) {
   const { endpoints, initialEndpointId } = props;
-  const [selection, setSelection] = React.useState({ initialEndpointId, id: initialEndpointId ?? endpoints[0]?.id ?? '' });
+  const defaultId = endpoints.find(endpoint => endpoint.id === 'pi:local')?.id ?? endpoints[0]?.id ?? '';
+  const [selection, setSelection] = React.useState({ initialEndpointId, id: initialEndpointId ?? defaultId });
   // Resolve changed deep links during render: an old host's controls must never paint under a new scope.
   const chosen = selection.initialEndpointId === initialEndpointId ? selection.id : initialEndpointId;
-  const endpointId = endpoints.find(endpoint => endpoint.id === chosen)?.id ?? endpoints[0]?.id ?? '';
+  const endpointId = endpoints.find(endpoint => endpoint.id === chosen)?.id ?? (chosen ? '' : defaultId);
+  if (chosen && !endpointId) return <p role="status">That computer is no longer connected. Choose another computer in Settings.</p>;
   return <HostProvidersSettings {...props} key={endpointId} endpointId={endpointId}
     onEndpointChange={id => setSelection({ initialEndpointId, id })} />;
 }
@@ -108,7 +111,7 @@ export const formatEnvFallbackNotice = (
 };
 
 /** A host transition remounts every credential draft, action and dialog together. */
-function HostProvidersSettings({ inventory = false, onboarding = false, endpoints, instances, onProviderChange, instanceDefaults = {}, onDefaultChange, onProviderCatalog, endpointId, onEndpointChange }: Props & { endpointId: string; onEndpointChange: (id: string) => void }) {
+function HostProvidersSettings({ inventory = false, onboarding = false, onConnected, endpoints, instances, onProviderChange, instanceDefaults = {}, onDefaultChange, onProviderCatalog, endpointId, onEndpointChange }: Props & { endpointId: string; onEndpointChange: (id: string) => void }) {
   const mounted = React.useRef(true);
   const reads = React.useRef(0);
   const defaultReads = React.useRef(0);
@@ -139,6 +142,23 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
     }
   }, [onboarding, choosingDefault, savedDefaultKey]);
   const [adding, setAdding] = React.useState(false);
+  const [query, setQuery] = React.useState('');
+  const search = query.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const catalog = providers?.filter(provider => !provider.custom && provider.id !== 'ollama') ?? [];
+  const matches = catalog.filter(provider =>
+    [provider.id, provider.name, provider.id === 'openai-codex' ? 'ChatGPT' : '']
+      .some(name => name.toLowerCase().replace(/[\s_-]+/g, '').includes(search)));
+  const searchField = <div className="space-y-2">
+    <input type="search" className="w-full rounded-md border bg-background px-3 py-2 text-base"
+      aria-label="Find your AI provider" placeholder="Find your AI provider…" value={query}
+      onChange={event => setQuery(event.target.value)}
+      onKeyDown={event => {
+        if (event.key !== 'Enter' || !matches.length || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.currentTarget.closest('[data-provider-list]')?.querySelector<HTMLElement>('[data-provider-choice]')?.focus();
+      }} />
+    {search && !matches.length ? <p role="status" className="text-sm text-muted-foreground">No matching provider. Try another name or clear the search.</p> : null}
+  </div>;
   const [managing, setManaging] = React.useState<string | null>(null);
   const [removing, setRemoving] = React.useState<string | null>(null);
   const [removeError, setRemoveError] = React.useState<{ providerId: string; message: string } | null>(null);
@@ -181,7 +201,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
       setSelectedOpenCode(new Set());
       knownOpenCodeIds.current = new Set();
       notifyCatalog(id, []);
-      setError((endpointsRef.current.find(endpoint => endpoint.id === id)?.label ?? 'This Kiln') + ' did not return its providers. Check its connection in Machines/Containers, then use Refresh providers above.');
+      setError((endpointsRef.current.find(endpoint => endpoint.id === id)?.label ?? 'This Kiln') + ' did not return its providers. Check its connection in Computers, then use Refresh providers above.');
       setLoading(false);
       return null;
     }
@@ -212,6 +232,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
 
   const confirmDefault = async (id: string, providerName: string, providerId?: string) => {
     if (!mounted.current) return;
+    if (onboarding) { onConnected?.(); return; }
     const version = ++defaultReads.current;
     setConfirmation({ endpointId: id, providerName, ...(providerId ? { providerId } : {}), catalog: null });
     const catalog = await piRefreshModels(id).catch(() => null);
@@ -355,7 +376,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
   if (endpoints.length === 0) {
     return (
       <p className="text-[12px] text-muted-foreground">
-        Connect a Kiln in Machines/Containers first. Credentials live on each computer or container, not in this
+        Connect a Kiln in Computers first. Credentials live on each computer or container, not in this
         window.
       </p>
     );
@@ -370,8 +391,9 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 border-b pb-5">
+    <div className="flex flex-col gap-3" data-provider-list="">
+      <div className="flex flex-wrap items-center gap-2">
+        {!onboarding && endpoints.length > 1 ? <>
         <span className="text-xs text-muted-foreground">Providers on</span>
         <Select value={endpointId} onValueChange={onEndpointChange}>
           <SelectTrigger size="sm" className="min-w-0 flex-1 text-xs" aria-label="Computer or container for providers">
@@ -389,6 +411,8 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
             })}
           </SelectContent>
         </Select>
+        </> : endpoints.length === 1 && endpointId !== 'pi:local' ? <span className="text-sm">Providers on {endpoints[0].label}</span> : null}
+        {onboarding ? <span className="mr-auto text-sm text-muted-foreground">Keys stay on {endpoints.find(e => e.id === endpointId)?.label}.</span> : null}
         <Button
           size="icon-xs"
           variant="ghost"
@@ -400,7 +424,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
         </Button>
       </div>
 
-      <p className="text-xs text-muted-foreground">Credentials stay on the selected computer or container. Keys stay hidden here.</p>
+      {!onboarding ? <p className="text-xs text-muted-foreground">Credentials stay on the selected computer. Keys stay hidden here.</p> : null}
       {!onboarding && (defaultModel || instanceDefaults[endpointId]?.model) ? (
         <p className="text-[11px] text-muted-foreground">New chats default to {instanceDefaults[endpointId]?.model ? modelRefKey(instanceDefaults[endpointId].model) : defaultModel}.</p>
       ) : null}
@@ -514,19 +538,20 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
       ) : null}
 
       {providers && providers.length === 0 ? (
-        <p className="text-[12px] text-muted-foreground">{endpoints.find(endpoint => endpoint.id === endpointId)?.label ?? 'This Kiln'} reported no providers. Use Refresh providers above, or check its connection in Machines/Containers.</p>
+        <p className="text-[12px] text-muted-foreground">{endpoints.find(endpoint => endpoint.id === endpointId)?.label ?? 'This Kiln'} reported no providers. Use Refresh providers above, or check its connection in Computers.</p>
       ) : null}
 
       {inventory ? <div className="flex items-center justify-between gap-3 border-t pt-5">
         <div><h3 className="text-base font-semibold">Your providers</h3><p className="mt-1 text-xs text-muted-foreground">{providers?.filter(provider => provider.credential || provider.envVar).length ?? 0} configured</p></div>
-        <Button disabled={loading || !providers} onClick={() => { focusChosenCredential.current = false; setAdding(true); }}>Add provider</Button>
+        <Button disabled={loading || !providers} onClick={() => { focusChosenCredential.current = false; setQuery(''); setAdding(true); }}>Add provider</Button>
       </div> : null}
       {inventory && providers && !providers.some(provider => provider.credential || provider.envVar) ? <p className="rounded-lg border p-5 text-sm text-muted-foreground">No provider credentials configured on {endpoints.find(endpoint => endpoint.id === endpointId)?.label ?? 'this computer'} yet. Choose Add provider to connect one.</p> : null}
-      {providers?.filter(provider => !provider.custom && provider.id !== 'ollama' && (!inventory || provider.credential || provider.envVar || managing === provider.id)).map((provider) => {
+      {!inventory && catalog.length > 0 ? searchField : null}
+      {(inventory ? catalog.filter(provider => provider.credential || provider.envVar || managing === provider.id) : matches).map((provider) => {
         const draft = drafts[provider.id] ?? '';
         const isBusy = busy === provider.id;
         return (
-          <div key={provider.id} className="rounded-lg border bg-background px-4 py-4">
+          <div key={provider.id} tabIndex={-1} data-provider-choice="" className="rounded-lg border bg-background px-4 py-4 focus-visible:ring-2 focus-visible:ring-ring">
             <div className="flex items-center gap-2">
               <KeyRound className="size-3.5 flex-none text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate text-sm font-medium" title={provider.id}>
@@ -638,8 +663,9 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
           credentialField.current?.scrollIntoView({ block: 'nearest' });
         }} className="max-h-[85dvh] overflow-y-auto sm:max-w-[560px]">
           <DialogHeader><DialogTitle>Add provider</DialogTitle><DialogDescription>Choose a provider to connect on {endpoints.find(endpoint => endpoint.id === endpointId)?.label}. Adding access never changes the default model by itself.</DialogDescription></DialogHeader>
-          <div className="flex flex-col gap-2">
-            {providers?.filter(provider => !provider.custom && provider.id !== 'ollama').map(provider => <Button key={provider.id} variant="outline" className="min-h-11 justify-between" onClick={() => { focusChosenCredential.current = true; setAdding(false); setManaging(provider.id); }}>
+          <div className="flex flex-col gap-2" data-provider-list="">
+            {searchField}
+            {matches.map(provider => <Button data-provider-choice="" key={provider.id} variant="outline" className="min-h-11 justify-between" onClick={() => { focusChosenCredential.current = true; setAdding(false); setManaging(provider.id); }}>
               {provider.name}<span className="text-xs text-muted-foreground">{provider.credential ? 'Manage saved access' : provider.envVar ? 'Using environment' : 'Connect'}</span>
             </Button>)}
             <p className="mt-3 text-xs text-muted-foreground">For Ollama or a custom OpenAI-compatible server, use the sections below Your providers.</p>
@@ -660,7 +686,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
         notifyChanged(endpointId, { upstream: false });
         if (name) await confirmDefault(endpointId, name);
       }} />
-      <ProviderSharing endpoints={endpoints} instances={instances} onProviderChange={(id, options) => { void notifyChanged(id, options); if (id === endpointId) void load(id); }} />
+      {!onboarding ? <ProviderSharing endpoints={endpoints} instances={instances} onProviderChange={(id, options) => { void notifyChanged(id, options); if (id === endpointId) void load(id); }} /> : null}
 
       {signIn ? (
         <ProviderSignInDialog

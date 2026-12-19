@@ -11,13 +11,13 @@ const startBot = async (page: import('@playwright/test').Page, index: number) =>
   await page.locator('textarea').first().press('Enter');
   await expect.poll(async () => Object.keys(await assignments(page)).length).toBe(index + 1);
   await expect(page.getByRole('button', { name: 'New bot project' })).toHaveCount(0);
-  if (before) await expect(page.locator('[data-active-chat] .blob svg path[fill^="var(--blob-"]').first()).toHaveAttribute('fill', before);
+  if (before) await expect(page.locator('main header[data-active=true] .blob svg path[fill^="var(--blob-"]').first()).toHaveAttribute('fill', before);
 };
 
 test('new bots in the same folder get distinct durable defaults without recolouring old bots', async ({ page }) => {
   test.setTimeout(90_000); // Six complete UI creations, including the mock's streaming replies.
   await page.goto('/?noDock');
-  await expect(page.locator('[data-active-chat]')).toBeVisible();
+  await expect(page.locator('main header[data-active=true]')).toBeVisible();
   expect(await assignments(page)).toEqual({});
   for (let i = 0; i < 6; i++) await startBot(page, i);
   const stored = await assignments(page);
@@ -26,7 +26,7 @@ test('new bots in the same folder get distinct durable defaults without recolour
   await page.keyboard.press('ControlOrMeta+b');
   await page.screenshot({ path: '/tmp/ember-distinct-bots.png', animations: 'disabled' });
   await page.reload();
-  await expect(page.locator('[data-active-chat]')).toBeVisible();
+  await expect(page.locator('main header[data-active=true]')).toBeVisible();
   expect(await assignments(page)).toEqual(stored);
 });
 
@@ -39,7 +39,7 @@ test('global blob style changes every recognized chat while preserving scoped cu
     },
   })));
   await page.goto('/?noDock');
-  await expect(page.locator('[data-active-chat]')).toBeVisible();
+  await expect(page.locator('main header[data-active=true]')).toBeVisible();
   await page.keyboard.press('ControlOrMeta+b');
   const rail = page.locator('aside');
   const customizedRow = rail.locator('[data-session-key="pi:hearth::10"]').locator('..').locator('..');
@@ -65,14 +65,14 @@ test('an explicit shared folder colour remains shared, even for newly allocated 
     instanceDefaults: { 'pi:hearth': { directory: '/workspace/hearth' } },
   })));
   await page.goto('/?noDock');
-  await expect(page.locator('[data-active-chat]')).toBeVisible();
+  await expect(page.locator('main header[data-active=true]')).toBeVisible();
   for (let i = 0; i < 3; i++) {
     await page.getByRole('button', { name: 'New bot', exact: true }).first().click();
     await expect(page.getByRole('button', { name: 'New bot project' })).toBeVisible();
     await page.locator('textarea').first().fill('Keep my chosen purple ' + i);
     await page.locator('textarea').first().press('Enter');
     await expect.poll(async () => Object.keys(await assignments(page)).length).toBe(i + 1);
-    await expect(page.locator('[data-active-chat] .blob svg path[fill="#551eb3"]')).not.toHaveCount(0);
+    await expect(page.locator('main header[data-active=true] .blob svg path[fill="#551eb3"]')).not.toHaveCount(0);
   }
   expect((await page.evaluate(async () => (await window.ember.getSettings()).avatarOverrides))['directory:pi:hearth::/workspace/hearth']).toEqual({ color: '#551eb3', shapeName: 'cloud' });
 });
@@ -110,7 +110,7 @@ test('only the promoted bot gets an assignment, never its worker thread', async 
 
 test('bots started outside Ember get assignments after the complete baseline, but restored history does not', async ({ page }) => {
   await page.goto('/?noDock');
-  await expect(page.locator('[data-active-chat]')).toBeVisible();
+  await expect(page.locator('main header[data-active=true]')).toBeVisible();
   expect(await assignments(page)).toEqual({});
   const ids = await page.evaluate(async () => {
     const ids: number[] = [];

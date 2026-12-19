@@ -156,9 +156,8 @@ export type MessageRowProps = {
   showQuestions: boolean;
   expandToolCalls: boolean;
   toolDisplay: ToolDisplay;
-  showCost: boolean;
   unread?: boolean;
-  onMarkRead?: (message: ChatMessage) => void;
+  onMarkRead?: (message: ChatMessage, action?: 'read' | 'delay' | 'cancel') => void;
   onMarkUnread?: (message: ChatMessage) => void;
   onReply?: (message: ChatMessage) => void;
   showMessageDetails: boolean;
@@ -186,7 +185,6 @@ export const MessageRow = React.memo(function MessageRow({
   showQuestions,
   expandToolCalls,
   toolDisplay,
-  showCost,
   unread = false,
   onMarkRead,
   onMarkUnread,
@@ -229,8 +227,6 @@ export const MessageRow = React.memo(function MessageRow({
     menuAllowed.current = allowed;
     setMenuRefresh((n) => n + 1);
   }, []);
-  const readClickTimer = React.useRef<number | undefined>(undefined);
-  React.useEffect(() => () => window.clearTimeout(readClickTimer.current), [onMarkRead]);
   const isInteractive = (target: EventTarget | null, row: HTMLElement) => {
     const control =
       target instanceof Element
@@ -310,7 +306,7 @@ export const MessageRow = React.memo(function MessageRow({
       style={readConfirmed ? { backgroundColor: 'color-mix(in srgb, var(--highlight) 10%, transparent)' } : undefined}
       data-highlighted={highlighted ? 'true' : undefined}
       onPointerDown={(event) => {
-        window.clearTimeout(readClickTimer.current);
+        onMarkRead?.(message, 'cancel');
         readGesture.current =
           event.button === 0 && !isInteractive(event.target, event.currentTarget)
             ? { x: event.clientX, y: event.clientY, dragged: false }
@@ -350,11 +346,9 @@ export const MessageRow = React.memo(function MessageRow({
           !window.getSelection()?.isCollapsed
         )
           return;
-        readClickTimer.current = window.setTimeout(() => {
-          if (window.getSelection()?.isCollapsed) onMarkRead?.(message);
-        }, 300);
+        onMarkRead?.(message, 'delay');
       }}
-      onDoubleClick={() => window.clearTimeout(readClickTimer.current)}
+      onDoubleClick={() => onMarkRead?.(message, 'cancel')}
       className={cn(
         'group/message relative isolate mx-auto flex w-full flex-col gap-1.5 rounded-xl pl-9 pr-5 sm:pl-10 sm:pr-7'
       )}
@@ -404,7 +398,6 @@ export const MessageRow = React.memo(function MessageRow({
         <MessageFooter
           message={message}
           showMetadata={showMetadata && showMessageDetails}
-          showCost={showCost}
           onReply={onReply}
         />
       </div>

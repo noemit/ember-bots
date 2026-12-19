@@ -2,8 +2,6 @@ import {
   AlarmClock,
   AlarmClockOff,
   Box,
-  CircleDashed,
-  CircleDollarSign,
   EyeOff,
   Folder,
   MessageCircleQuestion,
@@ -18,9 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 import Blob from '../../blob/Blob';
 import { normalizeDirectory } from '../../blob/seed';
-import { crewCostLabel, crewCostTitle, type CrewCostState } from '../../lib/crewCost';
 import type { PendingCreate } from '../../lib/pendingCreate';
-import { COST_UNKNOWN_LABEL, COST_UNKNOWN_TITLE } from '../../lib/sessionCost';
 import type {
   AvatarIdentity,
   BallMood,
@@ -38,6 +34,7 @@ import ViewMenu from '../ViewMenu';
 type SessionHeaderProps = {
   session: Session;
   instance: Instance | null;
+  showComputer?: boolean;
   active: boolean;
   connected: boolean;
   editingTitle: boolean;
@@ -53,8 +50,8 @@ type SessionHeaderProps = {
   permissions: PermissionRequest[];
   questions: QuestionRequest[];
   sessionFolder?: string;
-  costShown: boolean;
-  costState: CrewCostState;
+  onCompact: () => void;
+  compactDisabled?: boolean;
   view: ViewSettings;
   onViewChange: (patch: ViewSettingsPatch) => void;
   canEditInstructions: boolean;
@@ -75,6 +72,7 @@ type SessionHeaderProps = {
 export function SessionHeader({
   session,
   instance,
+  showComputer = true,
   active,
   connected: _connected,
   editingTitle,
@@ -90,8 +88,8 @@ export function SessionHeader({
   permissions,
   questions,
   sessionFolder,
-  costShown,
-  costState,
+  onCompact,
+  compactDisabled,
   view,
   onViewChange,
   canEditInstructions,
@@ -191,7 +189,7 @@ export function SessionHeader({
           {questions.length === 1 ? 'Question needed' : `${questions.length} questions`}
         </Badge>
       ) : null}
-      {instance ? (
+      {instance && showComputer ? (
         <Badge variant="secondary" className="hidden font-normal text-muted-foreground sm:inline-flex">
           <Box aria-hidden="true" />
           {instance.label}
@@ -207,30 +205,11 @@ export function SessionHeader({
           {sessionFolder}
         </Badge>
       ) : null}
-      {costState.kind === 'priced' ? (
-        <Badge
-          variant="secondary"
-          className="hidden font-normal text-muted-foreground sm:inline-flex"
-          title={crewCostTitle(costState)}
-        >
-          <CircleDollarSign aria-hidden="true" />
-          {crewCostLabel(costState)}
-        </Badge>
-      ) : costState.kind === 'unknown' ? (
-        <Badge
-          variant="secondary"
-          className="hidden font-normal text-muted-foreground sm:inline-flex"
-          title={COST_UNKNOWN_TITLE}
-        >
-          <CircleDashed aria-hidden="true" />
-          {COST_UNKNOWN_LABEL}
-        </Badge>
-      ) : null}
       <ViewMenu
         view={view}
         onChange={onViewChange}
-        cost={costShown ? session.cost : undefined}
-        costUnknown={costShown && costState.kind === 'unknown'}
+        onCompact={onCompact}
+        compactDisabled={compactDisabled}
         instructions={canEditInstructions ? knownInstructions ?? '' : undefined}
         onEditInstructions={canEditInstructions ? onEditInstructions : undefined}
         quiet={notificationsMuted}

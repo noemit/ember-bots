@@ -58,17 +58,17 @@ export function NewBotEmptyState({
           >
             <Blob style={blobStyle} seed={`new:${draftInstance.id}`} identity={draftIdentity} size={48} interactive />
           </button>
-          <div className="flex flex-col items-center gap-1 text-center">
-            <span className="text-[13px] font-medium text-foreground">New bot on {draftInstance.label}</span>
-            <span className="max-w-[420px] truncate text-xs">
+          <div className="flex min-w-0 max-w-full flex-col items-center gap-1 text-center">
+            <span className="text-[13px] font-medium text-foreground">{draftInstance.id === 'pi:local' ? 'New bot' : `New bot on ${draftInstance.label}`}</span>
+            <span className="w-full max-w-[420px] truncate text-xs" title={draftDirectory}>
               {draftDirectory.trim() || 'Pick a folder below to get started.'}
             </span>
           </div>
           {canEditInstructions ? (
-            <div className="flex w-full max-w-[460px] flex-col gap-2 px-4 text-left">
-              <span className="px-0.5 text-[11px] font-medium tracking-wide uppercase text-muted-foreground">
-                Standing instructions
-              </span>
+            <details className="w-full max-w-[460px] px-4 text-left">
+              <summary className="cursor-pointer rounded-md px-2 py-2 text-center text-xs hover:bg-muted">
+                Standing instructions: <strong className="text-foreground">{instructionsPreset?.name ?? 'Custom'}</strong>
+              </summary>
               <div className="flex flex-col gap-1" role="radiogroup" aria-label="Standing instructions">
                 {INSTRUCTION_PRESETS.map((preset) => {
                   const selected = instructionsPreset?.id === preset.id;
@@ -97,7 +97,7 @@ export function NewBotEmptyState({
                         />
                         <span className="min-w-0">
                           <span className="block truncate text-xs font-medium text-foreground">{preset.name}</span>
-                          <span className="block truncate text-[11px] text-muted-foreground">{preset.blurb}</span>
+                          <span className="block text-xs text-muted-foreground">{preset.blurb}</span>
                         </span>
                       </button>
                       <Button
@@ -158,9 +158,9 @@ export function NewBotEmptyState({
                   </Button>
                 </div>
               </div>
-              {instructionsPreset?.id === 'delegator' ? workerModelControls(instructions, false) : null}
-            </div>
+            </details>
           ) : null}
+          {canEditInstructions && instructionsPreset?.id === 'delegator' ? workerModelControls(instructions, false) : null}
         </>
       ) : (
         <>

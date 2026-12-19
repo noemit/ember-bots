@@ -79,7 +79,6 @@ export type PickerContext = {
 const formatTokens = (value: number): string =>
   value >= 1_000_000 ? `${(value / 1_000_000).toFixed(value % 1_000_000 ? 1 : 0)}M` : `${Math.round(value / 1000)}k`;
 
-const formatCost = (value: number): string => (value === 0 ? 'free' : `$${value < 1 ? value.toFixed(2) : value.toFixed(value % 1 ? 2 : 0)}`);
 
 const matches = (model: ModelOption, needle: string): boolean =>
   [model.details.name, model.modelID, model.details.providerName, model.providerID, model.details.family]
@@ -411,16 +410,6 @@ const Details = ({ model, instanceId, directory, isDefault, onSetDefault }: {
         <div className="flex flex-col gap-1.5">
           {details.contextTokens ? <Fact label="Context" value={`${formatTokens(details.contextTokens)} tokens`} /> : null}
           {details.outputTokens ? <Fact label="Max output" value={`${formatTokens(details.outputTokens)} tokens`} /> : null}
-          {details.costInput !== undefined && details.costOutput !== undefined ? (
-            <Fact
-              label="Cost / 1M tokens"
-              value={
-                details.costInput === 0 && details.costOutput === 0
-                  ? 'free'
-                  : `${formatCost(details.costInput)} in · ${formatCost(details.costOutput)} out`
-              }
-            />
-          ) : null}
           {details.family ? <Fact label="Family" value={details.family} /> : null}
           {details.releaseDate ? <Fact label="Released" value={details.releaseDate} /> : null}
           {details.variants.length ? <Fact label="Effort levels" value={details.variants.join(' · ')} /> : null}

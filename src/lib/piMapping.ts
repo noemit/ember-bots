@@ -335,8 +335,9 @@ const toUsage = (usage: PiUsage | undefined): TokenUsage | undefined => {
     output: usage.output ?? 0,
     cacheRead: usage.cacheRead ?? 0,
     cacheWrite: usage.cacheWrite ?? 0,
+    ...(typeof usage.reasoning === 'number' && usage.reasoning >= 0 ? { reasoning: usage.reasoning } : {}),
   };
-  return value.input + value.output + value.cacheRead + value.cacheWrite > 0 ? value : undefined;
+  return [usage.input, usage.output, usage.cacheRead, usage.cacheWrite, usage.reasoning].some(Number.isFinite) ? value : undefined;
 };
 
 const toolTitleFromInput = (input: Record<string, unknown> | undefined): string | undefined => {

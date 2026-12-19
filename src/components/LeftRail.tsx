@@ -15,12 +15,15 @@ import {
   AlarmClockOff,
   Box,
   ChevronDown,
+  Pencil,
   Plus,
   Search,
   EyeOff,
   X,
 } from 'lucide-react';
 import { normalizeDirectory, projectForSession, projectIdentityKey } from '../blob/seed';
+import { composerMemory, removedDrafts } from '../lib/composerDrafts';
+import type { StoredComposerDraft } from '../types';
 import { cn } from '@/lib/utils';
 import Blob from '../blob/Blob';
 import { useStableCallback } from '@/lib/useStableCallback';
@@ -74,6 +77,8 @@ type Props = {
   everySession: Session[];
   moods: Record<string, BallMood>;
   previews: Record<string, string>;
+  botTopics?: Record<string, string>;
+  composerDrafts?: Record<string, StoredComposerDraft>;
   selectedKey: string | null;
   avatarIdentities: Record<string, AvatarIdentity>;
   blobStyle: BlobStyle;
@@ -143,6 +148,8 @@ export default function LeftRail({
   onSnooze,
   moods,
   previews,
+  botTopics,
+  composerDrafts,
   selectedKey,
   avatarIdentities,
   blobStyle,
@@ -311,6 +318,7 @@ export default function LeftRail({
       return matchesQuery(
         [
           session.title,
+          botTopics?.[sessionKey(session)],
           session.id,
           previews[sessionKey(session)],
           session.directory,
@@ -320,7 +328,7 @@ export default function LeftRail({
         needle
       );
     },
-    [previews, instanceById, projectsByInstance, needle]
+    [previews, botTopics, instanceById, projectsByInstance, needle]
   );
 
   // Search pools: active matches keep the project grouping; archived matches stay individual rows.
@@ -407,10 +415,11 @@ export default function LeftRail({
       </div>
     ) : null;
 
-  // Default target for "New agent": whichever instance was active most recently.
+  // Prefer the bundled computer, but never default to a disconnected destination.
   const defaultInstanceId =
+    ready.find(instance => instance.id === 'pi:local')?.id ??
     [...sessions].sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0)).find(
-      (session) => instanceById[session.instanceId]?.attachable
+      (session) => ready.some(instance => instance.id === session.instanceId)
     )?.instanceId ??
     ready[0]?.id ??
     null;
@@ -440,7 +449,12 @@ export default function LeftRail({
       ? normalizeDirectory(session.directory).split(/[\\/]/).filter(Boolean).pop()
       : undefined);
   const instanceLabelOf = (session: Session): string | undefined =>
-    instanceById[session.instanceId]?.label;
+    instances.length === 1 && session.instanceId === 'pi:local' ? undefined : instanceById[session.instanceId]?.label;
+  const hasDraft = (key: string) => {
+    if (key === selectedKey || removedDrafts.has(key)) return false;
+    const memory = composerMemory.get(key);
+    return Boolean(memory ? memory.text.trim() || memory.attachments.length || memory.replyContext : composerDrafts?.[key]?.text.trim());
+  };
   // Instance name, shown with the same cube glyph as the chat header's instance badge.
   const metadataCache = React.useRef(new Map<string, React.ReactNode>());
   if (metadataCache.current.size > 2000) metadataCache.current.clear();
@@ -476,6 +490,7 @@ export default function LeftRail({
       <SessionRow
         key={key}
         session={session}
+        hasDraft={hasDraft(key)}
         instanceLabel={multiInstance ? instance?.label : undefined}
         projectName={projectForSession(session, projectsByInstance[session.instanceId] ?? [])?.name}
         topMeta={topMetaFor(session)}
@@ -522,6 +537,7 @@ export default function LeftRail({
         <SessionRow
           key={entry.id}
           session={session}
+          hasDraft={hasDraft(key)}
           instanceLabel={multiInstance ? instance?.label : undefined}
           projectName={entry.project.name}
           onArchiveMany={archiveMany}
@@ -556,7 +572,7 @@ export default function LeftRail({
         key={entry.id}
         project={entry.project}
         instanceId={entry.instanceId}
-        instanceLabel={instance?.label}
+        instanceLabel={instances.length === 1 && instance?.id === 'pi:local' ? undefined : instance?.label}
         markerColor={instanceMarkerColor(entry.instanceId, instanceDefaults[entry.instanceId])}
         sessions={entry.sessions}
         moods={moods}
@@ -641,6 +657,7 @@ export default function LeftRail({
               mood={moods[key] ?? 'unknown'}
             />
             <ProcessIndicator session={session} overlay />
+            {hasDraft(key) ? <Pencil aria-label="Unsent draft" className="absolute right-0 top-0 size-3 text-muted-foreground" /> : null}
             <InstanceMarker color={instanceMarkerColor(session.instanceId, instanceDefaults[session.instanceId])} className="bottom-0.5" />
             {visibleColumnKeys.has(key) ? (
               <span
@@ -874,7 +891,7 @@ export default function LeftRail({
                     state: connection,
                     endpointCount: instances.length,
                     query: needle ? query : null,
-                    windowLabel,
+                    windowLabel: activeEverywhere.length ? windowLabel : undefined,
                   })}
                 </AlertDescription>
               </Alert>

@@ -2,7 +2,7 @@ import type { Instance, PiEndpoint } from '../types';
 import { portableConnection } from './instanceAlignment';
 
 export const SINGLE_KILN_SHARING_GUIDANCE =
-  'Add another Kiln in Settings → Machines/Containers, then return here to share provider credentials between them.';
+  'Add another Kiln in Settings → Computers, then return here to share provider credentials between them.';
 
 /** Metadata only: never add credential material to these review types. */
 export type ConfigIdentity = { id: string; name: string; baseUrl: string; modelIds: string[] };
@@ -66,7 +66,7 @@ export const experimentalSignIn = (provider: SharingProvider): boolean =>
 export function sharingBlock(provider: SharingProvider, destination: SharingHost, experimental: boolean): string | null {
   if (destination.state === 'unsupported') return `${destination.endpoint.label} needs a newer Kiln. Update it, then compare again.`;
   if (destination.state !== 'ready') return `${destination.endpoint.label} did not answer. Check its connection, then compare again.`;
-  if (!portableConnection(destination.endpoint)) return 'This destination needs a private-network or HTTPS address and a saved connection token. Edit it in Machines/Containers, then compare again.';
+  if (!portableConnection(destination.endpoint)) return 'This destination needs a private-network or HTTPS address and a saved connection token. Edit it in Computers, then compare again.';
   const matches = destinationProviders(provider, destination);
   if (provider.configIdentity && matches.length > 1) return `${destination.endpoint.label} has multiple matching custom provider definitions. Review those definitions until only one matches, then compare again. Sharing does not choose a local provider for you.`;
   const existing = matches[0];
@@ -95,7 +95,7 @@ export const selectionKey = (host: string, provider: string): string => JSON.str
 
 export function sharingHostMessage(host: SharingHost): string {
   if (host.state === 'unsupported') return `${host.endpoint.label} does not support reviewed provider sharing yet. Update Kiln there, then compare again.`;
-  if (host.state === 'unavailable') return `${host.endpoint.label} did not answer. Check its connection in Machines/Containers, then compare again.`;
+  if (host.state === 'unavailable') return `${host.endpoint.label} did not answer. Check its connection in Computers, then compare again.`;
   return `${host.endpoint.label} answered. Provider metadata is ready to review.`;
 }
 

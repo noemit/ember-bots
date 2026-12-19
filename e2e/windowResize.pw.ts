@@ -77,6 +77,7 @@ test('active chat and New bot composer stay flush inside the window across resiz
 
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.getByRole('button', { name: 'New bot', exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Standing instructions:' }).click();
   await expect(page.getByRole('radio', { name: 'Ultra Delegator' })).toBeVisible();
   await page.getByRole('radio', { name: 'Ultra Delegator' }).click();
 

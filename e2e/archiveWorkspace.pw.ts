@@ -174,14 +174,13 @@ test('the underline follows whichever blob is a column', async ({ page }) => {
   await expect(visibleMarkers(page)).toHaveCount(await page.locator('main[data-session-key]').count());
 });
 
-test('a day-old finished scheduled run hides itself', async ({ page }) => {
-  await page.goto('/?noDock&legacy');
-  // ses_a7 ("Daily channel brief · yesterday") is bound to a task and idle for a day.
-  await expect(page.getByText(/Auto-hidden \d+ finished scheduled run/)).toBeVisible();
-  // Home has no rail, so the proof is the list: the run is gone from it.
-  await expect(
-    page.locator('[data-testid="home-session-card"][data-session-key="local::ses_a7"]')
-  ).toHaveCount(0);
+test('only a read day-old scheduled run hides itself', async ({ page }) => {
+  await page.goto('/?noDock&legacy&fixture=read-scheduled');
+  await expect(page.getByText(/Auto-hidden \d+ finished scheduled run/).filter({ visible: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Hidden sessions', exact: true }).click();
+  const hidden = page.getByRole('dialog', { name: 'Hidden sessions', exact: true });
+  await expect(hidden.locator('[data-session-key="local::ses_a7"]')).toBeVisible();
+  await expect(hidden.locator('[data-session-key="local::ses_a1"]')).toHaveCount(0);
 });
 
 test('one-session project rows use the same visible-column indicator', async ({ page }) => {
