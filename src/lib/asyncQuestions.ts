@@ -64,7 +64,7 @@ export const isLongQuestionContext = (request: QuestionRequest): boolean => {
 };
 
 export const questionStatusLabel = (request: QuestionRequest): string => {
-  if (request.status === 'withdrawn') return 'Answer or question withdrawn';
+  if (request.status === 'withdrawn') return 'Dismissed';
   if (request.status === 'cancelled') return 'Question cancelled';
   if (request.status === 'superseded') return 'Replaced by a newer question';
   if (request.status !== 'answered') return 'Waiting for your answer · bot can continue';

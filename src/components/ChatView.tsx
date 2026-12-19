@@ -523,15 +523,6 @@ function ChatView({
     onRestoreMainFocus: restoreMainFocus,
   });
   const { openQuestion, revealHistory } = questionComposer;
-  const resolveQuestionLink = React.useCallback((id: string) => {
-    const request = asyncQuestions.find((item) => !item.replyTo && item.id === id && item.sessionId === session?.id);
-    if (!request) return undefined;
-    return () => {
-      const closed = request.status && request.status !== 'pending';
-      if (closed) revealHistory();
-      openQuestion(request, closed ? 'view' : 'answer');
-    };
-  }, [asyncQuestions, session?.id, openQuestion, revealHistory]);
 
   const offerReload = React.useMemo(
     () =>
@@ -1148,6 +1139,7 @@ function ChatView({
   const stableOpenQuestionSource = useStableCallback((request: QuestionRequest) => {
     const messageId = questionSourceMessage(request);
     if (session && request.sessionId === session.id) {
+      setShelfOpen(false);
       if (messageId) jumpToMessage(messageId);
       return;
     }
@@ -1161,6 +1153,24 @@ function ChatView({
       messageId
     );
   });
+
+  const { handleMutationSuccess } = questionComposer;
+  const resolveQuestionLink = React.useCallback((id: string) => {
+    const request = asyncQuestions.find((item) => !item.replyTo && item.id === id && item.sessionId === session?.id);
+    if (!request) return undefined;
+    return {
+      request,
+      followups: questionFollowups(request, asyncQuestions),
+      hostLabel: instanceLabel ?? 'Kiln',
+      onAnswer: stableQuestion,
+      onMutationSuccess: handleMutationSuccess,
+      openInShelf: () => {
+        const closed = request.status && request.status !== 'pending';
+        if (closed) revealHistory();
+        openQuestion(request, closed ? 'view' : 'answer');
+      },
+    };
+  }, [asyncQuestions, session?.id, instanceLabel, stableQuestion, handleMutationSuccess, openQuestion, revealHistory]);
 
   // A jump asked for from outside the column (a link's context bar on Home). Token-keyed, so the
   // same message can be asked for again and a fresh request is never swallowed.

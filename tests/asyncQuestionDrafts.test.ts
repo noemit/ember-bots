@@ -125,7 +125,7 @@ describe('same-revision failure recovery and draft unlock', () => {
     expect(recovery?.retryAction).toBe('withdraw');
     expect(recovery?.unlockLabel).toBe('Cancel');
     expect(recovery?.message).toContain('Tower');
-    expect(recovery?.message).toMatch(/withdrawing/i);
+    expect(recovery?.message).toMatch(/dismissing/i);
     expect(recovery?.message).toMatch(/Retry.*Cancel/);
     expect(recovery?.message).not.toContain('Your text is kept here');
 
