@@ -21,7 +21,7 @@ export default function AgentStatusChip({ active, backgroundWork, label, childre
   React.useLayoutEffect(() => {
     const root = chip.current;
     const shell = surface.current;
-    if (!root || !shell || reduced) return;
+    if (!root || !shell?.animate || reduced) return;
     const circle = 28;
     revealAt.current = performance.now() + 350;
     const easing = 'cubic-bezier(.32,0,.18,1)';
@@ -51,7 +51,7 @@ export default function AgentStatusChip({ active, backgroundWork, label, childre
 
   React.useLayoutEffect(() => {
     if (reduced) return;
-    const fade = content.current?.animate([{ opacity: 0 }, { opacity: 1 }], {
+    const fade = content.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
       delay: Math.max(65, revealAt.current - performance.now()), duration: 160, fill: 'backwards',
     });
     return () => fade?.cancel();
