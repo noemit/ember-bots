@@ -225,7 +225,8 @@ export const generateServiceConfig = (opts: ServiceConfigOptions): string => {
       '',
       '[Service]',
       'Type=simple',
-      `WorkingDirectory=${systemdQuote(opts.workspaceDir)}`,
+      // WorkingDirectory= takes a literal path and expands systemd specifiers.
+      `WorkingDirectory=${opts.workspaceDir.replace(/%/g, '%%')}`,
       `Environment=${systemdQuote(`EMBER_HOME=${opts.homeDir}`)}`,
       `Environment=${systemdQuote(`HEARTH_HOME=${opts.homeDir}`)}`,
       `Environment="NODE_USE_SYSTEM_CA=${kilnSystemCA()}"`,
