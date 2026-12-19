@@ -207,7 +207,7 @@ test('handled keys and transcript controls do not preemptively disengage followi
   await expect(page.getByRole('button', { name: 'Jump to latest', exact: true })).toHaveCount(0);
   // A bubbled control key is not a request to navigate the history. An untrusted key event
   // exercises the React target guard without triggering native scrolling.
-  const control = history.getByRole('button', { name: 'Copy', exact: true }).last();
+  const control = history.getByRole('button', { name: 'Copy message', exact: true }).last();
   await control.evaluate(el => {
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
   });

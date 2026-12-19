@@ -302,7 +302,7 @@ test('a message can be copied as the Markdown it was written in', async ({ page 
   const log = column.getByRole('log', { name: 'Conversation' });
   await expect(log).toBeVisible();
 
-  const copies = column.getByRole('button', { name: 'Copy', exact: true });
+  const copies = column.getByRole('button', { name: 'Copy message', exact: true });
   await expect(copies.first()).toBeVisible();
 
   // A user's message copies too, and it is their own words.

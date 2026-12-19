@@ -24,7 +24,7 @@ import { formatElapsed, visibleBlocks, type Block, type ToolBlock } from './bloc
 import { DeliveryRow } from './DeliveryStatus';
 import { Markdown, MarkdownFallback, spring } from './expansion';
 import AskRecord from '../AskRecord';
-import { CopyAsMarkdown, MessageFooter, QuoteBacklinks, SideQuestionCard } from './MessageMetadata';
+import { MessageFooter, QuoteBacklinks, SideQuestionCard } from './MessageMetadata';
 import { FileBlock, MessageError, ReasoningRow } from './MessageParts';
 import { ToolGroupRow, ToolImages, ToolRollup } from './ToolBlocks';
 
@@ -35,7 +35,6 @@ const renderBlock = (
   expandToolCalls: boolean,
   hideToolCalls: boolean,
   streaming?: boolean,
-  overlay?: React.ReactNode,
   onReasoningToggle?: (element: HTMLElement | null) => void,
   onOpenImage?: (image: ViewerImage) => void,
   unreadBadge?: React.ReactNode,
@@ -60,7 +59,6 @@ const renderBlock = (
           className="relative self-center"
         >
           <SideQuestionCard summary={crewReport.summary} />
-          {overlay}
         </motion.div>
       );
     }
@@ -88,7 +86,6 @@ const renderBlock = (
           )}
         </span>
         {unreadBadge}
-        {overlay}
         <QuoteBacklinks links={quoteLinks} onNavigate={onNavigateQuote} quoteFocus={quoteFocus} message={message} />
       </motion.div>
     );
@@ -258,13 +255,6 @@ export const MessageRow = React.memo(function MessageRow({
       <MessageReadButton unread={unread} onRead={() => onMarkRead(message)} />
     ) : undefined;
 
-  const renderGutter = (horizontalClass: string) =>
-    copyable ? (
-      <div className={cn('absolute top-2 z-20 flex flex-col gap-1', horizontalClass)}>
-        <CopyAsMarkdown message={message} />
-      </div>
-    ) : null;
-
   const menuEnabled = message.role === 'assistant' && Boolean(onMarkUnread);
   const menuContent = (
     <ContextMenuContent>
@@ -369,7 +359,6 @@ export const MessageRow = React.memo(function MessageRow({
             expandToolCalls,
             hideToolCalls,
             streaming,
-            index === textBlockIndex ? renderGutter('-left-5') : undefined,
             onReasoningToggle,
             viewer ? openImage : undefined,
             index === textBlockIndex ? unreadBadge : undefined,
@@ -401,13 +390,8 @@ export const MessageRow = React.memo(function MessageRow({
           onReply={onReply}
         />
       </div>
-      {textBlockIndex < 0 ? (
-        <>
-          {renderGutter('left-4')}
-          {message.role === 'assistant' && onMarkRead ? (
-            <MessageReadButton unread={unread} onRead={() => onMarkRead(message)} className="left-0.5 -top-1 sm:left-0.5" />
-          ) : null}
-        </>
+      {textBlockIndex < 0 && message.role === 'assistant' && onMarkRead ? (
+        <MessageReadButton unread={unread} onRead={() => onMarkRead(message)} className="left-0.5 -top-1 sm:left-0.5" />
       ) : null}
     </motion.div>
   );

@@ -12,8 +12,7 @@ test('footer shortcuts reveal on row hover, copy Markdown and reply without repl
   await expect(actions).toHaveCSS('opacity', '0');
   await footer.hover();
   await expect(actions).toHaveCSS('opacity', '1');
-  // The original gutter copy shortcut is still present.
-  await expect(message.getByRole('button', { name: 'Copy', exact: true })).toHaveCount(1);
+  await expect(message.getByRole('button', { name: /^Copy( message)?$/ })).toHaveCount(1);
   await footer.getByRole('button', { name: 'Copy message', exact: true }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Found a regression: the step counter shows **3/2** on the last step.');
   await expect(footer.getByRole('status')).toHaveText('Copied as Markdown');

@@ -1,4 +1,4 @@
-/** Copy shortcuts preserve Markdown and disappear with metadata only at the footer. */
+/** Copy shortcuts preserve Markdown with or without a metadata footer. */
 import { describe, expect, test } from 'bun:test';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -21,9 +21,7 @@ const footerMarkup = (m: ChatMessage, showMetadata: boolean) =>
   renderToStaticMarkup(<MessageFooter message={m} showMetadata={showMetadata} />);
 
 describe('the message footer', () => {
-  test('a bare message draws no footer line, but the message still offers Copy', () => {
-    // Details turned off and nothing pinned: there is no metadata to draw, so the line does not
-    // exist. Copy is not in it — it lives in the hover gutter — so it survives the footer going.
+  test('a message without copyable parts draws no footer when details are off', () => {
     expect(footerMarkup(message(), false)).toBe('');
     expect(footerMarkup(message({ text: 'still copyable' }), false)).toBe('');
   });
@@ -60,7 +58,9 @@ describe('the message footer', () => {
     expect(markup).toContain('aria-label="Copy message"');
     expect(markup).toContain('aria-label="Reply to this message"');
     expect(markup).not.toContain('Pin this message');
-    expect(footerMarkup(m, false)).toBe('');
+    const hiddenDetails = footerMarkup(m, false);
+    expect(hiddenDetails).not.toContain('data-message-footer');
+    expect(hiddenDetails).toContain('aria-label="Copy message"');
   });
 });
 

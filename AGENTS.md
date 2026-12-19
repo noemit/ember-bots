@@ -62,7 +62,7 @@ their existing names; archive references in the implementation notes below descr
   Folder creation never overwrites an existing folder or creates a missing parent tree.
 - Message details end in Copy and Reply shortcuts, revealed by footer hover or keyboard focus and
   visible on touch devices. Reply attaches that message to the existing composer draft and focuses it;
-  the original gutter Copy remains. Kiln's unset conversation thinking level resolves to Off, and an
+  the leading gutter is reserved for read marks. Kiln's unset conversation thinking level resolves to Off, and an
   unchanged reasoning choice says “Keep <level>”. Historical footers use the turn's recorded level.
 - The composer has no generic “Next” reply suggestions; the human supplies the next direction.
 - The human thinks, decides and steers. Read marks record explicit acknowledgement; muting a chat
@@ -732,7 +732,7 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   session-named live activity line ("Habit onboarding QA · thinking", its title ellipsized, plain
   "Thinking" without one; suppressed until initial history resolves), per-message footer (model, duration,
   input/output tokens, cache read/write, output tok/s, reported reasoning and a self-ticking
-  "x min ago" received time), a **Copy** control in the message's hover gutter at the card's top-right
+  "x min ago" received time), a **Copy** control in the footer or at the end of a message without metadata
   (hidden until the row is hovered or the control is focused) that copies the message's own
   **Markdown source** (`lib/messageMarkdown.ts` — fences stay fences; reasoning and tool calls are
   opt-in there because a tool output can be huge), follow-the-bottom scrolling **only while the reader is at

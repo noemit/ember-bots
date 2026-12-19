@@ -68,10 +68,6 @@ export const isAssistantTurnEnd = (
   return index < messages.length - 1 || !turnPending;
 };
 
-export const CopyAsMarkdown = ({ message }: { message: ChatMessage }) => (
-  <CopyButton text={() => messageMarkdown(message)} done="Copied as Markdown" />
-);
-
 export const MessageFooter = ({
   message,
   showMetadata,
@@ -94,8 +90,13 @@ export const MessageFooter = ({
   const tps = showMetadata ? tokensPerSecond(message) : null;
   const rawReceived = showMetadata ? message.completedAt ?? message.createdAt : undefined;
   const received = rawReceived !== undefined && rawReceived > 0 ? rawReceived : undefined;
+  const copyable = hasMarkdownToCopy(message);
   if (!model && !duration && !tokens && tps === null && received === undefined) {
-    return null;
+    // User bubbles and replies with details hidden have no metadata line.
+    return copyable ? (
+      <CopyButton className="absolute bottom-0 right-0" text={() => messageMarkdown(message)}
+        label="Copy message" done="Copied as Markdown" />
+    ) : null;
   }
 
   return (
@@ -133,7 +134,7 @@ export const MessageFooter = ({
         </span>
       ) : null}
       {received !== undefined ? <ReceivedTime timestamp={received} /> : null}
-      {hasMarkdownToCopy(message) ? (
+      {copyable ? (
         <span
           data-footer-actions=""
           className="inline-flex flex-none items-center gap-0.5 opacity-0 transition-opacity group-hover/footer:opacity-100 group-focus-within/footer:opacity-100 [@media(hover:none)]:opacity-100"
