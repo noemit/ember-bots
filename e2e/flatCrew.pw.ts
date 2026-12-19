@@ -4,7 +4,8 @@ test('root lists helper siblings flat; requester links open only authorized work
   await page.goto('/?fixture=flat-crew&threads');
   await page.getByRole('button', { name: /Crew: auth refactor/ }).first().click();
   const root = page.locator('main[data-session-key="pi:hearth::16"]');
-  await root.getByRole('button', { name: /^Inactive Helpers/ }).click();
+  await root.getByRole('tab', { name: /^Helpers/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Show inactive helpers/ }).click();
   const rows = root.locator('[data-crew-brick]');
   await expect(rows).toHaveCount(4);
   for (const row of await rows.all()) await expect(row).toHaveAttribute('data-thread-depth', '1');

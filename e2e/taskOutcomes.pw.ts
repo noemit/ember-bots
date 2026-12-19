@@ -9,8 +9,7 @@ test('unfinished outcomes stay visible, expose evidence and source, and never co
   if (await tasks.getAttribute('aria-selected') !== 'true' || !await leader.locator('[data-task-id="96:1"]').isVisible()) await tasks.click();
   await expect(tasks).toContainText('4 active');
   await expect(tasks.locator('[title]')).toHaveAttribute('title', /3 unfinished/);
-  const toggle = leader.getByRole('button', { name: 'Inactive Helpers (2)', exact: true });
-  await expect(toggle).toBeVisible();
+  await expect(leader.getByRole('button', { name: /inactive helpers/i })).toHaveCount(0);
   const readMarks = () => page.evaluate(async () => (await window.ember.getSettings()).readMarks);
   const before = await readMarks();
   for (const [id, label] of [[96, 'Blocked'], [97, 'Incomplete'], [98, 'Handoff needed']] as const) {
@@ -33,7 +32,8 @@ test('unfinished outcomes stay visible, expose evidence and source, and never co
     await expect(dialog).toHaveCount(0);
   }
   expect(await readMarks()).toEqual(before);
-  await toggle.click();
+  await tasks.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show inactive helpers (2)' }).click();
   const inactive = leader.getByRole('list', { name: 'Inactive Helpers', exact: true });
   await expect(inactive).toBeVisible();
   await expect(inactive).not.toContainText('Finish navigation');

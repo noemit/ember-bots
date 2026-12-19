@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { cn } from '@/lib/utils';
 
 /** The trays that live above the composer. One shelf, one open at a time. */
@@ -15,6 +16,7 @@ export type ShelfSection = {
   summaryLabel?: string;
   /** Compact activity cue while the section's own rows are out of view. */
   preview?: React.ReactNode;
+  inactiveHelpers?: { count: number; content: React.ReactNode };
   /** Something in here is waiting on the human (a worker needing input, a failed row). */
   alert?: boolean;
   /** The rows, rendered only while this section is the open one. */
@@ -76,9 +78,14 @@ const ComposerShelf = ({ sections, active, onActiveChange, open, onOpenChange }:
   const id = React.useId();
   const tabs = React.useRef<HTMLDivElement>(null);
   const [focused, setFocused] = React.useState<ShelfSectionId | null>(null);
+  const [showInactive, setShowInactive] = React.useState(false);
   const filled = sections.filter((section) => section.count > 0);
-  if (filled.length === 0) return null;
   const current = filled.find((section) => section.id === active) ?? filled[0];
+  const helpersVisible = open && Boolean(current?.inactiveHelpers);
+  React.useEffect(() => {
+    if (!helpersVisible) setShowInactive(false);
+  }, [helpersVisible]);
+  if (!current) return null;
   const focusId = filled.some((section) => section.id === focused) ? focused : current.id;
   const toggleLabel = open ? 'Fold the composer trays' : 'Show the composer trays';
 
@@ -94,7 +101,7 @@ const ComposerShelf = ({ sections, active, onActiveChange, open, onOpenChange }:
         <div ref={tabs} className="flex min-w-0 shrink items-center overflow-x-auto" role="tablist" aria-label="Composer trays">
           {filled.map((section, index) => {
             const selected = section.id === current.id;
-            return (
+            const tab = (
               <button
                 key={section.id}
                 id={`${id}-tab-${section.id}`}
@@ -106,6 +113,15 @@ const ComposerShelf = ({ sections, active, onActiveChange, open, onOpenChange }:
                 aria-expanded={selected ? open : undefined}
                 onFocus={() => setFocused(section.id)}
                 onKeyDown={(event) => {
+                  // Not every host generates a native contextmenu for Shift+F10.
+                  if (section.inactiveHelpers && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+                    event.preventDefault();
+                    const { left, bottom } = event.currentTarget.getBoundingClientRect();
+                    event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', {
+                      bubbles: true, cancelable: true, clientX: left, clientY: bottom,
+                    }));
+                    return;
+                  }
                   const next = shelfFocusIndex(event.key, index, filled.length);
                   if (next === null) return;
                   event.preventDefault();
@@ -135,6 +151,21 @@ const ComposerShelf = ({ sections, active, onActiveChange, open, onOpenChange }:
                 {section.alert ? <span aria-hidden="true" className="size-1.5 rounded-full bg-highlight" /> : null}
                 {section.alert ? <span className="sr-only">needs your attention</span> : null}
               </button>
+            );
+            if (!section.inactiveHelpers) return tab;
+            return (
+              <ContextMenu key={section.id}>
+                <ContextMenuTrigger asChild>{tab}</ContextMenuTrigger>
+                <ContextMenuContent onClick={event => event.stopPropagation()}>
+                  <ContextMenuItem onSelect={() => {
+                    if (!selected) onActiveChange(section.id);
+                    if (!open) onOpenChange(true);
+                    setShowInactive(!showInactive);
+                  }}>
+                    {showInactive ? 'Hide' : 'Show'} inactive helpers ({section.inactiveHelpers.count})
+                  </ContextMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
             );
           })}
         </div>
@@ -170,7 +201,12 @@ const ComposerShelf = ({ sections, active, onActiveChange, open, onOpenChange }:
           tabIndex={0}
           className="min-w-0 pt-1 pb-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          {open && section.id === current.id ? section.content : null}
+          {open && section.id === current.id ? (
+            <>
+              {section.id === 'crew' ? <span className="sr-only" role="status">{section.summaryLabel}</span> : null}
+              {showInactive && section.inactiveHelpers ? section.inactiveHelpers.content : section.content}
+            </>
+          ) : null}
         </div>
       ))}
     </div>

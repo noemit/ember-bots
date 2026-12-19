@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import CrewStrip, { BRICK_CLASS } from '../src/components/CrewStrip';
+import { helperTray, BRICK_CLASS } from '../src/components/CrewStrip';
 import type { AvatarIdentity, BallState, Session } from '../src/types';
 
 /**
@@ -56,8 +55,12 @@ const ungroupedLeader: AvatarIdentity = {
   motionSeed: 'lead-motion',
 };
 
-const render = (props: React.ComponentProps<typeof CrewStrip>) =>
-  renderToStaticMarkup(<CrewStrip onOpenWorker={() => {}} blobStyle="buddy" {...props} rows={props.rows ?? (props.workers ?? []).map((worker) => ({ worker, depth: 1, group: worker }))} />);
+const tray = ({ workers = [], ...props }: Partial<Parameters<typeof helperTray>[0]> & { workers?: Session[] }) =>
+  helperTray({
+    onOpenWorker: () => {}, blobStyle: 'buddy', ...props,
+    rows: props.rows ?? workers.map(worker => ({ worker, depth: 1, group: worker })),
+  });
+const render = (props: Parameters<typeof tray>[0]) => renderToStaticMarkup(tray(props).content);
 
 /** How many bricks the markup draws. One per worker, plus one per extra blocked worker. */
 const bricks = (html: string) => html.split('data-crew-brick=""').length - 1;
@@ -106,8 +109,8 @@ describe('the crew strip is a compact list of helpers', () => {
       expect(html).toContain('aria-label="' + session.title + '"');
       expect(html).toContain('aria-label="Turn on YOLO mode for ' + session.title + '"');
     }
-    expect(html).toContain('Inactive Helpers (1)');
-    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('Worker finished');
+    expect(html).not.toContain('Inactive Helpers');
     expect(html).toContain('aria-label="Deep question"');
     expect(html).not.toContain('overflow-hidden');
   });
@@ -246,23 +249,25 @@ describe('inactive helpers', () => {
 
   test('older idle chats start folded without implying completion', () => {
     const html = render({ workers: crew, stateFor });
-    expect(html).toContain('Inactive Helpers (2)');
+    const history = tray({ workers: crew, stateFor }).inactiveHelpers;
+    expect(history?.count).toBe(2);
+    expect(bricks(renderToStaticMarkup(history?.content))).toBe(3);
     expect(bricks(html)).toBe(1);
-    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('Inactive Helpers');
     expect(html).not.toContain('Completed');
     expect(html).not.toContain('disclosure-mark');
   });
 
   test('the count excludes active and promoted helpers and disappears at zero', () => {
-    expect(render({ workers: crew.slice(0, 2), stateFor })).toContain('Inactive Helpers (1)');
-    expect(render({ workers: crew.slice(0, 1), stateFor })).not.toContain('Inactive Helpers');
+    expect(tray({ workers: crew.slice(0, 2), stateFor }).inactiveHelpers?.count).toBe(1);
+    expect(tray({ workers: crew.slice(0, 1), stateFor }).inactiveHelpers).toBeUndefined();
     // A promoted worker is a standing relationship: it stays a brick however quiet it is.
-    const promoted = render({
+    const promoted = tray({
       workers: [worker('busy', { title: 'Busy' }), worker('done1', { title: 'Done one', promotedTo: 'peer-1' })],
       stateFor,
     });
-    expect(promoted).not.toContain('Inactive Helpers');
-    expect(promoted).toContain('>bot<');
+    expect(promoted.inactiveHelpers).toBeUndefined();
+    expect(renderToStaticMarkup(promoted.content)).toContain('>bot<');
   });
 });
 
@@ -277,7 +282,7 @@ describe('the parts that must survive the layout change', () => {
     });
     // Only the idle helper folds away; the shelf stays open.
     expect(bricks(html)).toBe(1);
-    expect(html).toContain('Inactive Helpers (1)');
+    expect(html).not.toContain('Worker b');
     expect(html).not.toContain('resting');
   });
 
@@ -355,11 +360,10 @@ describe('explicit completion remains host-owned', () => {
   test('an explicit assignment only folds when the completion matches', () => {
     const task = { id: 'task-a', title: 'Assigned purpose', status: 'done' as const };
     const completion = { task: task.id, summary: 'Reported outcome', evidence: 'Source evidence', remaining: 'Nothing reported', requestId: 'r', at: 1 };
-    const matching = render({ workers: [worker('a', { task: { ...task, completion } })] });
-    expect(matching).toContain('Inactive Helpers (1)');
-    expect(matching).toContain('aria-controls=');
-    expect(matching).toContain('aria-label="Inactive Helpers"');
-    expect(bricks(matching)).toBe(0); // history starts folded
+    const matching = tray({ workers: [worker('a', { task: { ...task, completion } })] });
+    expect(matching.inactiveHelpers?.count).toBe(1);
+    expect(renderToStaticMarkup(matching.inactiveHelpers?.content)).toContain('aria-label="Inactive Helpers"');
+    expect(bricks(renderToStaticMarkup(matching.content))).toBe(0);
     for (const extra of [
       { task },
       { task: { ...task, completion: { ...completion, task: 'old-task' } } },

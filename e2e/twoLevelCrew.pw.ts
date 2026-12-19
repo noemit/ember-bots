@@ -10,8 +10,7 @@ test('root groups all workers; requester links only to its own sibling', async (
   await expect(rows.nth(1)).toHaveAttribute('data-thread-depth', '2');
   await expect(rows.nth(1)).toHaveAttribute('data-thread-group', 'Parse config');
   await expect(rows.nth(2)).toHaveAttribute('data-thread-depth', '1');
-  const toggle = root.getByRole('button', { name: 'Inactive Helpers (1)', exact: true });
-  await expect(toggle).toBeVisible();
+  await expect(root.getByRole('button', { name: /inactive helpers/i })).toHaveCount(0);
   await root.getByRole('button', { name: 'Parse config', exact: true }).click();
   const requester = page.getByTestId('thread-session-modal').locator('main[data-session-key="pi:hearth::17"]');
   const log = requester.getByRole('log', { name: 'Conversation' });
@@ -23,7 +22,8 @@ test('root groups all workers; requester links only to its own sibling', async (
   await expect(sibling.getByRole('log', { name: 'Conversation' })).toContainText('Audit complete');
   await page.keyboard.press('Escape');
   await expect(root).toBeVisible();
-  await toggle.click();
+  await root.getByRole('tab', { name: /^Helpers/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show inactive helpers (1)' }).click();
   await expect(root.getByRole('button', { name: 'Audit migration', exact: true })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('two-level-threads-desktop.png') });
   const bounds = await rows.evaluateAll((nodes) => nodes.map((node) => {

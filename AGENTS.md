@@ -474,9 +474,9 @@ follow durable tool-task ancestry; descriptive source text must never be parsed 
   permission and history controls have 44px targets. Read the current report in the helper chat,
   not in an expandable row or a synthetic message. Only a completion receipt
   matching the current assignment earns Completed; idle legacy chats are labeled Inactive.
-  Task rows have no avatars; promoted peer links
-  retain their own identity. The `role="group"` supplies the accessible boundary without a card.
-  The shelf owns opening and folding; Inactive Helpers reveals finished threads, and pending nested
+  Working helpers show a small busy blob in their row or on the folded Helpers tab; promoted peer
+  links retain their own identity. The `role="group"` supplies the accessible boundary without a card.
+  The Helpers tab context menu alone offers Show inactive helpers (n), and pending nested
   workers remain directly reachable. Clicking a row opens the worker in a **session dialog** — a live ChatView with its own composer and prompt controls, while the main workspace and selected session stay unchanged. The dialog key is never persisted; its transcript joins visible-column event refresh, polling and cache protection. Closing or Escape returns to the same workspace. Promoted workers link to their peer in the normal workspace, and promotion from an open dialog hands over to that peer. Because the strip is
   the only place a worker is visible, it includes every known descendant grouped under its
   first-level supervisor, with legacy depth described as “via” metadata rather than indentation

@@ -1714,6 +1714,7 @@ function ChatView({
             ) : null}
             {session ? (
               <ComposerShelf
+                key={sessionKey(session)}
                 active={shelfSection}
                 onActiveChange={questionComposer.handleShelfSectionChange}
                 open={shelfOpen}

@@ -14,7 +14,7 @@ import type {
   SessionNote,
 } from '../../types';
 import type { ShelfSection } from '../ComposerShelf';
-import CrewStrip, { WorkingHelpers } from '../CrewStrip';
+import { helperTray, WorkingHelpers } from '../CrewStrip';
 import QuestionsShelf from '../QuestionsShelf';
 import SessionProcessesNotice, {
   processesNeedAttention,
@@ -239,25 +239,11 @@ export function useShelfSections({
               summaryLabel: threadStatus.detail,
               count: threadStatus.total,
               alert: crewNeedsInput,
-              content: (
-                <>
-                  <span className="sr-only" role="status">
-                    {threadStatus.detail}
-                  </span>
-                  <CrewStrip
-                    rows={threadRows}
-                    onOpenWorker={onOpenWorker}
-                    peerFor={workerPeer}
-                    blobStyle={blobStyle}
-                    stateFor={workerState}
-                    autoAcceptByKey={workerAutoAcceptByKey}
-                    onToggleYolo={onToggleWorkerYolo}
-                    identityFor={identityFor}
-                    leaderIdentity={identity}
-                    leaderTitle={session.title?.trim() || undefined}
-                  />
-                </>
-              ),
+              ...helperTray({
+                rows: threadRows, onOpenWorker, peerFor: workerPeer, blobStyle, stateFor: workerState,
+                autoAcceptByKey: workerAutoAcceptByKey, onToggleYolo: onToggleWorkerYolo, identityFor,
+                leaderIdentity: identity, leaderTitle: session.title?.trim() || undefined,
+              }),
             },
           ]
         : []),

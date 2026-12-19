@@ -1,5 +1,6 @@
 import './crewStrip.css';
 import YoloLabel from './YoloLabel';
+import type { ShelfSection } from './ComposerShelf';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
@@ -225,26 +226,8 @@ const WorkerBrick = React.memo(function WorkerBrick({
  * Every descendant is represented once. Quiet legacy groups fold together under Inactive Helpers;
  * a blocked or working child keeps its parent group visible.
  */
-const CrewStrip = React.memo(function CrewStrip({
-  rows,
-  onOpenWorker,
-  peerFor,
-  blobStyle,
-  stateFor,
-  autoAcceptByKey,
-  onToggleYolo,
-  identityFor,
-  leaderTitle,
-}: Props) {
-  const [inactiveOpen, setInactiveOpen] = React.useState(false);
-  const inactiveId = React.useId();
-  const inactiveGroup = React.useRef<HTMLLIElement>(null);
-  React.useLayoutEffect(() => {
-    // Expanding the last row of a full tray would otherwise reveal nothing in view.
-    if (inactiveOpen) inactiveGroup.current?.scrollIntoView({ block: 'nearest' });
-  }, [inactiveOpen]);
-  if (rows.length === 0) return null;
-
+export function helperTray(props: Props): Pick<ShelfSection, 'content' | 'inactiveHelpers'> {
+  const { rows, stateFor } = props;
   const groupLive = new Set<string>();
   for (const row of rows) {
     const state = stateFor?.(row.worker) ?? (row.worker.needsInput ? 'needs-input' : 'unknown');
@@ -259,6 +242,33 @@ const CrewStrip = React.memo(function CrewStrip({
     const fold = row.worker.task ? taskIsDone(row.worker) : !groupLive.has(sessionKey(row.group));
     (fold ? inactive : visible).push(row);
   }
+  return {
+    content: <CrewStrip {...props} rows={visible} />,
+    inactiveHelpers: inactive.length ? {
+      count: inactive.length,
+      content: <CrewStrip {...props} rows={visible} inactive={inactive} />,
+    } : undefined,
+  };
+}
+
+const CrewStrip = React.memo(function CrewStrip({
+  rows,
+  inactive,
+  onOpenWorker,
+  peerFor,
+  blobStyle,
+  stateFor,
+  autoAcceptByKey,
+  onToggleYolo,
+  identityFor,
+  leaderTitle,
+}: Props & { inactive?: ThreadRow[] }) {
+  const inactiveGroup = React.useRef<HTMLLIElement>(null);
+  const showInactive = Boolean(inactive);
+  React.useLayoutEffect(() => {
+    if (showInactive) inactiveGroup.current?.scrollIntoView({ block: 'nearest' });
+  }, [showInactive]);
+  if (!rows.length && !inactive) return null;
   const brick = ({ worker, depth, group }: ThreadRow) => {
     const state = stateFor?.(worker) ?? (worker.needsInput ? 'needs-input' : 'unknown');
     return <WorkerBrick
@@ -280,16 +290,11 @@ const CrewStrip = React.memo(function CrewStrip({
     <div role="group" aria-label={leaderTitle ? `Helpers for ${leaderTitle}` : 'Helpers'} className="group/strip @container min-w-0">
       <ul tabIndex={0} aria-label="Helper chats, grouped by lead"
         className="crew-helper-list max-h-48 min-w-0 list-none overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <AnimatePresence initial={false} mode="popLayout">{visible.map(brick)}</AnimatePresence>
-        {inactive.length > 0 ? (
+        <AnimatePresence initial={false} mode="popLayout">{rows.map(brick)}</AnimatePresence>
+        {inactive ? (
           <li ref={inactiveGroup}>
-            <button type="button" onClick={() => setInactiveOpen((open) => !open)} aria-expanded={inactiveOpen} aria-controls={inactiveId}
-              title={inactiveOpen ? 'Hide inactive helpers' : 'Show inactive helpers'}
-              className="ml-auto flex min-h-11 min-w-11 items-center px-2 text-[11px] text-muted-foreground hover:text-foreground aria-expanded:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-              Inactive Helpers ({inactive.length})
-            </button>
-            <ul id={inactiveId} hidden={!inactiveOpen} aria-label="Inactive Helpers" className="crew-helper-list list-none">
-              {inactiveOpen ? inactive.map(brick) : null}
+            <ul aria-label="Inactive Helpers" className="crew-helper-list list-none">
+              {inactive.map(brick)}
             </ul>
           </li>
         ) : null}
@@ -297,5 +302,3 @@ const CrewStrip = React.memo(function CrewStrip({
     </div>
   );
 });
-
-export default CrewStrip;

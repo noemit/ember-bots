@@ -5,10 +5,13 @@ test('helpers stack in full-width rows, including inactive chats, with independe
   await page.goto('/e2e/fixtures/tasks-grid.html');
   const pane = page.locator('#fixture-pane');
   const list = pane.getByRole('list', { name: /Helper chats/ });
-  const toggle = pane.getByRole('button', { name: 'Inactive Helpers (3)', exact: true });
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const tab = pane.getByRole('tab', { name: /^Helpers/ });
+  await expect(pane.getByRole('button', { name: /inactive helpers/i })).toHaveCount(0);
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-expanded', 'false');
+  await tab.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show inactive helpers (3)' }).click();
+  await expect(tab).toHaveAttribute('aria-expanded', 'true');
   const history = pane.getByRole('list', { name: 'Inactive Helpers', exact: true });
   await expect(history.locator('[data-crew-brick]').first()).toBeInViewport();
   await expect(history.locator('[data-worker-status="done"] [data-tray-meta]')).toHaveText('Completed');
@@ -21,13 +24,10 @@ test('helpers stack in full-width rows, including inactive chats, with independe
     await pane.evaluate((node, width) => { node.style.width = width + 'px'; }, width);
     await expect.poll(() => list.evaluate((el) => {
       const rows = [...el.querySelectorAll('[data-crew-brick]')].map(row => row.getBoundingClientRect());
-      const lastActive = el.querySelector(':scope > [data-crew-brick]:has(+ li:last-child)')!.getBoundingClientRect();
-      const toggle = el.querySelector('button[aria-expanded]')!.getBoundingClientRect();
-      return toggle.top >= lastActive.bottom - 1 && Math.abs(toggle.right - lastActive.right) < 1 &&
-        rows.every((row, index) => row.width === el.clientWidth && row.height <= 52 &&
+      return rows.every((row, index) => row.width === el.clientWidth && row.height <= 52 &&
         (!index || row.top >= rows[index - 1].bottom - 1));
     })).toBe(true);
-    const dimensions = await pane.locator('button:visible').evaluateAll((buttons) => buttons.map((button) => {
+    const dimensions = await list.locator('button:visible').evaluateAll((buttons) => buttons.map((button) => {
       const rect = button.getBoundingClientRect();
       return { name: button.getAttribute('aria-label') ?? button.textContent, w: rect.width, h: rect.height };
     }));
@@ -53,12 +53,13 @@ test('helpers stack in full-width rows, including inactive chats, with independe
   await expect(nested).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('output')).toHaveText('Legacy nested question still reachable');
-  await toggle.click();
+  await tab.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Hide inactive helpers (3)' }).click();
   await expect(history).toBeHidden();
-  await toggle.focus();
+  await tab.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Show inactive helpers (3)' }).focus();
   await page.keyboard.press('Enter');
   await expect(history).toBeVisible();
-  await expect(toggle).toBeFocused();
   await history.getByRole('button', { name: 'Capture narrow pane screenshots', exact: true }).click();
   await expect(page.locator('output')).toHaveText('Capture narrow pane screenshots');
 });
@@ -72,10 +73,11 @@ test('helpers fit a 390px mobile viewport with no horizontal overflow', async ({
   expect(await pane.evaluate((node) => node.getBoundingClientRect().width)).toBe(358);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('tasks-mobile-390.png') });
-  await pane.getByRole('button', { name: 'Inactive Helpers (3)', exact: true }).click();
+  await pane.getByRole('tab', { name: /^Helpers/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show inactive helpers (3)' }).click();
   await expect(pane.getByRole('button', { name: 'Capture narrow pane screenshots', exact: true })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('helpers-mobile-inactive.png') });
-  for (const target of await pane.locator('button:visible').all()) {
+  for (const target of await pane.locator('[data-crew-brick] button:visible').all()) {
     const box = await target.boundingBox();
     expect(Math.round(box!.width)).toBeGreaterThanOrEqual(44);
     expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44);
@@ -87,7 +89,8 @@ test('long helper titles wrap without pushing status or controls off the row at 
   await page.setViewportSize({ width: 1500, height: 1000 });
   await page.goto('/e2e/fixtures/tasks-grid.html?stress');
   const pane = page.locator('#fixture-pane');
-  await pane.getByRole('button', { name: 'Inactive Helpers (3)', exact: true }).click();
+  await pane.getByRole('tab', { name: /^Helpers/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show inactive helpers (3)' }).click();
   await expect(pane.locator('[data-crew-brick]')).toHaveCount(12);
   for (const largerText of [false, true]) {
     if (largerText) await page.addStyleTag({ content: `

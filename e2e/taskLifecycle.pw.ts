@@ -20,13 +20,10 @@ for (const narrow of [false, true]) {
     await expect(leader.locator('[data-task-id="93:1"]')).toContainText('Blocked');
     await expect(leader.locator('[data-task-id="95:1"]')).toContainText('Failed');
     await expect(leader.locator('[data-task-id="95:1"]')).not.toContainText('Stopped');
-    const toggle = leader.getByRole('button', { name: /^Inactive Helpers/ });
-    await expect(toggle).toHaveText('Inactive Helpers (2)');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(leader.getByRole('button', { name: /inactive helpers/i })).toHaveCount(0);
     await expect(leader.getByRole('button', { name: 'Publish migration guide', exact: true })).toHaveCount(0);
-    await toggle.focus();
-    await page.keyboard.press('Enter');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await tasks.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Show inactive helpers (2)' }).click();
     const inactive = leader.getByRole('list', { name: 'Inactive Helpers', exact: true });
     await expect(inactive.getByRole('button', { name: 'Legacy finished chat', exact: true })).toHaveAccessibleDescription('Inactive');
     await expect(inactive).not.toContainText(/coordinator verification|Outcome details|Migration guide is ready/);
@@ -46,8 +43,8 @@ for (const narrow of [false, true]) {
     await expect(report).toBeInViewport();
     await page.keyboard.press('Escape');
     await expect(source).toBeFocused();
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await tasks.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Hide inactive helpers (2)' }).click();
     await expect(source).toHaveCount(0);
     await expect(idle).toBeVisible();
     await expect(leader.getByRole('button', { name: 'Legacy finished chat', exact: true })).toHaveCount(0);
@@ -74,7 +71,10 @@ for (const narrow of [false, true]) {
     await expect(completingDialog.getByRole('log', { name: 'Conversation' })).toContainText('Final reply exists');
     await expect(completingDialog.getByRole('region', { name: 'Helper report' })).toContainText('Explicitly complete now');
     await page.keyboard.press('Escape');
-    await expect(toggle).toHaveText('Inactive Helpers (3)');
+    await tasks.click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Show inactive helpers (3)' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(idle).toHaveCount(0);
     // Reopening creates another assignment identity and returns it to active, without human-needed copy.
     await page.evaluate(async () => {
@@ -84,7 +84,9 @@ for (const narrow of [false, true]) {
     });
     await expect(leader.locator('[data-task-id="91:2"]')).toContainText('Waiting');
     await expect(leader.locator('[data-task-id="91:2"]')).not.toContainText('Waiting for you');
-    await expect(toggle).toHaveText('Inactive Helpers (2)');
+    await tasks.click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Show inactive helpers (2)' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await leader.getByRole('button', { name: 'Review revised outcome', exact: true }).click();
     await expect(completingDialog).toBeVisible();
     await expect(completingDialog.getByRole('region', { name: 'Helper report' })).toHaveCount(0);

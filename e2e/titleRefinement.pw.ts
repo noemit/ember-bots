@@ -218,7 +218,8 @@ test('even a mistakenly persisted seed cannot rename a worker with a useful answ
   await page.goto('/?noDock');
   await page.getByRole('button', { name: /Crew: auth refactor/ }).first().click();
   const leader = page.locator('main[data-session-key="pi:hearth::16"]');
-  await leader.getByRole('button', { name: 'Inactive Helpers (1)', exact: true }).click();
+  await leader.getByRole('tab', { name: /^Helpers/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show inactive helpers (1)' }).click();
   await leader.getByRole('button', { name: 'Parse config', exact: true }).click();
   const worker = page.getByRole('dialog').locator('main[data-session-key="pi:hearth::17"]');
   await expect(worker.getByRole('log', { name: 'Conversation' })).toContainText(ANSWER);

@@ -1,7 +1,8 @@
 /** Dev-only browser fixture: no bridge, backend, credentials or conversation writes. */
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import CrewStrip from '../../src/components/CrewStrip';
+import ComposerShelf from '../../src/components/ComposerShelf';
+import { helperTray } from '../../src/components/CrewStrip';
 import type { BallState, Session, WorkerTask } from '../../src/types';
 import '../../src/styles.css';
 
@@ -23,6 +24,7 @@ if (stress) {
 }
 const rows = workers.map((worker, i) => ({ worker, depth: i === 9 ? 3 : 1, group: i === 9 ? workers[8] : worker }));
 function Fixture() {
+  const [open, setOpen] = React.useState(true);
   const [opened, setOpened] = React.useState('None');
   const [auto, setAuto] = React.useState<Record<string, boolean>>({ 'synthetic::0': true });
   const stateFor = (worker: Session): BallState => worker.needsInput ? 'needs-input' : worker.id === '8' ? 'unknown' : worker.id === '0' ? 'active' : worker.id === '3' ? 'error' : 'idle';
@@ -30,9 +32,12 @@ function Fixture() {
     <h1>Synthetic Tasks · 12 assignments and legacy chats</h1>
     <p>No host connection. Opened: <output>{opened}</output></p>
     <section id="fixture-pane" style={{ width: 1040, marginTop: 20 }}>
-      <CrewStrip rows={rows} blobStyle="buddy" leaderTitle="Grid review" stateFor={stateFor}
-        autoAcceptByKey={auto} onToggleYolo={(worker, enabled) => setAuto((old) => ({ ...old, ['synthetic::' + worker.id]: enabled }))}
-        onOpenWorker={(worker) => setOpened(worker.title ?? worker.id)} />
+      <ComposerShelf active="crew" open={open} onOpenChange={setOpen} onActiveChange={() => {}}
+        sections={[{ id: 'crew', label: 'Helpers', count: rows.length, ...helperTray({
+          rows, blobStyle: 'buddy', leaderTitle: 'Grid review', stateFor, autoAcceptByKey: auto,
+          onToggleYolo: (worker, enabled) => setAuto((old) => ({ ...old, ['synthetic::' + worker.id]: enabled })),
+          onOpenWorker: worker => setOpened(worker.title ?? worker.id),
+        }) }]} />
     </section>
   </div>;
 }
