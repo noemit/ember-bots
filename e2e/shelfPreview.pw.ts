@@ -108,7 +108,7 @@ test('full tab bar and keyboard toggles preserve inactive selection semantics', 
   await notes.click();
   await expect(notes).toHaveAttribute('aria-expanded', 'true');
   await threads.click();
-  await expect(shelf.locator('[data-crew-brick] .blob')).toHaveCount(0);
+  await expect(shelf.locator('[data-crew-brick] .blob[data-mood="busy"]')).toHaveCount(1);
   await expect(shelf.getByRole('button', { name: 'Migrate schema', exact: true })).toBeVisible();
   await page.evaluate(() => {
     const original = window.ember.piRequest!.bind(window.ember);

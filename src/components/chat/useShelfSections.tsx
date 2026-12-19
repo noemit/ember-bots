@@ -14,7 +14,7 @@ import type {
   SessionNote,
 } from '../../types';
 import type { ShelfSection } from '../ComposerShelf';
-import CrewStrip from '../CrewStrip';
+import CrewStrip, { WorkingHelpers } from '../CrewStrip';
 import QuestionsShelf from '../QuestionsShelf';
 import SessionProcessesNotice, {
   processesNeedAttention,
@@ -231,6 +231,10 @@ export function useShelfSections({
             {
               id: 'crew' as const,
               label: 'Helpers',
+              preview: (
+                <WorkingHelpers rows={threadRows} stateFor={workerState} peerFor={workerPeer}
+                  blobStyle={blobStyle} identityFor={identityFor} />
+              ),
               summary: threadStatus.summary,
               summaryLabel: threadStatus.detail,
               count: threadStatus.total,

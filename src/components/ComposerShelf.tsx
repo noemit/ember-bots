@@ -13,6 +13,8 @@ export type ShelfSection = {
   summary?: string;
   /** The summary spoken in full: "3 of 8 helpers running · 1 needs you" beats a bare "3 / 8". */
   summaryLabel?: string;
+  /** Compact activity cue while the section's own rows are out of view. */
+  preview?: React.ReactNode;
   /** Something in here is waiting on the human (a worker needing input, a failed row). */
   alert?: boolean;
   /** The rows, rendered only while this section is the open one. */
@@ -122,6 +124,7 @@ const ComposerShelf = ({ sections, active, onActiveChange, open, onOpenChange }:
                 )}
               >
                 {section.label}
+                {selected && open ? null : section.preview}
                 <span
                   className="text-[10.5px] font-normal tabular-nums text-muted-foreground"
                   {...(section.summaryLabel ? { title: section.summaryLabel } : {})}

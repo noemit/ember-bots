@@ -26,7 +26,7 @@ type Props = {
   onOpenWorker: (session: Session) => void;
   /** Resolve a promoted worker's peer session (same instance) so the brick links to it. */
   peerFor?: (worker: Session) => Session | null;
-  /** Blob renderer style for promoted bot links; unpromoted threads have no avatar. */
+  /** Blob renderer style for working helpers and promoted bot links. */
   blobStyle: BlobStyle;
   /** Coarse ball state per worker, from the instance's status poll; missing reads as idle. */
   stateFor?: (session: Session) => BallState;
@@ -36,7 +36,7 @@ type Props = {
   onToggleYolo?: (session: Session, enabled: boolean) => void;
   /**
    * The blob identity the rail resolves for a promoted bot (project colour, avatar override,
-   * scheduled binding), so its chip matches its workspace avatar. Threads draw no blob.
+   * scheduled binding), so its chip matches its workspace avatar.
    */
   identityFor?: (session: Session) => AvatarIdentity | undefined;
   /** Retained caller compatibility; neutral rows no longer tint their surfaces by leader. */
@@ -45,13 +45,23 @@ type Props = {
   leaderTitle?: string;
 };
 
-/**
- * The compact status signal: a 6px dot for the states that only need a colour, the word itself for
- * `needs input`. `unknown` draws a hollow dashed ring — the same "no verdict" reading its dashed
- * badge had.
- */
+/** Keep the folded tab compact even when many helpers are working. */
+export function WorkingHelpers({ rows, stateFor, peerFor, blobStyle, identityFor }:
+  Pick<Props, 'rows' | 'stateFor' | 'peerFor' | 'blobStyle' | 'identityFor'>) {
+  const working = rows.filter(({ worker }) => taskStatusSignal(worker, stateFor?.(worker)).tone === 'active').slice(0, 3);
+  if (!working.length) return null;
+  return (
+    <span aria-hidden="true" className="flex items-center -space-x-0.5">
+      {working.map(({ worker }) => {
+        const target = !worker.task && worker.promotedTo !== undefined ? peerFor?.(worker) ?? worker : worker;
+        return <Blob key={sessionKey(worker)} seed={sessionKey(target)} identity={identityFor?.(target)}
+          style={blobStyle} size={16} state="active" interactive={false} />;
+      })}
+    </span>
+  );
+}
+
 const BRICK_DOT: Record<CrewBrickTone, string> = {
-  // Not used for `attention` (it prints its word), kept so the map stays total.
   attention: 'bg-highlight',
   active: 'bg-highlight',
   done: 'bg-success',
@@ -98,18 +108,17 @@ const WorkerBrick = React.memo(function WorkerBrick({
   // A promoted brick is a link to the peer fork; without the peer loaded it still opens the worker.
   const promoted = worker.promotedTo !== undefined;
   const linkTarget = worker.task ? worker : peer ?? worker;
-  // Only promoted bots draw an avatar. Resolve the same identity their workspace uses;
-  // the thread chip's inherited leader tint must not recolour that bot.
+  const signal = taskStatusSignal(worker, state);
+  const working = signal.tone === 'active';
   const identity = React.useMemo(
     () => identityFor?.(linkTarget) ?? seedIdentity(sessionKey(linkTarget)),
     [identityFor, linkTarget]
   );
   const mood = React.useMemo(
-    () => moodFrom(state, worker.needsInput ? 'question' : undefined, false),
-    [state, worker.needsInput]
+    () => moodFrom(working ? 'active' : state, worker.needsInput ? 'question' : undefined, false),
+    [working, state, worker.needsInput]
   );
   const title = worker.task?.title.trim() || worker.title?.trim() || `Helper ${worker.id}`;
-  const signal = taskStatusSignal(worker, state);
   // The brick's accessible name stays the worker's title — that is what a human, an agent and a test
   // look a worker up by — and the status rides along as its *description*, so a screen reader still
   // announces "Parse config, working" without the name growing a word per row.
@@ -138,11 +147,11 @@ const WorkerBrick = React.memo(function WorkerBrick({
         aria-describedby={depth > 1 ? statusId + ' ' + contextId : statusId}
         className="group flex min-h-11 min-w-11 flex-1 items-center gap-2 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        {promoted ? <Blob
+        {working || promoted ? <Blob
           style={blobStyle}
           seed={sessionKey(linkTarget)}
           identity={identity}
-          size={16}
+          size={working ? 20 : 16}
           mood={mood}
           interactive={false}
         /> : <span aria-hidden="true" className={cn('size-1.5 flex-none rounded-full', BRICK_DOT[signal.tone])} />}

@@ -30,14 +30,18 @@ test('the rail hides crew workers; the leader shows its crew strip', async ({ pa
   await expect(column).toBeVisible();
   await expect(column.getByRole('button', { name: 'Parse config', exact: true })).toBeVisible();
   await expect(column.getByRole('button', { name: 'Migrate schema', exact: true })).toBeVisible();
-  // Avatar-free threads retain their title, action and status signal.
-  await expect(column.locator('[data-crew-brick] .blob')).toHaveCount(0);
+  const helpers = column.getByRole('tab', { name: /^Helpers/ });
+  await expect(column.getByRole('button', { name: 'Parse config', exact: true }).locator('.blob[data-mood="busy"]')).toBeVisible();
+  await expect(column.getByRole('button', { name: 'Migrate schema', exact: true }).locator('.blob')).toHaveCount(0);
+  await expect(helpers.locator('.blob')).toHaveCount(0);
   await expect(column.getByRole('button', { name: 'Parse config', exact: true })).toHaveAttribute('title', /working/);
   await expect(column.locator('[data-message-id] .blob')).toHaveCount(0);
   await expect(column.locator('[data-bot-anchor] .blob')).toBeVisible();
   await expect(column.locator('header[data-active=true] .blob')).toBeVisible();
   // The parked worker's need shows as a badge in the strip.
   await expect(column.getByText('needs input')).toBeVisible();
+  await helpers.click();
+  await expect(helpers.locator('.blob[data-mood="busy"]')).toHaveCount(1);
 });
 
 test('one green chip explains background work and availability', async ({ page }, testInfo) => {
@@ -180,7 +184,7 @@ test('an already promoted thread links to its persistent bot, which shows in the
   await expect(rail.getByRole('button', { name: /^Harness audit/ })).toHaveCount(0);
   await expect(leader.getByRole('button', { name: 'Harness audit', exact: true })).toBeVisible();
   await expect(leader.getByRole('button', { name: 'Harness audit', exact: true }).locator('.blob')).toHaveCount(1);
-  await expect(leader.getByRole('button', { name: 'Parse config', exact: true }).locator('.blob')).toHaveCount(0);
+  await expect(leader.getByRole('button', { name: 'Parse config', exact: true }).locator('.blob[data-mood="busy"]')).toBeVisible();
   // The row links to the persistent bot, not a live worker: it carries the `bot` badge instead of
   // a status word.
   await expect(leader.getByText('bot', { exact: true })).toBeVisible();

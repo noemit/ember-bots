@@ -112,12 +112,11 @@ describe('the crew strip is a compact list of helpers', () => {
     expect(html).not.toContain('overflow-hidden');
   });
 
-  test('the worker chip stays compact without allocating an avatar', () => {
+  test('the working helper keeps a compact title beside its busy blob', () => {
     const html = render({ workers: [worker('a')], stateFor: () => 'active' });
     expect(html).toContain('line-clamp-2');
     expect(html).toContain('data-tray-preview');
-    expect(html).not.toMatch(/class="blob(?: |")/);
-    expect(html).not.toContain('width:16px;height:16px');
+    expect(html).toContain('data-mood="busy"');
   });
 
   test('each brick is a real button that opens its worker', () => {
@@ -140,8 +139,8 @@ describe('the crew strip is a compact list of helpers', () => {
   });
 });
 
-describe('only promoted bot links retain an avatar', () => {
-  for (const state of ['active', 'needs-input', 'error', 'unknown'] as const) {
+describe('working helpers and promoted bot links have avatars', () => {
+  for (const state of ['needs-input', 'error', 'unknown'] as const) {
     test(`an unpromoted ${state} worker has no avatar DOM`, () => {
       const html = render({ workers: [worker('a')], stateFor: () => state });
       expect(html).not.toMatch(/class="blob(?: |")/);
@@ -151,7 +150,7 @@ describe('only promoted bot links retain an avatar', () => {
 
   test('crew membership is enough when the host omits kind', () => {
     const html = render({ workers: [worker('a', { kind: undefined })], stateFor: () => 'active' });
-    expect(html).not.toMatch(/class="blob(?: |")/);
+    expect(html).toContain('data-mood="busy"');
     expect(html).toContain('aria-label="Worker a"');
   });
 
@@ -211,10 +210,13 @@ describe('readable status beside each preview', () => {
     expect(html).not.toContain('bg-highlight px-1');
   });
 
-  test('a working brick is the one that carries the accent dot', () => {
-    const html = one('active');
-    expect(html).toContain('size-1.5 flex-none rounded-full bg-highlight');
-    expect(html).toContain('title="Open Worker a — working"');
+  test('the task verdict, not a stale host poll, determines whether a helper looks busy', () => {
+    const task = { id: 't1', title: 'Check config', status: 'working' } as const;
+    const row = (state: BallState, extra: Partial<Session>) =>
+      render({ workers: [worker('a', extra)], stateFor: () => state });
+    expect(row('idle', { task })).toContain('data-mood="busy"');
+    expect(row('active', { task: { ...task, status: 'waiting' } })).not.toContain('data-mood="busy"');
+    expect(row('active', { task, needsInput: true })).not.toContain('data-mood="busy"');
   });
 });
 
@@ -223,7 +225,7 @@ describe('neutral rows preserve the leader relationship without tinted cards', (
     for (const identity of [leader, ungroupedLeader]) {
       const html = render({ workers: [worker('a')], leaderIdentity: identity, stateFor: () => 'active' });
       expect(html).not.toContain('color-mix');
-      expect(html).not.toMatch(/class="blob(?: |")/);
+      expect(html).toContain('data-mood="busy"');
       expect(html).toContain('data-tray-meta');
     }
   });
