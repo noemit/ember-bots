@@ -64,6 +64,10 @@ limits, including for existing providers. Limits persist on that Kiln across res
 window includes input and output; the SDK also reserves a safety margin and clamps output to the
 remaining room. No environment variables or configuration-file edits are needed.
 
+If you don't see **Model settings** after entering a base URL and model ID, update Kiln on the
+selected computer and reopen **Providers**. Older hosts can still save model IDs. Changing the
+server or API path starts with fresh model settings; adding a trailing slash keeps them.
+
 For image attachments, choose the model under **Model to configure** and check **Image input**.
 **Automatic** enables images for models oMLX lists as `model_type: "vlm"` and uses text only when
 discovery finds no vision capability. Choose **Allow images** for a vision model your server does

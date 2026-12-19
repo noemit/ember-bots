@@ -189,6 +189,7 @@ describe("custom OpenAI-compatible providers", () => {
   });
   test("authenticated CRUD, manual fallback, private persistence, stable editing and removal", async () => {
     expect((await fetch(`${server.url}/custom-providers`)).status).toBe(401);
+    expect(await (await api("/custom-providers")).json()).toMatchObject({ supportsModelSettings: true });
     const discovered = await api("/custom-providers/discover", "POST", { baseUrl: `http://127.0.0.1:${upstream.port}/broken` });
     expect((await discovered.json() as { error: string }).error).toContain("manually");
     const response = await api("/custom-providers", "POST", { name: "Spark", baseUrl, modelIds: ["deepseek-v4.1-flash"], apiKey: "private-key" });

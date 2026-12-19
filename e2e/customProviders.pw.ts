@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type {} from '../src/types';
 
 async function editor(page: Page, url = 'http://spark:8000/v1') {
   await page.getByRole('button', { name: 'Add custom provider' }).click();
@@ -7,6 +8,80 @@ async function editor(page: Page, url = 'http://spark:8000/v1') {
   await form.getByLabel('Base URL', { exact: true }).fill(url);
   return form;
 }
+
+test('model settings follow the destination, not each keystroke in the base URL', async ({ page }) => {
+  await page.goto('/?noDock');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Providers', exact: true }).click();
+  const form = await editor(page);
+  const url = form.getByLabel('Base URL', { exact: true });
+  const model = form.getByLabel('Model to configure');
+  const context = form.getByLabel('Context window', { exact: true });
+  const images = form.getByLabel('Image input', { exact: true });
+  const saveAndEdit = async () => {
+    await form.getByRole('button', { name: 'Save custom provider' }).click();
+    await page.getByRole('button', { name: 'Keep current default' }).click();
+    await page.getByRole('button', { name: 'Edit Spark DeepSeek' }).click();
+  };
+  await form.getByLabel('Model IDs').fill('one\ntwo');
+  await context.fill('65536');
+  await images.selectOption('images');
+  await model.selectOption('two');
+  await context.fill('131072');
+  await images.selectOption('text');
+  await saveAndEdit();
+
+  await url.clear();
+  await url.fill('http://SPARK:8000/v1/');
+  await saveAndEdit();
+  await expect(context).toHaveValue('65536');
+  await expect(images).toHaveValue('images');
+  await model.selectOption('two');
+  await expect(context).toHaveValue('131072');
+  await expect(images).toHaveValue('text');
+
+  await url.fill('http://spark:8000/other/v1');
+  await expect(context).toHaveValue('');
+  await expect(images).toHaveValue('auto');
+  await context.fill('32768');
+  await saveAndEdit();
+  await expect(context).toHaveValue('');
+  await expect(images).toHaveValue('auto');
+  await model.selectOption('two');
+  await expect(context).toHaveValue('32768');
+  await expect(images).toHaveValue('auto');
+});
+
+test('an older Kiln still saves model IDs without offering settings it would ignore', async ({ page }) => {
+  await page.goto('/?noDock');
+  await page.waitForFunction(() => Boolean(window.ember?.piRequest));
+  await page.evaluate(() => {
+    const request = window.ember.piRequest!;
+    window.ember.piRequest = async <T,>(id: string, path: string, init?: { method?: string; body?: unknown }) => {
+      if (path === '/custom-providers' && init?.method === 'POST') {
+        sessionStorage.setItem('custom-fields', JSON.stringify(Object.keys(init.body as object)));
+      }
+      const response = await request<T>(id, path, init);
+      if (path === '/custom-providers' && (!init?.method || init.method === 'GET')) {
+        delete (response.data as { supportsModelSettings?: boolean }).supportsModelSettings;
+      }
+      return response;
+    };
+  });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Providers', exact: true }).click();
+  const form = await editor(page);
+  await form.getByLabel('Model IDs').fill('local-model');
+  await expect(form).toContainText(/ember-harness.*update Kiln/i);
+  await expect(form.getByLabel('Context window')).toHaveCount(0);
+  await expect(form.getByLabel('Image input')).toHaveCount(0);
+  await form.getByRole('button', { name: 'Save custom provider' }).click();
+  await expect(page.getByRole('region', { name: 'Default model for new chats' })).toContainText('Spark DeepSeek');
+  const fields = await page.evaluate(() => JSON.parse(sessionStorage.getItem('custom-fields')!));
+  expect(fields).toContain('modelIds');
+  expect(fields).not.toContain('modelLimits');
+  expect(fields).not.toContain('modelVision');
+});
 
 test('custom provider discovery, explicit default choice, edit and remove in Settings', async ({ page }) => {
   await page.goto('/?noDock');

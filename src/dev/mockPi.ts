@@ -1555,7 +1555,7 @@ const piRequest = async (
     return ok(next);
   }
   const custom = customProviders.get(endpointId) ?? [];
-  if (url.pathname === '/custom-providers' && method === 'GET') return ok({ providers: custom });
+  if (url.pathname === '/custom-providers' && method === 'GET') return ok({ providers: custom, supportsModelSettings: true });
   if (url.pathname === '/custom-providers/discover' && method === 'POST') {
     return String(body.baseUrl).includes('broken')
       ? ok({ modelIds: [], error: 'Spark answered, but not with an OpenAI model list. Check the API path or enter model IDs manually.' })

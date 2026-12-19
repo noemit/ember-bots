@@ -60,7 +60,9 @@ export const handleProviderRoutes = async (ctx: RouteContext): Promise<Response 
     const custom = deps.customProviders;
     if (!custom) return badRequest("This Kiln cannot manage custom providers yet. Update Kiln, then try again.");
     try {
-      if (path === "/custom-providers" && request.method === "GET") return json({ providers: await custom.list() });
+      if (path === "/custom-providers" && request.method === "GET") {
+        return json({ providers: await custom.list(), supportsModelSettings: true });
+      }
       if (path === "/custom-providers/discover" && request.method === "POST") {
         const body = await readBody(request);
         return json(await custom.discover(body.baseUrl, body.apiKey, body.id));
