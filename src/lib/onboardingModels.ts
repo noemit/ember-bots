@@ -33,7 +33,7 @@ export function groupOnboardingModels(
   const grouped = new Map<string, { label: string; models: ModelOption[] }>();
   for (const model of filtered) {
     const info = byProviderInfo.get(model.providerID);
-    const baseName = model.details.providerName || info?.name || model.providerID;
+    const baseName = model.details?.providerName || info?.name || model.providerID;
     const label = info && !info.credential && info.envVar ? `${baseName} (environment key)` : baseName;
     const existing = grouped.get(model.providerID);
     if (existing) existing.models.push(model);

@@ -704,6 +704,7 @@ export const createSession = async (
     variant?: string;
     /** A display name derived from the first message; Hearth stores it with the conversation. */
     title?: string;
+    toolPolicy?: 'default' | 'coordinator';
   } = {}
 ): Promise<Session | null> => {
   if (isPiInstance(instanceId)) {
@@ -712,6 +713,7 @@ export const createSession = async (
       ...(options.model ? { model: options.model } : {}),
       ...(options.variant ? { variant: options.variant } : {}),
       ...(options.title ? { title: options.title } : {}),
+      ...(options.toolPolicy ? { toolPolicy: options.toolPolicy } : {}),
     });
   }
   // OpenChamber has no per-session prompt, so `instructions` is not sent there. Callers only offer

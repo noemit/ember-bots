@@ -25,7 +25,7 @@ test('basic remote flow needs no network classification or advanced fields', asy
   await expect(area.getByRole('status')).toContainText('Studio Mac answered as Kiln');
   await page.screenshot({ path: '/tmp/ember-instance-basic.png' });
   await area.getByRole('button', { name: 'Add connection', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Computers and containers' })).toContainText('Studio Mac');
+  await expect(page.getByRole('region', { name: 'Machines/Containers' })).toContainText('Studio Mac');
 });
 
 test('help and advanced Access credentials are progressive and removable', async ({ page }) => {
@@ -87,7 +87,7 @@ test('remote browser cannot change host sharing or connection credentials', asyn
   await page.getByRole('menuitem', { name: /Instance settings/ }).click();
   await page.getByRole('tab', { name: 'Remote access', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Share this Kiln' })).toContainText('remote browser cannot enable');
-  await page.getByRole('tab', { name: 'Computers and Containers', exact: true }).click();
+  await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
   await add(page).getByRole('button', { name: 'On another computer or container', exact: true }).click();
   await expect(add(page)).toContainText('Open Ember on the desktop');
   await expect(add(page).getByLabel('Bearer token')).toHaveCount(0);

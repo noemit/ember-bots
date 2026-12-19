@@ -60,6 +60,7 @@ describe('OnboardingWizard decorative backdrop', () => {
 
     // Welcome step's visible Buddy avatar and setup copy still render intact.
     expect(html).toContain('blob-buddy');
-    expect(html).toContain('Where the work happens');
+    expect(html).toContain('Welcome to Ember');
+    expect(html).toContain('What are Kilns?');
   });
 });

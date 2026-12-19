@@ -1517,7 +1517,7 @@ const vercelGatewayCost = (pricing?: VercelGatewayEntry["pricing"]): ModelCost =
   };
 };
 
-export const vercelAIGatewayWithDiscovery = () => {
+export const vercelAIGatewayWithDiscovery = (): Provider<"anthropic-messages"> => {
   const baseProvider = vercelAIGatewayProvider();
   const shipped = baseProvider.getModels();
   const nonChat = (baseProvider.getAllModels?.() ?? []).filter((model) => !isModelType(model, "chat"));
@@ -1531,7 +1531,8 @@ export const vercelAIGatewayWithDiscovery = () => {
     getAllModels: () => [...chat(), ...nonChat],
     refreshModels: async (context) => {
       const stored = context.stored?.models.filter(
-        (model) => model.provider === "vercel-ai-gateway" && isModelType(model, "chat")
+        (model: { provider: string } & Parameters<typeof isModelType>[0]) =>
+          model.provider === "vercel-ai-gateway" && isModelType(model, "chat")
       ) as unknown as Model<"anthropic-messages">[] | undefined;
       if (stored !== undefined && stored.length > 0) {
         if (!(await context.publish({ update: () => { dynamicModels = stored; } }))) return;

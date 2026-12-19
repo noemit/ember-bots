@@ -51,7 +51,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await testInfo.attach('Settings before Sessions', { path, contentType: 'image/png' });
     await toolbar(page).getByRole('button', { name: 'Instances', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Instance settings', exact: true }).click();
-    await expect(page.getByRole('dialog').getByRole('tab', { name: 'Computers and Containers', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('dialog').getByRole('tab', { name: 'Machines/Containers', exact: true })).toHaveAttribute('aria-selected', 'true');
   });
 }
 

@@ -11,6 +11,7 @@ import { ThreadLinkContext } from './threadLinkContext';
 import { useComposerConnection } from './workspaceConnection';
 import ComposerIdentity from './ComposerIdentity';
 import YoloLabel from './YoloLabel';
+import { toolPolicyForInstructions } from '../lib/instructionPresets';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -784,8 +785,11 @@ function ChatView({
   // A steer is in the queue because the host is holding it for the running turn, not because a
   // follow-up is waiting. Counting it as one would keep the composer in queue mode after the turn
   // it was steering has finished, and offer to "send the next queued message" one already running.
+  const isCoordinatorMode =
+    session?.toolPolicy === 'coordinator' ||
+    (!session && toolPolicyForInstructions(instructions) === 'coordinator');
   const queuedFollowUps = queueItems.filter((item) => item.mode !== 'steer');
-  const shouldQueue = Boolean(session && !yeet && (busy || stoppingNow || queuedFollowUps.length > 0));
+  const shouldQueue = Boolean(session && !yeet && !isCoordinatorMode && (busy || stoppingNow || queuedFollowUps.length > 0));
   // The host has not said whether this session is busy. The composer still sends — a message that
   // arrives during a turn waits its turn rather than being lost — but nothing here may claim to know
   // which one it is, so the labels stay neutral and the tooltip says why.
@@ -908,7 +912,7 @@ function ChatView({
       replyContext: submitted.replyContext ? messageContextText(submitted.replyContext) : undefined,
       // A forced send (Alt+Enter / "send now") always steers; YEET makes that the default rather
       // than a per-message decision.
-      steer: options?.forceSend === true || yeet,
+      steer: options?.forceSend === true || yeet || isCoordinatorMode,
     };
     let result: Promise<boolean>;
     if (draftInstanceId) {
@@ -1912,11 +1916,15 @@ function ChatView({
                   ? 'Type the next message…'
                   : pendingFailed
                     ? 'Try again or edit above to change this'
-                    : yeet
-                      ? 'Steer the running turn…'
-                      : shouldQueue
-                        ? 'Queue a follow-up…'
-                        : 'Message your bot..'
+                    : isCoordinatorMode
+                      ? busy
+                        ? 'Message your coordinator right away…'
+                        : 'Message your bot…'
+                      : yeet
+                        ? 'Steer the running turn…'
+                        : shouldQueue
+                          ? 'Queue a follow-up…'
+                          : 'Message your bot..'
               }
               aria-label={
                 creatingSession
@@ -2214,23 +2222,25 @@ function ChatView({
                 <YoloLabel labelClassName="hidden @[490px]:inline" />
               </Toggle>
 
-              <Toggle
-                pressed={yeet}
-                disabled={creatingSession}
-                onPressedChange={toggleYeet}
-                variant="outline"
-                size="sm"
-                aria-label={yeet ? 'YEET mode on: messages steer the running turn instead of queueing' : 'YEET mode off: messages queue behind the running turn'}
-                title={
-                  yeet
-                    ? 'YEET mode: every message steers the running turn, interrupting what the bot is doing'
-                    : 'YEET mode: send every message straight into the running turn instead of queueing it'
-                }
-                className="h-7 flex-none gap-1 px-1.5 text-xs data-[state=on]:border-destructive/60 data-[state=on]:bg-destructive/10 data-[state=on]:text-destructive @[490px]:pr-2"
-              >
-                <Zap className="size-3.5 flex-none" />
-                <span className="hidden @[490px]:inline">YEET</span>
-              </Toggle>
+              {!isCoordinatorMode ? (
+                <Toggle
+                  pressed={yeet}
+                  disabled={creatingSession}
+                  onPressedChange={toggleYeet}
+                  variant="outline"
+                  size="sm"
+                  aria-label={yeet ? 'YEET mode on: messages steer the running turn instead of queueing' : 'YEET mode off: messages queue behind the running turn'}
+                  title={
+                    yeet
+                      ? 'YEET mode: every message steers the running turn, interrupting what the bot is doing'
+                      : 'YEET mode: send every message straight into the running turn instead of queueing it'
+                  }
+                  className="h-7 flex-none gap-1 px-1.5 text-xs data-[state=on]:border-destructive/60 data-[state=on]:bg-destructive/10 data-[state=on]:text-destructive @[490px]:pr-2"
+                >
+                  <Zap className="size-3.5 flex-none" />
+                  <span className="hidden @[490px]:inline">YEET</span>
+                </Toggle>
+              ) : null}
 
               <input
                 ref={fileRef}

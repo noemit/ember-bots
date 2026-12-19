@@ -10,7 +10,7 @@ import { openCodeGoWithDiscovery, OPENCODE_ZEN } from '../src/model-discovery';
 describe('OpenCode Go and Vercel AI Gateway providers', () => {
   test('registers opencode-go and vercel-ai-gateway and removes antigravity', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'kiln-providers-'));
-    const { models } = await hearthModels(join(dir, 'auth.json'), { modelsStoreFile: join(dir, 'models.json') });
+    const { models } = await hearthModels(join(dir, 'auth.json'));
     const ids = models.getProviders().map((provider) => provider.id);
     expect(ids).toContain('opencode');
     expect(ids).toContain('opencode-go');
@@ -57,14 +57,14 @@ describe('OpenCode Go and Vercel AI Gateway providers', () => {
             tags: [],
           },
         ],
-      })) as typeof fetch;
+      })) as unknown as typeof fetch;
 
     try {
       let updated = false;
       await provider.refreshModels?.({
         allowNetwork: true,
         signal: new AbortController().signal,
-        publish: async (pub) => {
+        publish: async (pub: { update: () => void }) => {
           pub.update();
           updated = true;
           return true;

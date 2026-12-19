@@ -263,8 +263,8 @@ export default function EndpointsSettings({
         </>}
       </>}
     </section>
-    {endpoints.length > 0 && <section aria-label="Computers and containers" className="flex flex-col gap-2 border-t pt-3">
-      <h3 className="text-xs font-medium">Computers and containers</h3>
+    {endpoints.length > 0 && <section aria-label="Machines/Containers" className="flex flex-col gap-2 border-t pt-3">
+      <h3 className="text-xs font-medium">Machines/Containers</h3>
       {endpoints.map(endpoint => {
         const instance = instances.find(i => i.id === endpoint.id);
         const updateOlder = Boolean(endpoint.ssh && canSsh && instance && kilnUpdateState(instance) === 'older');

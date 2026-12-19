@@ -181,7 +181,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
       setSelectedOpenCode(new Set());
       knownOpenCodeIds.current = new Set();
       notifyCatalog(id, []);
-      setError((endpointsRef.current.find(endpoint => endpoint.id === id)?.label ?? 'This Kiln') + ' did not return its providers. Check its connection in Computers and Containers, then use Refresh providers above.');
+      setError((endpointsRef.current.find(endpoint => endpoint.id === id)?.label ?? 'This Kiln') + ' did not return its providers. Check its connection in Machines/Containers, then use Refresh providers above.');
       setLoading(false);
       return null;
     }
@@ -355,7 +355,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
   if (endpoints.length === 0) {
     return (
       <p className="text-[12px] text-muted-foreground">
-        Connect a Kiln in Computers and Containers first. Credentials live on each computer or container, not in this
+        Connect a Kiln in Machines/Containers first. Credentials live on each computer or container, not in this
         window.
       </p>
     );
@@ -514,7 +514,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
       ) : null}
 
       {providers && providers.length === 0 ? (
-        <p className="text-[12px] text-muted-foreground">{endpoints.find(endpoint => endpoint.id === endpointId)?.label ?? 'This Kiln'} reported no providers. Use Refresh providers above, or check its connection in Computers and Containers.</p>
+        <p className="text-[12px] text-muted-foreground">{endpoints.find(endpoint => endpoint.id === endpointId)?.label ?? 'This Kiln'} reported no providers. Use Refresh providers above, or check its connection in Machines/Containers.</p>
       ) : null}
 
       {inventory ? <div className="flex items-center justify-between gap-3 border-t pt-5">
@@ -646,7 +646,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, endpoint
           </div>
         </DialogContent>
       </Dialog> : null}
-      <details className="rounded-lg border p-3"><summary className="cursor-pointer py-2 text-sm font-medium">Local models · Ollama</summary>
+      <details className="border-t pt-4"><summary className="cursor-pointer py-2 text-sm font-medium">Local models · Ollama</summary>
       <OllamaSetup key={'ollama-' + endpointId} endpointId={endpointId} hostName={endpoints.find(endpoint => endpoint.id === endpointId)?.label ?? 'this Kiln'} onChange={async connected => {
         await load(endpointId);
         if (!mounted.current) return;

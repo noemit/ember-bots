@@ -23,7 +23,6 @@ export type ModelObservation = {
 let records: ModelObservation[] = [];
 let load: Promise<void> | undefined;
 let lastLoadedAt = 0;
-let revision = 0;
 let error: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let writes: Promise<void> = Promise.resolve();
@@ -84,7 +83,6 @@ const flush = (): Promise<void> => {
   pending.clear();
   if (!batch.length || !window.ember.observeModels) return writes;
   writes = writes.catch(() => {}).then(async () => {
-    revision += 1;
     const confirmed = await window.ember.observeModels!(batch);
     const merged = new Map(records.map((record) => [record.id, record]));
     for (const record of confirmed) merged.set(record.id, record);
@@ -117,7 +115,6 @@ export const observeModels = (observations: ModelObservation[]): void => {
 export const clearModelStats = async (): Promise<void> => {
   await flush();
   const mutation = writes.catch(() => {}).then(async () => {
-    revision += 1;
     await window.ember.clearModelStats?.();
     records = [];
     pending.clear();

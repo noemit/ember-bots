@@ -29,19 +29,19 @@ const shipped = (id: string, api: Api, baseUrl: string): Model<Api> => ({
 
 /** A miniature stand-in for pi-ai's Zen catalog: one per api, one mixed and one bare family. */
 const zenCatalog = (): Model<Api>[] => [
-  shipped('claude-haiku-4-5', 'anthropic-messages', 'https://opencode.ai/inference'),
-  shipped('gemini-3.7-flash', 'google-generative-ai', 'https://opencode.ai/inference/v1'),
-  shipped('gemini-3.6-flash', 'google-generative-ai', 'https://opencode.ai/inference/v1'),
-  shipped('minimax-m3', 'anthropic-messages', 'https://opencode.ai/inference'),
-  shipped('minimax-m2.7', 'openai-completions', 'https://opencode.ai/inference/v1'),
-  shipped('gpt-5.4', 'openai-responses', 'https://opencode.ai/inference/v1'),
+  shipped('claude-haiku-4-5', 'anthropic-messages', 'https://opencode.ai/inference/anthropic'),
+  shipped('gemini-3.7-flash', 'google-generative-ai', 'https://opencode.ai/inference/google/v1beta'),
+  shipped('gemini-3.6-flash', 'google-generative-ai', 'https://opencode.ai/inference/google/v1beta'),
+  shipped('minimax-m3', 'anthropic-messages', 'https://opencode.ai/inference/anthropic'),
+  shipped('minimax-m2.7', 'openai-completions', 'https://opencode.ai/inference/openai/v1'),
+  shipped('gpt-5.4', 'openai-responses', 'https://opencode.ai/inference/openai/v1'),
 ];
 
 const PROBING_ZEN: DiscoverySite = {
   ...OPENCODE_ZEN,
   routes: [
-    { api: 'openai-completions', baseUrl: 'https://opencode.ai/inference/v1' },
-    { api: 'anthropic-messages', baseUrl: 'https://opencode.ai/inference' },
+    { api: 'openai-completions', baseUrl: 'https://opencode.ai/inference/openai/v1' },
+    { api: 'anthropic-messages', baseUrl: 'https://opencode.ai/inference/anthropic' },
   ],
   probe: true,
 };
@@ -76,10 +76,10 @@ test('a model pi-ai has never seen borrows its family api, and falls back when t
 
   const [gemini, minimax, omen] = overlay.models.slice(-3);
   // Every gemini… entry in the Zen catalog speaks google-generative-ai, so the new one does too.
-  expect(gemini).toMatchObject({ id: 'gemini-3.8-pro', api: 'google-generative-ai', baseUrl: 'https://opencode.ai/inference/v1' });
+  expect(gemini).toMatchObject({ id: 'gemini-3.8-pro', api: 'google-generative-ai', baseUrl: 'https://opencode.ai/inference/google/v1beta' });
   // minimax-* is mixed upstream (m3 anthropic, m2.7 openai) and omen-alpha has no relatives:
   // both take the endpoint's OpenAI-compatible route.
-  expect(minimax).toMatchObject({ id: 'minimax-m2.5', api: 'openai-completions', baseUrl: 'https://opencode.ai/inference/v1' });
+  expect(minimax).toMatchObject({ id: 'minimax-m2.5', api: 'openai-completions', baseUrl: 'https://opencode.ai/inference/openai/v1' });
   expect(omen).toMatchObject({ id: 'omen-alpha', api: 'openai-completions' });
   expect(overlay.synthesized).toEqual([
     { id: 'gemini-3.8-pro', api: 'google-generative-ai', source: 'family', described: false, capabilitiesDefaulted: true },
@@ -90,7 +90,7 @@ test('a model pi-ai has never seen borrows its family api, and falls back when t
 
 test('a catalog endpoint picks the protocol, and a Google SDK name gets Gemini onto Zen', () => {
   const metadata = new Map([
-    ['minimax-m3.1-flash-free', { name: 'MiniMax M3.1 Flash Free', endpoint: 'https://opencode.ai/inference/openai/v1' }],
+    ['minimax-m3.1-flash-free', { name: 'MiniMax M3.1 Flash Free', endpoint: 'https://opencode.ai/inference/foreign/v1' }],
     ['gemini-4-argon-contributor', { name: 'Gemini 4 Argon Contributor', npm: '@ai-sdk/google', endpoint: 'https://opencode.ai/inference/google/v1beta' }],
   ]);
   const ids = ['minimax-m3.1-flash-free', 'gemini-4-argon-contributor'];
@@ -101,11 +101,11 @@ test('a catalog endpoint picks the protocol, and a Google SDK name gets Gemini o
   expect(probing.models[0]).toMatchObject({
     id: 'gemini-4-argon-contributor',
     api: 'google-generative-ai',
-    baseUrl: 'https://opencode.ai/inference/v1',
+    baseUrl: 'https://opencode.ai/inference/google/v1beta',
   });
   expect(probing.skipped).toEqual([]);
   expect(probing.unproven).toEqual([
-    { id: 'minimax-m3.1-flash-free', endpoint: 'https://opencode.ai/inference/openai/v1' },
+    { id: 'minimax-m3.1-flash-free', endpoint: 'https://opencode.ai/inference/foreign/v1' },
   ]);
 
   // A provider that doesn't probe still places Gemini; it reports only the id nothing describes.
@@ -114,25 +114,25 @@ test('a catalog endpoint picks the protocol, and a Google SDK name gets Gemini o
   expect(unprobed.models.map((model) => model.id)).toEqual(['gemini-4-argon-contributor']);
   expect(unprobed.skipped.map((entry) => entry.id)).toEqual(['minimax-m3.1-flash-free']);
 
-  // Zen serves the OpenAI route at its /v1 base URL, so a `…/v1` endpoint is one it can stream.
+  // Zen serves the OpenAI route at its /openai/v1 base URL, so a `…/openai/v1` endpoint is one it can stream.
   const zen = overlayCatalog(
     OPENCODE_ZEN,
     zenCatalog(),
     ['minimax-m3.1-flash-free'],
-    new Map([['minimax-m3.1-flash-free', { name: 'MiniMax M3.1 Flash Free', endpoint: 'https://opencode.ai/inference/v1' }]])
+    new Map([['minimax-m3.1-flash-free', { name: 'MiniMax M3.1 Flash Free', endpoint: 'https://opencode.ai/inference/openai/v1' }]])
   );
   expect(zen.skipped).toEqual([]);
   expect(zen.models.at(-1)).toMatchObject({
     id: 'minimax-m3.1-flash-free',
     api: 'openai-completions',
-    baseUrl: 'https://opencode.ai/inference/v1',
+    baseUrl: 'https://opencode.ai/inference/openai/v1',
   });
 });
 
 test('a probed route offers a model the catalog put on a foreign endpoint', async () => {
   const metadata = new Map([
-    ['minimax-m3.1-flash-free', { name: 'MiniMax M3.1 Flash Free', endpoint: 'https://opencode.ai/inference/openai/v1' }],
-    ['gemini-4-argon-contributor', { endpoint: 'https://opencode.ai/inference/google/v1beta' }],
+    ['minimax-m3.1-flash-free', { name: 'MiniMax M3.1 Flash Free', endpoint: 'https://opencode.ai/inference/foreign/v1' }],
+    ['gemini-4-argon-contributor', { endpoint: 'https://opencode.ai/inference/foreign/google' }],
   ]);
   const ids = ['minimax-m3.1-flash-free', 'gemini-4-argon-contributor'];
   const seen: string[] = [];
@@ -151,7 +151,7 @@ test('a probed route offers a model the catalog put on a foreign endpoint', asyn
     if (canned) return canned;
     const url = String(input);
     seen.push(`${url} ${JSON.parse(String(init?.body ?? '{}')).model ?? ''}`);
-    const ok = url === 'https://opencode.ai/inference/v1/chat/completions' && !seen.at(-1)?.includes('gemini');
+    const ok = url === 'https://opencode.ai/inference/openai/v1/chat/completions' && !seen.at(-1)?.includes('gemini');
     return new Response(ok ? '{"choices":[]}' : '{"error":"nope"}', { status: ok ? 200 : 403 });
   }) as unknown as typeof fetch;
   try {
@@ -159,7 +159,7 @@ test('a probed route offers a model the catalog put on a foreign endpoint', asyn
     expect(overlay.models.at(-1)).toMatchObject({
       id: 'minimax-m3.1-flash-free',
       api: 'openai-completions',
-      baseUrl: 'https://opencode.ai/inference/v1',
+      baseUrl: 'https://opencode.ai/inference/openai/v1',
       name: 'MiniMax M3.1 Flash Free',
     });
     expect(overlay.synthesized.at(-1)).toMatchObject({ api: 'openai-completions', source: 'probe' });
@@ -201,7 +201,7 @@ test('a model whose catalog protocol is unlisted is offered on the OpenAI-compat
   expect(overlay.models.at(-1)).toMatchObject({
     id: 'minimax-m3.1-flash-free',
     api: 'openai-completions',
-    baseUrl: 'https://opencode.ai/inference/v1',
+    baseUrl: 'https://opencode.ai/inference/openai/v1',
     name: 'MiniMax M3.1 Flash Free',
   });
   expect(overlay.synthesized[0]).toMatchObject({ api: 'openai-completions', source: 'catalog' });
@@ -217,7 +217,7 @@ test('OPENCODE_ZEN speaks Gemini, OpenAI-compatible, and OpenAI responses via ca
 
   const zen = overlayCatalog(OPENCODE_ZEN, zenCatalog(), ids, metadata);
   expect(zen.models.slice(-3)).toMatchObject([
-    { id: 'gemini-4-argon', api: 'google-generative-ai', baseUrl: 'https://opencode.ai/inference/v1' },
+    { id: 'gemini-4-argon', api: 'google-generative-ai', baseUrl: 'https://opencode.ai/inference/google/v1beta' },
     { id: 'kimi-k2.6', api: 'openai-completions' },
     { id: 'gpt-7-thing', api: 'openai-responses' },
   ]);
@@ -231,7 +231,7 @@ test('an unknown family member still finds its protocol in the static catalog', 
   expect(overlay.models.at(-1)).toMatchObject({
     id: 'gemini-4-argon',
     api: 'google-generative-ai',
-    baseUrl: 'https://opencode.ai/inference/v1',
+    baseUrl: 'https://opencode.ai/inference/google/v1beta',
   });
   expect(overlay.synthesized[0]).toMatchObject({ api: 'google-generative-ai', source: 'family', described: false });
 });

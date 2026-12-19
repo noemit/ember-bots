@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { toolPolicyForInstructions } from '../lib/instructionPresets';
 import {
   abortSession,
   askSideQuestion,
@@ -992,6 +993,7 @@ export function useSendAndLifecycle({
         model: options.model,
         variant: options.variant,
         title: pending.title,
+        toolPolicy: toolPolicyForInstructions(options.instructions),
       });
     } catch (err) {
       const sessionExpired =

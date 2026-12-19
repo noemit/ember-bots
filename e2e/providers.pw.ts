@@ -121,7 +121,7 @@ test('switching computers during a pending save clears scoped controls and ignor
     };
   });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'Computers and Containers', exact: true }).click();
+  await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
   const connection = page.getByRole('region', { name: 'Add connection', exact: true });
   await connection.getByRole('button', { name: 'On another computer or container', exact: true }).click();
   await connection.getByLabel('Computer or container name', { exact: true }).fill('Computer B');

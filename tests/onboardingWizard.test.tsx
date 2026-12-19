@@ -109,12 +109,13 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
     expect(html).toContain('tabindex="-1"');
     expect(html).toMatch(/<span class="sr-only" id="radix-[^"]+">/);
     expect(html).toContain('Skip for now');
-    expect(html).toContain('1. Ember and Kiln');
-    expect(html).toContain('2. Where to run Kiln');
-    expect(html).toContain('3. Your token');
-    expect(html).toContain('4. Choose an AI');
-    expect(html).toContain('5. First bot');
-    expect(html).toContain('6. Yours to use');
+    expect(html).toContain('1. Welcome to Ember');
+    expect(html).toContain('2. Choose an AI');
+    expect(html).toContain('3. Pick a workspace');
+    expect(html).toContain('4. Yours to use');
+    expect(html).toContain('What are Kilns?');
+    expect(html).toContain('Primary computer');
+    expect(html).toContain('Secondary computer');
   });
 
   test('stacks step pills above content below 768px with tightened mobile padding instead of a 260px sidebar squeeze', () => {
@@ -133,14 +134,10 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
     expect(html).toContain('min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7');
   });
 
-  test('points remote sharing copy at Settings → Remote access → Share this Kiln', () => {
-    const html = renderWizard({
-      startAtWelcome: false,
-      state: { localReady: false, canRotate: false, remoteReady: false, targetInstanceId: null },
-    });
-
-    expect(html).toContain('Settings → Remote access → Share this Kiln');
-    expect(html).not.toContain('Settings → Instances → Share this Kiln');
+  test('shows primary/secondary choice and collapsible Kilns explanation on Welcome', () => {
+    const html = renderWizard({ startAtWelcome: true });
+    expect(html).toContain('Is this Ember on your primary or secondary computer?');
+    expect(html).toContain('What are Kilns?');
   });
 
   test('styles #onboarding-default-model as the single default-model summary on Choose an AI', () => {
@@ -190,8 +187,8 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
       endpoints: [],
       models: [],
     });
-    expect(connectionHtml).toContain('Included Kiln is not ready on this computer');
-    expect(connectionHtml).toContain('Ember ships with a local Kiln');
+    expect(connectionHtml).toContain('Local engine is not ready yet');
+    expect(connectionHtml).toContain('Ember’s local engine isn’t answering yet');
     expect(connectionHtml).toContain('Retry');
 
     const providersHtml = renderWizard({
@@ -203,7 +200,6 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
       models: [],
     });
     expect(providersHtml).toContain('data-testid="onboarding-providers-disconnected"');
-    expect(providersHtml).toContain('Where to run Kiln');
     expect(providersHtml).toContain('Connect a Kiln first');
     expect(providersHtml).not.toContain('Open OpenCode');
 

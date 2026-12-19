@@ -58,20 +58,22 @@ describe('needsOnboarding', () => {
 });
 
 describe('which steps to draw', () => {
-  test('a connected-here setup never sees the container instructions', () => {
+  test('primary setup skips connection and token when local is ready', () => {
     const steps = stepsFor(world({ localReady: true }));
-    expect(steps.map((step) => step.id)).toEqual(['welcome', 'connection', 'token', 'providers', 'first-agent', 'privacy']);
+    expect(steps.map((step) => step.id)).toEqual(['welcome', 'providers', 'first-agent', 'privacy']);
   });
 
-  test('a failed local keeps the computer choice page, with optional setup inside it', () => {
+  test('a failed local keeps the connection step', () => {
     const steps = stepsFor(world());
     expect(steps.map((step) => step.id)).toContain('connection');
   });
 
-  test('only supported desktop installs offer the optional updates step, even when using a remote Kiln', () => {
-    const remoteKiln = world({ remoteReady: true });
-    expect(stepsFor(remoteKiln, false).some(step => step.id === 'updates')).toBe(false);
-    expect(stepsFor(remoteKiln, true).map(step => step.id)).toEqual(['welcome', 'connection', 'token', 'providers', 'first-agent', 'updates', 'privacy']);
+  test('only supported desktop installs offer the optional updates step', () => {
+    const remote = world({ remoteReady: true });
+    expect(stepsFor(remote, false).some(step => step.id === 'updates')).toBe(false);
+    expect(stepsFor(remote, true).map(step => step.id)).toEqual(['welcome', 'providers', 'first-agent', 'updates', 'privacy']);
+    expect(stepsFor(remote, true, 'connect-remote').map(step => step.id)).toEqual(['welcome', 'connection', 'providers', 'first-agent', 'updates', 'privacy']);
+    expect(stepsFor(world({ localReady: true }), true, 'secondary').map(step => step.id)).toEqual(['welcome', 'token', 'providers', 'first-agent', 'updates', 'privacy']);
   });
 
   test('only the connection step blocks', () => {

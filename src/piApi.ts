@@ -11,6 +11,7 @@ import type { PiQuestion } from './lib/piMapping';
  */
 import { liveToolOutputs, piConversationToSession, piEntriesToMessages, piInboxToQueuedMessages, piModelsToModelList, piApprovalToPermissionRequest, piQuestionToQuestionRequest, toolResultSettlements } from './lib/piMapping';
 import { randomId } from './lib/randomId';
+import { toolPolicyForInstructions } from './lib/instructionPresets';
 import type { DirectoryAgent } from './lib/agentDirectory';
 import { abortReceiptOf, submitOutcomeOf } from './lib/sendDelivery';
 import { SessionCreateError } from './lib/sessionCreateError';
@@ -634,7 +635,10 @@ export const piSetSessionInstructions = async (
 ): Promise<boolean> => {
   const response = await request(endpointId, `/conversations/${encodeURIComponent(conversationId)}/configure`, {
     method: 'POST',
-    body: { instructions },
+    body: {
+      instructions,
+      toolPolicy: toolPolicyForInstructions(instructions ?? undefined),
+    },
   });
   return response.ok;
 };
@@ -1064,6 +1068,7 @@ export const piCreateSession = async (
      * its own metadata, so the conversation is never briefly nameless — and every client agrees.
      */
     title?: string;
+    toolPolicy?: 'default' | 'coordinator';
   }
 ): Promise<Session | null> => {
   const instructions = input?.instructions?.trim();
@@ -1075,6 +1080,7 @@ export const piCreateSession = async (
       ...(input?.variant ? { thinkingLevel: input.variant } : {}),
       ...(instructions ? { instructions } : {}),
       ...(input?.title ? { title: input.title } : {}),
+      ...(input?.toolPolicy ? { toolPolicy: input.toolPolicy } : {}),
     },
   });
   if (!response.ok) {

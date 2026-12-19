@@ -6,7 +6,7 @@ for (const width of [1440, 390]) {
     await page.goto('/?noDock');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-    const names = ['Providers', 'Computers and Containers', 'Appearance', 'Conversations', 'Remote access'];
+    const names = ['Providers', 'Machines/Containers', 'Appearance', 'Conversations', 'Remote access'];
     await expect(dialog.getByRole('tab', { name: 'Providers', exact: true })).toHaveAttribute('aria-selected', 'true');
     for (const name of names) {
       await dialog.getByRole('tab', { name, exact: true }).click();

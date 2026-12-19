@@ -423,7 +423,7 @@ test('an answered question stays in the transcript as a Q&A record', async ({ pa
   await expect(column.getByText(/You answered:/)).toBeVisible();
 });
 
-test('Settings → Computers and Containers manages Hearth endpoints', async ({ page }) => {
+test('Settings → Machines/Containers manages Hearth endpoints', async ({ page }) => {
   // The mock ships one endpoint; it is listed with its URL and status.
   await page.getByRole('button', { name: 'Instances', exact: true }).click();
   await page.getByRole('menuitem', { name: /Instance settings/ }).click();

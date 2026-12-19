@@ -4,7 +4,7 @@ const openUpdater = async (page: Page, phase: string, label: string) => {
   await page.goto(`/?noDock&updater=${phase}`);
   if (phase === 'unsupported' || phase === 'disabled') {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('tab', { name: 'Computers and Containers', exact: true }).click();
+    await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
     await page.getByRole('button', { name: 'Update details', exact: true }).click();
   } else await page.getByRole('button', { name: label, exact: true }).click();
   return page.getByRole('dialog', { name: 'Ember updates', exact: true });
@@ -88,7 +88,7 @@ test('error without a known version retries checking rather than downloading', a
   });
   await page.goto('/?noDock&updater=error');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('tab', { name: 'Computers and Containers', exact: true }).click();
+    await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
   await page.getByRole('button', { name: 'Update details', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Ember updates', exact: true });
   await dialog.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -137,7 +137,7 @@ for (const remote of [false, true]) {
 const storedConsent = (page: Page) => page.evaluate(async () => (await window.ember.getSettings()).updateCheckConsent);
 const openUpdateSettings = async (page: Page) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'Computers and Containers', exact: true }).click();
+  await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
 };
 
 test('existing users can opt in and revoke in Settings; Check now does not grant consent', async ({ page }, info) => {
@@ -235,7 +235,7 @@ for (const phase of ['idle', 'checking', 'quiet-error', 'current']) {
     await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Check for updates|Update needs attention|Update available|Checking/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('tab', { name: 'Computers and Containers', exact: true }).click();
+    await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
     await expect(page.getByText('Installed: Ember 1.22.0')).toBeVisible();
     if (phase === 'quiet-error') await expect(page.getByText(/Ember could not check GitHub/)).toBeVisible();
     if (phase === 'current') await expect(page.getByText(/up to date with the stable GitHub release/)).toBeVisible();

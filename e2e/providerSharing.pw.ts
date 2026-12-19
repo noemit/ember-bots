@@ -33,7 +33,7 @@ const prepare = async (page: Page) => {
     };
   });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'Computers and Containers', exact: true }).click();
+  await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
   const alignment = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Align all my connections' }) });
   await alignment.getByRole('button', { name: 'Review', exact: true }).click();
   await alignment.getByRole('button', { name: 'Review connections', exact: true }).click();

@@ -1,4 +1,4 @@
-import { createRegistry, type Registry } from "@earendil-works/pi-durable";
+import { createRegistry, type Registry, type ToolRegistration } from "@earendil-works/pi-durable";
 import { CodingTools } from "@earendil-works/pi-durable/tools";
 import { Approvals } from "./approvals";
 import { Leftovers } from "./leftovers";
@@ -41,6 +41,20 @@ const Ask = {
  * `home` is where the passive `known_agents` mirror (`agents.json`) lives; tests pass a temp
  * home so the section can be exercised without touching the real one.
  */
+export const COORDINATOR_REMOVED_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "bash",
+  "powershell",
+  "write",
+  "edit",
+  "codemode",
+  "tool_search",
+  "scratchpad",
+]);
+
+/** Collect the exact tool registrations withheld from `"coordinator"` sessions. */
+export const coordinatorRemovedTools = (): ToolRegistration[] =>
+  [...COORDINATOR_REMOVED_TOOL_NAMES].map((name) => ({ name } as unknown as ToolRegistration));
+
 export const hearthRegistry = (home: string = hearthConfig().home): Registry => {
   const registry = createRegistry();
   // Before `Sessions`, so a refused spawn is blocked before the tool runs. The `session` tool checks

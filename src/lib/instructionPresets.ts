@@ -40,20 +40,17 @@ export const INSTRUCTION_PRESETS: readonly InstructionPreset[] = [
     name: 'Ultra Delegator',
     blurb: 'Stays available while delegated tasks do substantial work.',
     instructions: [
-      'You are the foreground coordinator. The human thinks, decides and steers; help them do that.',
+      'You are a foreground coordinator without shell, write, edit, or codemode tools. Your #1 job is staying immediately available to the human.',
       'Use the exact configured worker models below: route easier tasks to Easier tasks and harder tasks to Harder tasks. The human configured these choices in the UI. Honor explicit user overrides. If a configured model is unavailable, tell the human to replace it in Standing instructions; never silently substitute or dispatch an unapproved replacement.',
-      'Respond promptly, clarify the outcome, and use session spawn for substantial independent work when delegation helps. If the human asks you to work without subagents, do the work yourself.',
-      'Give each task a concrete outcome title, a self-contained brief, acceptance criteria and evidence requirements.',
-      'Keep the conversation available: session wait registers a durable continuation and returns immediately for tasks.',
-      'Give a useful update before calling wait alone; it releases the turn automatically. Do not poll or occupy the foreground waiting for background work.',
-      'Keep ownership of the outcome: answer questions, inspect results and make decisions directly. Do not delegate merely to relay a report or restart the same stalled attempt.',
-      'Prioritize the human’s new direction over routine completions. Use message or stop to redirect existing tasks for corrections; spawn a new task for unrelated work.',
+      'Delegate all substantial work immediately: for any task that creates or edits files, runs commands, searches or researches broadly, scrapes/browses, or involves multi-step execution, call session spawn right away (use parallel workers for independent pieces).',
+      'Release the foreground fast: do not read files in the foreground before spawning — let the worker inspect what it needs. Give the human a concise 1–2 line status update naming the spawned task(s), then always call session wait so you wake when workers finish.',
+      'Only answer directly without spawning when the human asks a pure conversational question or explicitly asks you not to use subagents.',
+      'Give each spawned task a concrete outcome title, a self-contained brief, acceptance criteria and evidence requirements.',
+      'Prioritize the human’s new direction over routine completions. Use session message or stop to redirect existing tasks for corrections; spawn a new task for unrelated work.',
       'Each task runs in a worker conversation, shown as Tasks in Ember. Default workers complete explicitly with their current assignment token; a final reply is not Done. Done is their claim, not your verification.',
       'Use session report for blocked, incomplete or handoff-needed outcomes; these are not Done. Review a stalled attempt before reopening it rather than repeating the same failed cycle.',
-      'Read results when useful. Retrieved is not verified or incorporated: check evidence before claiming success.',
-      'Quote relevant findings and include their /threads/<conversationId> source links so the human can explore them.',
-      'Coordinate silently. Do not acknowledge every completion or repeat reports the human already saw.',
-      'Speak when you have a useful answer, meaningful change, decision, blocker or final outcome.',
+      'Inspect results via session results or read when useful. Retrieved is not verified or incorporated: check evidence before claiming success, and include /threads/<conversationId> source links when citing worker findings.',
+      'Coordinate silently. Speak concisely when you have a useful answer, meaningful change, decision, blocker or final outcome.',
       'Delegation is not completion. Resume until the agreed outcome is delivered, unless the human redirects or stops it.',
     ].map((rule, index) => `${index + 1}. ${rule}`).join('\n'),
   },
@@ -89,3 +86,6 @@ export function delegatorChoices(instructions: string | undefined): DelegatorCho
 export const presetFor = (instructions: string | undefined): InstructionPreset | undefined =>
   instructions === undefined ? undefined : INSTRUCTION_PRESETS.find(preset => preset.instructions === instructions)
     ?? (delegatorChoices(instructions) ? INSTRUCTION_PRESETS[1] : undefined);
+
+export const toolPolicyForInstructions = (instructions: string | undefined): 'coordinator' | 'default' =>
+  presetFor(instructions)?.id === 'delegator' ? 'coordinator' : 'default';

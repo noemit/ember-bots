@@ -1,7 +1,7 @@
 import type { ProjectUsage } from '../lib/projectUsage';
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { ArrowLeftRight, Boxes, Cpu, Laptop, Monitor, ArrowRight, Check, CircleAlert, FolderOpen, KeyRound, Loader2, PlugZap, RefreshCw, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, FolderOpen, KeyRound, Loader2, PlugZap, RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import OnboardingPrivacy from './OnboardingPrivacy';
 import OnboardingUpdates from './OnboardingUpdates';
@@ -25,6 +25,7 @@ import {
   isCompactStep,
   stepStates,
   stepsFor,
+  type OnboardingSetupRole,
   type OnboardingState,
   type OnboardingStep,
   type OnboardingStepId,
@@ -104,7 +105,8 @@ export default function OnboardingWizard({
   initialStepOverride,
 }: Props) {
   const { supportsChecks } = useDesktopUpdateSnapshot();
-  const steps = stepsFor(state, supportsChecks);
+  const [setupRole, setSetupRole] = React.useState<OnboardingSetupRole>('primary');
+  const steps = stepsFor(state, supportsChecks, setupRole);
   const initialStep: OnboardingStepId = initialStepOverride ?? (startAtWelcome ? 'welcome' : state.localReady ? 'providers' : 'connection');
   const [active, setActive] = React.useState<OnboardingStepId>(initialStep);
   const [retrying, setRetrying] = React.useState(false);
@@ -279,7 +281,12 @@ export default function OnboardingWizard({
 
             <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background/50">
               <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7">
-                {step.id === 'welcome' ? <Welcome /> : null}
+                {step.id === 'welcome' ? (
+                  <Welcome
+                    setupRole={setupRole}
+                    onSelectRole={(role) => setSetupRole(role)}
+                  />
+                ) : null}
 
                 {step.id === 'connection' ? (
                   <Connection
@@ -388,7 +395,7 @@ export default function OnboardingWizard({
                 {last && !modelReady ? <span className="text-sm text-muted-foreground md:text-base">Choose a default model in Choose an AI before finishing setup.</span> : null}
                 {last || (canFinish(state) && step.id === 'first-agent') ? null : (
                   <span className="text-sm text-muted-foreground md:text-base">
-                    {!target && (step.id === 'providers' || step.id === 'first-agent') ? 'Connect a Kiln first' : step.id === 'providers' && !providersReady ? 'Connect a provider first' : step.id === 'providers' && !modelReady ? 'Choose a default model to continue' : marks[step.id]?.kind === 'pending' ? 'Continue when you’re ready' : ''}
+                    {!target && (step.id === 'providers' || step.id === 'first-agent') ? 'Connect this computer first' : step.id === 'providers' && !providersReady ? 'Connect a provider first' : step.id === 'providers' && !modelReady ? 'Choose a default model to continue' : marks[step.id]?.kind === 'pending' ? 'Continue when you’re ready' : ''}
                   </span>
                 )}
                 <Button size="sm" disabled={(last || step.id === 'providers' || step.id === 'first-agent') && !modelReady} onClick={last ? finish : next} data-testid="onboarding-next">
@@ -404,83 +411,75 @@ export default function OnboardingWizard({
   );
 }
 
-function KilnDiagram() {
-  const hosts = [
-    { name: 'Container', detail: 'A separate space on a computer', Icon: Boxes },
-    { name: 'Mac Studio', detail: 'A Mac you leave running', Icon: Cpu },
-    { name: 'Old PC running Omarchy', detail: 'A spare computer', Icon: Monitor },
+function Welcome({
+  setupRole,
+  onSelectRole,
+}: {
+  setupRole: OnboardingSetupRole;
+  onSelectRole: (role: OnboardingSetupRole) => void;
+}) {
+  const roles: Array<{ id: OnboardingSetupRole; title: string; detail: string }> = [
+    {
+      id: 'primary',
+      title: 'Primary computer',
+      detail: 'Use Ember right here out of the box.',
+    },
+    {
+      id: 'connect-remote',
+      title: 'Connect to another computer',
+      detail: 'Run bots on another Mac, Linux PC, or container over SSH or Tailscale.',
+    },
+    {
+      id: 'secondary',
+      title: 'Secondary computer',
+      detail: 'Show this machine’s token so your main computer can connect here.',
+    },
   ];
   return (
-    <figure className="@container" aria-label="Ember connects to the included Kiln on your computer and Kilns on other computers">
-      <div className="rounded-xl border bg-muted/20 p-3">
-        <div className="mb-3 flex items-center gap-1.5 text-base font-medium text-muted-foreground">
-          <Laptop className="size-3.5" aria-hidden="true" /> Your computer
-        </div>
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-          <div className="rounded-lg bg-highlight/10 px-3 py-2.5 text-center">
-            <div className="text-base font-semibold">Ember</div>
-            <div className="mt-0.5 text-base text-muted-foreground">Talk to your bots</div>
-          </div>
-          <ArrowLeftRight className="size-4 text-muted-foreground" aria-hidden="true" />
-          <div className="rounded-lg bg-background px-3 py-2.5 text-center">
-            <div className="text-base font-semibold">Kiln</div>
-            <div className="mt-0.5 text-base text-muted-foreground">Does the work here</div>
-          </div>
-        </div>
-      </div>
-      <svg className="hidden h-9 w-full text-border @min-[420px]:block" viewBox="0 0 600 36" preserveAspectRatio="none" fill="none" aria-hidden="true">
-        <path d="M150 0V14H100V36 M150 14H500V36 M300 14V36" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <p className="my-2 text-center text-base text-muted-foreground @min-[420px]:hidden">Ember can also connect to:</p>
-      <div className="grid gap-2 @min-[420px]:grid-cols-3">
-        {hosts.map(({ name, detail, Icon }) => (
-          <div key={name} className="min-w-0 rounded-xl border border-dashed bg-muted/10 p-3 text-center">
-            <div className="flex items-center justify-center gap-1.5 text-base font-medium">
-              <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />{name}
-            </div>
-            <p className="mt-1 text-base text-muted-foreground">{detail}</p>
-            <div className="mt-2 rounded-lg bg-background py-2 text-base font-semibold">Kiln</div>
-          </div>
-        ))}
-      </div>
-      <figcaption className="mt-3 text-center text-base leading-relaxed text-muted-foreground">
-        Start with this computer. Connect others whenever you need them.
-      </figcaption>
-    </figure>
-  );
-}
-
-function Welcome() {
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col items-start gap-3 sm:flex-row sm:gap-4">
-        <div className="flex-none p-2">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
+        <div className="flex-none p-1">
           <Blob style="buddy" seed="onboarding" size={56} mood="thinking" />
         </div>
         <div className="flex flex-col gap-1">
-          <h3 className="text-2xl font-semibold">Where the work happens</h3>
+          <h3 className="text-2xl font-semibold">Welcome to Ember</h3>
           <p className="text-base leading-relaxed text-muted-foreground">
-            Ember is an easy bot workspace where you can send out requests, review results and set scheduled
-            messages. You see each bot session embodied in a cute little blob. This, alongside other features,
-            helps you use your bots more easily.
+            Direct bots to do work, review what they built, and schedule recurring tasks — all saved locally on your machine.
           </p>
         </div>
       </div>
-      <p className="text-base leading-relaxed text-muted-foreground">
-        <strong className="text-foreground">Ember is where you direct bots to do work, and observe the work they do.</strong>{' '}
-        It connects to a piece of software behind the scenes called a <strong className="text-foreground">Kiln</strong>.
-        It’s all set up for you here — but if you want to add another Kiln on another computer, you can set that up in
-        minutes.
-      </p>
-      <p className="text-base leading-relaxed text-muted-foreground">
-        Kiln uses Pi behind the scenes, specifically Pi-durable, to keep conversations and ongoing work
-        on the computer running your bots.
-      </p>
-      <KilnDiagram />
-      <p className="text-base leading-relaxed text-muted-foreground">
-        One Ember can connect to several Kilns that are running on various computers you’ve set up. Bots can even
-        talk to each other across machines.
-      </p>
+
+      <div className="flex flex-col gap-2" role="radiogroup" aria-label="How are you using Ember on this computer?">
+        <p className="text-sm font-medium text-foreground">Is this Ember on your primary or secondary computer?</p>
+        {roles.map((role) => {
+          const active = setupRole === role.id;
+          return (
+            <button
+              key={role.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onSelectRole(role.id)}
+              className={cn(
+                'flex flex-col items-start gap-0.5 rounded-lg border px-3.5 py-2.5 text-left transition-colors',
+                active
+                  ? 'border-highlight bg-highlight/5'
+                  : 'border-border/80 bg-background/60 hover:border-border hover:bg-muted/30'
+              )}
+            >
+              <span className="text-sm font-semibold text-foreground">{role.title}</span>
+              <span className="text-sm text-muted-foreground">{role.detail}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <details className="rounded-lg border border-border/70 bg-muted/20 px-3.5 py-2.5 text-sm text-muted-foreground">
+        <summary className="cursor-pointer font-medium text-foreground">What are Kilns?</summary>
+        <p className="mt-2 leading-relaxed">
+          They are Ember instances that can run on headless systems (like another PC or server). If you don’t know what that is, don’t worry about it — it’s just another way to use Ember.
+        </p>
+      </details>
     </div>
   );
 }
@@ -506,19 +505,18 @@ function Connection({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-2xl font-semibold">Choose where the work happens</h3>
+      <h3 className="text-2xl font-semibold">Connect another computer</h3>
       <p className="text-base leading-relaxed text-muted-foreground">
-        Ember includes a Kiln on this computer, so you can start here. This enables the bots to edit files and run
-        commands. This Kiln stops when you quit Ember; the conversations are saved to your hard drive.
+        Ember runs locally on this computer out of the box, and you can also connect another Mac, Linux PC, or container so bots keep working even when your laptop is closed.
       </p>
 
       {state.localReady ? (
         <div className="flex items-start gap-2 rounded-lg border border-success/40 bg-success/5 px-3 py-2">
           <Check className="mt-0.5 size-4 flex-none text-success" />
           <div className="flex flex-col gap-0.5">
-            <span className="text-base font-medium">Connected to this computer</span>
+            <span className="text-base font-medium">Ready on this computer</span>
             <span className="text-base text-muted-foreground">
-              Kiln is running on this computer and Ember has its token.
+              Local Ember engine is running.
             </span>
           </div>
         </div>
@@ -527,9 +525,9 @@ function Connection({
           <div className="flex items-start gap-2">
             <CircleAlert className="mt-0.5 size-4 flex-none text-destructive" />
             <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-base font-medium">Included Kiln is not ready on this computer</span>
+              <span className="text-base font-medium">Local engine is not ready yet</span>
               <span className="text-base leading-relaxed text-muted-foreground">
-                {problem ?? "Ember ships with a local Kiln, but it isn’t answering on this computer yet. Choose Retry below, or connect a Kiln on another computer."}
+                {problem ?? 'Ember’s local engine isn’t answering yet. Choose Retry below, or connect another computer.'}
               </span>
             </div>
           </div>
@@ -542,12 +540,6 @@ function Connection({
         </div>
       )}
 
-      <p className="text-base leading-relaxed text-muted-foreground">
-        Once you get a hang of Ember, we recommend you give your bots a separate place to work off of your computer.
-        A container can be a good option for providing a separate work environment. Another physical computer is
-        also a good choice. These computers can keep working even if you close your laptop lid or close your
-        computer entirely — as long as their computer (and Kiln) stays on.
-      </p>
       <RemoteSetup endpoints={endpoints} instances={instances} onChange={onChange} onAdded={onAdded} />
     </div>
   );
@@ -568,16 +560,9 @@ function Token({
   return (
     <div className="flex flex-col gap-4">
       <h3 className="text-base font-semibold">Your token</h3>
-      <p className="text-base leading-relaxed">
-        A <strong>token is a special password for computers to talk to each other.</strong> Kiln only answers clients
-        that present its token.
+      <p className="text-base leading-relaxed text-muted-foreground">
+        This is the password another computer uses to connect to Ember here.
       </p>
-      {state.localReady ? (
-        <p className="text-base leading-relaxed text-muted-foreground">
-          Kiln is running here, and Ember already has its token — you only need to read it when you want to connect
-          from another machine.
-        </p>
-      ) : null}
       {compact && !expanded ? (
         <Button size="sm" variant="secondary" onClick={() => setExpanded(true)}>
           Show it
@@ -601,7 +586,6 @@ function RemoteSetup({ endpoints, instances, onChange, onAdded }: {
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-base text-muted-foreground">Connect to another computer with its Kiln URL and bearer token. Ember’s included Kiln can be shared deliberately from Settings → Remote access → Share this Kiln on that computer. Tinder runs a standalone Kiln independently of Ember.</p>
       <EndpointsInline endpoints={endpoints} instances={instances} onChange={onChange} onAdded={onAdded} />
     </div>
   );
@@ -651,13 +635,8 @@ function Providers({
   const [tipSeed] = React.useState(() => randomId());
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-base font-semibold">{providersReady ? 'Connected AI services' : 'First, connect an AI service'}</h3>
-      {!providersReady ? <p className="font-medium">Connect Ollama, sign in, or save an API key below. Then choose the default model for new chats.</p> : null}
-      <p className="text-base leading-relaxed text-muted-foreground">
-        Your bots can use Ollama without an account or API key. Start Ollama on the selected Kiln’s
-        computer, then choose Test / Refresh in the Ollama section below. Or connect an AI service
-        such as OpenAI or Anthropic by signing in or pasting its API key.
-      </p>
+      <h3 className="text-base font-semibold">{providersReady ? 'Connected AI services' : 'Connect an AI service'}</h3>
+      {!providersReady ? <p className="text-base text-muted-foreground">Sign in, paste an API key, or connect Ollama below, then pick a default model.</p> : null}
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
         <span aria-hidden="true" className="relative inline-flex size-20 flex-none">
           <Blob style="buddy" seed={tipSeed} size={80} mood="thinking" />

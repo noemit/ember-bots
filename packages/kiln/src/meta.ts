@@ -34,6 +34,8 @@ export type HearthMeta = {
   lead?: { conversationId: number; host: string };
   /** Whether this conversation offers the `session` tool + crew section. */
   delegates?: boolean;
+  /** Tool policy for this conversation: `"coordinator"` withholds direct execution tools. */
+  toolPolicy?: "default" | "coordinator";
   /** Set on a worker when a human promoted it; the ownerless peer fork that now carries its name. */
   promotedTo?: number;
   /** Epoch ms timestamps of recent `agents send` messages, backing the 60/hour loop budget. */

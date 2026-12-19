@@ -301,6 +301,8 @@ export type Session = {
   needsInput?: boolean;
   /** Whether this session offers the delegation tool (can lead a crew). */
   delegates?: boolean;
+  /** Tool policy for this session (`coordinator` withholds direct execution tools). */
+  toolPolicy?: 'default' | 'coordinator';
   /** Host snapshot of the current model context, never cumulative billed/crew usage. */
   currentContextTokens?: number;
   /** Estimated older content before the latest user message; excludes system instructions/tools and usage totals. */

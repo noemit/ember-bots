@@ -107,6 +107,7 @@ export type PiConversationSummary = {
   needsInput?: boolean;
   /** Whether the conversation offers the `session` tool + leader section. */
   delegates?: boolean;
+  toolPolicy?: 'default' | 'coordinator';
   /** Programs this session's commands left running. Absent when there are none (or no such host). */
   processes?: PiConversationProcesses;
 };
@@ -145,6 +146,7 @@ export const piConversationToSession = (
   task: conversation.task,
   needsInput: conversation.needsInput === true,
   delegates: conversation.delegates === true,
+  ...(conversation.toolPolicy === 'coordinator' ? { toolPolicy: 'coordinator' as const } : {}),
   currentContextTokens:
     typeof conversation.currentContextTokens === 'number' && Number.isFinite(conversation.currentContextTokens) && conversation.currentContextTokens >= 0
       ? conversation.currentContextTokens

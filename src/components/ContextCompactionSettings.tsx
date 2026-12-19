@@ -76,7 +76,7 @@ export default function ContextCompactionSettings({
     {kilns.length ? <label className="flex items-center gap-3 text-sm">Kiln
       <select aria-label="Compaction Kiln" value={instance?.id ?? ''} onChange={event => setChosen(event.target.value)} className={selectControlClass}>
         {kilns.map(kiln => <option key={kiln.id} value={kiln.id}>{kiln.label}</option>)}
-      </select></label> : <p className="text-sm text-muted-foreground">Connect a Kiln in Computers and Containers to configure automatic compaction.</p>}
+      </select></label> : <p className="text-sm text-muted-foreground">Connect a Kiln in Machines/Containers to configure automatic compaction.</p>}
     {instance ? <>
       <div className="flex items-center gap-3"><p className="text-xs text-muted-foreground">{busy ? `Asking ${instance.label}…` : value?.preference ? 'Custom token targets' : value ? 'Using default targets' : 'Settings unavailable'}</p><Button variant="ghost" size="sm" disabled={busy} onClick={() => void load()}>Reload</Button></div>
       {value ? <>

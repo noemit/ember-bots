@@ -174,7 +174,7 @@ export const railEmptyCopy = (input: {
 }): string => {
   const { state, endpointCount } = input;
   if (state === 'no-endpoints') {
-    return 'No Kiln connections yet. Add one in Settings → Computers and Containers and its sessions will appear here.';
+    return 'No Kiln connections yet. Add one in Settings → Machines/Containers and its sessions will appear here.';
   }
   if (state === 'checking') {
     return 'Checking your Kiln connections — this takes a moment.';
@@ -182,7 +182,7 @@ export const railEmptyCopy = (input: {
   if (state === 'no-answers') {
     // Names the control rather than a position: an outage row can be dismissed, so "Retry above"
     // would point at nothing in the very case that leaves this list empty.
-    return `No sessions to show: none of your ${endpoints(endpointCount)} ${verb(endpointCount)} answering. Choose Reprobe instances in the Instances menu once a host is back, or check Settings → Computers and Containers.`;
+    return `No sessions to show: none of your ${endpoints(endpointCount)} ${verb(endpointCount)} answering. Choose Reprobe instances in the Instances menu once a host is back, or check Settings → Machines/Containers.`;
   }
   const query = input.query?.trim();
   if (query) return `No sessions match “${query}”.`;
@@ -200,7 +200,7 @@ export const paletteEmptyCopy = (input: {
 }): string => {
   const { state, endpointCount, query } = input;
   if (state === 'no-endpoints') {
-    return 'Nothing to search yet — add a Kiln connection in Settings → Computers and Containers.';
+    return 'Nothing to search yet — add a Kiln connection in Settings → Machines/Containers.';
   }
   if (state === 'checking') return 'Waiting for your Kiln connections to answer — then this list fills in.';
   if (state === 'no-answers') {
@@ -213,7 +213,7 @@ export const paletteEmptyCopy = (input: {
 export const archiveEmptyCopy = (input: { state: EndpointState; endpointCount: number }): string => {
   const { state, endpointCount } = input;
   if (state === 'no-endpoints') {
-    return 'No Kiln connections yet, so there is nothing to hide. Add one in Settings → Computers and Containers.';
+    return 'No Kiln connections yet, so there is nothing to hide. Add one in Settings → Machines/Containers.';
   }
   if (state === 'checking') return 'Waiting for your Kiln connections to answer — hidden sessions appear here after that.';
   if (state === 'no-answers') {
