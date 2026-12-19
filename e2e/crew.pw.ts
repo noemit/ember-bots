@@ -40,15 +40,15 @@ test('the rail hides crew workers; the leader shows its crew strip', async ({ pa
   await expect(column.getByText('needs input')).toBeVisible();
 });
 
-test('an available leader is tackling tasks with a green dot; an idle chat says nothing', async ({ page }, testInfo) => {
+test('one green chip explains background work and availability', async ({ page }, testInfo) => {
   await page.getByRole('button', { name: /Crew: auth refactor/ }).first().click();
   const leader = page.locator('main[data-session-key="pi:hearth::16"]');
-  const status = leader.locator('[data-session-status]');
+  const status = leader.locator('[data-bot-anchor]');
   // Idle here, busy below: the one state that used to look finished but was not.
-  await expect(status).toHaveText('Tackling 2 tasks.');
-  await expect(status).toHaveAttribute('aria-live', 'polite');
-  await expect(status.locator('span').first()).toHaveClass(/bg-success/);
-  await expect(status.locator('span').first()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(status.getByRole('status')).toHaveText(/working in the background.*available for more work/i);
+  await expect(leader.locator('[data-session-status]')).toHaveCount(0);
+  await expect(status).not.toContainText('Waiting for next steps');
+  await expect(status.locator('.bg-success')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.screenshot({ path: testInfo.outputPath('tackling-tasks-green-status.png') });
   // The status never takes the composer away: another thought can be sent at any time.
   await expect(leader.locator('textarea')).toBeEnabled();

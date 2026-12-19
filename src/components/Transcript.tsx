@@ -22,6 +22,7 @@ import { readReceiptDismissIn } from '../lib/readReceiptTimer';
 import type { RepairHalt } from '../lib/repairBudget';
 import { gestureLeavesBottom, scrollIntent } from '../lib/scrollIntent';
 import { deriveSessionStatus } from '../lib/sessionStatus';
+import { workerStateLabel } from '../lib/crew';
 import { showUnreadNotifications } from '../lib/sessionUnread';
 import { questionKey, type ThreadQuestion } from '../lib/threadQuestions';
 import { bundleConsecutiveToolMessages, type ToolDisplay } from '../lib/toolDisplay';
@@ -1016,6 +1017,13 @@ function Transcript({
         now: busy ? stallClock : undefined,
       });
   const statusLine = derivedStatus && derivedStatus.kind !== 'working' ? derivedStatus : null;
+  const showBotAnchor = messages.length > 0 && botSeed && blobStyle;
+  // A crew wait can also mean blocked or unreachable. Only promise work when a helper is running.
+  const backgroundWork = showBotAnchor && !activity && !blocked && statusLine?.kind === 'waiting-crew'
+    && crew.some(worker => workerStateLabel(worker, { state: workerState?.(worker) }) === 'working');
+  const idleLabel = backgroundWork
+    ? <span role="status" className="text-balance">Working in the background. Available for more work.</span>
+    : botWaitingLabel;
 
   const registerNode = React.useCallback((id: string, node: HTMLDivElement | null) => {
     if (node) messageRefs.current.set(id, node);
@@ -1311,7 +1319,7 @@ function Transcript({
             ) : null}
           </AnimatePresence>
 
-          {messages.length > 0 && botSeed && blobStyle ? (
+          {showBotAnchor ? (
             <div data-bot-anchor="" className="mt-1 flex max-w-full min-w-0 items-center gap-2.5 self-start px-0.5 pt-1">
               <span className="flex-none" aria-hidden="true">
                 <Blob seed={botSeed} identity={botIdentity} style={blobStyle} mood={botMood} state={state} size={30} />
@@ -1320,14 +1328,15 @@ function Transcript({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'size-1.5 flex-none rounded-full bg-[var(--bot-accent,var(--highlight))]',
+                    'size-1.5 flex-none rounded-full',
+                    backgroundWork ? 'bg-success' : 'bg-[var(--bot-accent,var(--highlight))]',
                     activity && 'animate-pulse'
                   )}
                 />
                 {session && onCompact ? (
                   <ContextCompactionStatus key={seed} session={session} host={instanceLabel ?? 'Your computer'}
                     onCompact={onCompact} turnBusy={busy || blocked} compacting={compacting}>
-                    {activity ? <ActivityLabel label={activity} since={activeSince} /> : botWaitingLabel}
+                    {activity ? <ActivityLabel label={activity} since={activeSince} /> : idleLabel}
                   </ContextCompactionStatus>
                 ) : activity ? (
                   <span className="flex min-w-0 items-center gap-1.5">
@@ -1336,13 +1345,13 @@ function Transcript({
                     <span className="animate-pulse">…</span>
                   </span>
                 ) : (
-                  <span>{botWaitingLabel}</span>
+                  idleLabel
                 )}
               </div>
             </div>
           ) : null}
 
-          <SessionStatusLine status={statusLine} className="-mt-0.5 pl-9 pr-5 sm:pl-10 sm:pr-7" />
+          <SessionStatusLine status={backgroundWork ? null : statusLine} className="-mt-0.5 pl-9 pr-5 sm:pl-10 sm:pr-7" />
 
           {messages.length === 0 && !blocked && !activity && (!report || messagesStatus !== 'ready') ? (
             <div className="flex flex-col items-center gap-2 py-16 text-center text-[12px] text-muted-foreground">

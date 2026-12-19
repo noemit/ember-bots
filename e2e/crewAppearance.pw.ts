@@ -12,7 +12,8 @@ test('every style shows crew work without taking over the leader’s idle compos
   }));
   expect(reply.ok).toBe(true);
   await expect(identity).toHaveAttribute('data-mood', /^(busy|thinking)$/);
-  await expect(leader.locator('[data-session-status]')).toHaveText('Tackling 1 task.');
+  await expect(leader.locator('[data-bot-anchor]')).toContainText(/working in the background.*available/i);
+  await expect(leader.locator('[data-session-status]')).toHaveCount(0);
   // Scribble is preserved as a stored preference, but no longer offered as a production style.
   for (const style of ['Buddy', 'Crystal', 'Mosaic', 'Lava']) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -27,6 +28,7 @@ test('every style shows crew work without taking over the leader’s idle compos
   const stopped = await page.evaluate(() => window.ember.piRequest!('pi:hearth', '/conversations/17/abort', { method: 'POST' }));
   expect(stopped.ok).toBe(true);
   await expect(identity).toHaveAttribute('data-mood', /^(idle|unread)$/);
+  await expect(leader.locator('[data-bot-anchor]')).toContainText('Waiting for next steps');
 });
 
 
@@ -67,8 +69,8 @@ test('shared rail/header phases keep the same DOM and idle availability, then se
   }
   expect([...phases].sort()).toEqual(['busy', 'thinking']);
   await page.getByRole('button', { name: /Crew: auth refactor/ }).first().click();
-  await expect(leader.locator('[data-session-status]')).toHaveText('Tackling 1 task.');
-  await expect(leader.locator('[data-session-status] > span').first()).toHaveClass(/bg-success/);
+  await expect(leader.locator('[data-bot-anchor]')).toContainText(/working in the background.*available/i);
+  await expect(leader.locator('[data-bot-anchor] .bg-success')).toBeVisible();
   const headerNode = await header.elementHandle();
   const headerPhases = new Set<string>();
   for (let i = 0; i < 22; i++) {

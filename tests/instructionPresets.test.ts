@@ -39,7 +39,11 @@ describe('standing instruction presets', () => {
 
   test('the Helpers rename preserves existing Ultra Delegator models and policy, not edited prose', () => {
     const choices = { harder: { providerID: 'provider', modelID: 'model' } };
-    const oldText = text.replace('shown under Helpers in Ember.', 'shown as Tasks in Ember.');
+    const previous = text
+      .replace(/Before waiting,.*/, 'Give the human a concise 1–2 line status update naming the spawned task(s), then always call session wait so you wake when workers finish.')
+      .replace(/Keep the human in the loop.*/, 'Coordinate silently. Speak concisely when you have a useful answer, meaningful change, decision, blocker or final outcome.');
+    expect(delegatorChoices(delegatorInstructions(choices).replace(text, previous))).toEqual(choices);
+    const oldText = previous.replace('shown under Helpers in Ember.', 'shown as Tasks in Ember.');
     expect(oldText).not.toBe(text);
     const saved = delegatorInstructions(choices).replace(text, oldText);
     expect(toolPolicyForInstructions(oldText)).toBe('coordinator');
@@ -56,7 +60,9 @@ describe('standing instruction presets', () => {
     expect(text).toMatch(/claim, not your verification/);
     expect(text).toMatch(/Retrieved is not verified or incorporated.*check evidence/);
     expect(text).toContain('/threads/<conversationId>');
-    expect(text).toMatch(/Coordinate silently/);
+    expect(text).toMatch(/acknowledge.*what you're doing.*when you'll report back.*session wait/);
+    expect(text).toMatch(/meaningful findings.*blockers.*Skip routine helper updates.*verified outcome/);
+    expect(text).not.toMatch(/Coordinate silently/);
     expect(text).toMatch(/answer directly without spawning/);
     expect(text).toMatch(/report.*incomplete.*not Done/);
     expect(text).toMatch(/stalled attempt.*reopening/);

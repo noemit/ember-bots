@@ -5,6 +5,7 @@
 - The [Android APK](docs/instances.md#android-apk) can connect without a certificate over Tailscale. With both devices connected, enter the HTTP address shown in the desktop's **Settings → Remote access**. Private HTTPS still checks certificates.
 
 ### Changed
+- Ultra Delegator now says what it’s checking and when it’ll report back. While helpers work, one status chip tells you the chat is available for more work.
 - **Helpers** replaces the Tasks tab above the composer. Helpers now stack in compact rows. Open a helper’s chat to read its report, or expand **Inactive Helpers** to find completed work and older idle chats.
 
 ## 1.28.0 — 2026-12-19

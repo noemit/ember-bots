@@ -64,17 +64,13 @@ for (const showAvatars of [true, false]) {
 
     await page.locator('aside').getByRole('button', { name: /Crew: auth refactor/ }).first().click();
     const leader = page.locator('main[data-session-key="pi:hearth::16"]');
-    const status = leader.locator('[data-session-status]');
-    await expect(status).toHaveText('Tackling 2 tasks.');
+    const status = leader.locator('[data-bot-anchor] [role="status"]');
+    await expect(status).toHaveText(/working in the background.*available/i);
     await expect(status).toHaveCSS('font-size', '12px');
     const prose = leader.locator('[role="article"][aria-label^="assistant"] p').first();
     await expect(prose).toHaveCSS('font-size', '20px');
-    // The status dot shares the prose gutter, even at the largest conversation font size.
-    const proseBox = await prose.boundingBox();
-    const dotBox = await status.locator('[aria-hidden="true"]').boundingBox();
-    expect(proseBox).not.toBeNull();
-    expect(dotBox).not.toBeNull();
-    expect(Math.abs(proseBox!.x - dotBox!.x)).toBeLessThanOrEqual(1);
+    await expect(leader.locator('[data-bot-anchor] .bg-success')).toBeVisible();
+    await expect(leader.locator('[data-session-status]')).toHaveCount(0);
     await expect(leader.getByRole('log').locator('[data-bot-anchor] .blob')).toBeVisible();
     await expect(leader.locator('[data-message-id] .blob')).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`waiting-workers-${showAvatars ? 'light' : 'dark'}.png`) });

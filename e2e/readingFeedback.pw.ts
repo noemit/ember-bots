@@ -137,24 +137,18 @@ test('an untouched receipt leaves after about a second and still offers Undo', a
 });
 
 for (const scene of [{ name: 'light', theme: 'stone', width: 1600 }, { name: 'dark', theme: 'graphite', width: 1600 }, { name: 'mobile', theme: 'stone', width: 390 }]) {
-  test('waiting status follows message inset at readable size: ' + scene.name, async ({ page }) => {
+  test('background status fits the column at readable size: ' + scene.name, async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
     await page.addInitScript(theme => localStorage.setItem('ember-pi-read-state', JSON.stringify({ theme })), scene.theme);
     await page.goto('/');
     await page.locator('aside').getByRole('button', { name: /Crew: auth refactor/ }).click();
-    await page.setViewportSize({ width: scene.width, height: 900 });
+    if (scene.width < 1600) await page.setViewportSize({ width: scene.width, height: 900 });
     const column = page.locator('main[data-session-key="pi:hearth::16"]');
-    const status = column.locator('[data-session-status]');
-    await expect(status).toHaveText('Tackling 2 tasks.');
+    const status = column.locator('[data-bot-anchor] [role="status"]');
+    await expect(status).toHaveText(/working in the background.*available/i);
     expect(await status.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
-    const inset = await column.evaluate(el => {
-      const status = el.querySelector('[data-session-status]')!;
-      const message = el.querySelector('[data-message-id="e93"]')!;
-      return {
-        status: status.getBoundingClientRect().left + parseFloat(getComputedStyle(status).paddingLeft),
-        message: message.getBoundingClientRect().left + parseFloat(getComputedStyle(message).paddingLeft),
-      };
-    });
-    expect(Math.abs(inset.status - inset.message)).toBeLessThan(1);
+    await expect(status).toBeInViewport({ ratio: 1 });
+    await expect(column.locator('[data-session-status]')).toHaveCount(0);
     await page.screenshot({ path: '/tmp/ember-reading-status-' + scene.name + '.png' });
   });
 }
