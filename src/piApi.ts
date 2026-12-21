@@ -1,4 +1,5 @@
 import type { PiQuestion } from './lib/piMapping';
+import type { CustomModelAdvanced } from '../packages/kiln/src/custom-model-settings';
 /**
  * The pi side of the api layer: the same function shapes as the OpenChamber paths, but
  * served over the Hearth wire (`piRequest` through the bridge) and mapped by
@@ -1757,8 +1758,14 @@ export const piRemoveProvider = async (
 
 export type PiCustomModelLimits = { contextWindow?: number; maxTokens?: number };
 export type PiCustomModelVision = { detected?: true; override?: boolean };
-export type PiCustomProvider = { id: string; name: string; baseUrl: string; modelIds: string[]; modelLimits?: Record<string, PiCustomModelLimits>; modelVision?: Record<string, PiCustomModelVision>; hasApiKey: boolean; problem?: string };
-export type PiCustomProviderInput = { name: string; baseUrl: string; modelIds: string[]; modelLimits?: Record<string, PiCustomModelLimits>; modelVision?: Record<string, PiCustomModelVision>; apiKey?: string };
+type PiCustomProviderConfig = {
+  name: string; baseUrl: string; modelIds: string[];
+  modelLimits?: Record<string, PiCustomModelLimits>;
+  modelVision?: Record<string, PiCustomModelVision>;
+  modelAdvanced?: Record<string, CustomModelAdvanced>;
+};
+export type PiCustomProvider = PiCustomProviderConfig & { id: string; hasApiKey: boolean; problem?: string };
+export type PiCustomProviderInput = PiCustomProviderConfig & { apiKey?: string };
 /** Metadata only is read back. Optional secrets travel only in authenticated writes to this Kiln. */
 export async function piCustomProviders<T>(endpointId: string, suffix = '', method = 'GET', body?: unknown): Promise<T> {
   const response = await request<T>(endpointId, `/custom-providers${suffix}`, { method, ...(body === undefined ? {} : { body }) });

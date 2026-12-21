@@ -1,13 +1,15 @@
 import * as React from 'react';
+import { validateAdvanced, type CustomModelAdvanced as AdvancedSettings } from '../../packages/kiln/src/custom-model-settings';
+import CustomModelAdvanced from './CustomModelAdvanced';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import SecretInput from './ui/secret-input';
 import { Textarea } from './ui/textarea';
 import { normalizeEndpointUrl } from '../lib/endpoints';
-import { piCustomProviders, type PiCustomProvider, type PiCustomModelLimits, type PiCustomModelVision } from '../piApi';
+import { piCustomProviders, type PiCustomProvider, type PiCustomProviderInput, type PiCustomModelLimits, type PiCustomModelVision } from '../piApi';
 
-type ProviderCatalog = { providers: PiCustomProvider[]; supportsModelSettings?: boolean };
-type ModelSettings = Pick<PiCustomProvider, 'modelLimits' | 'modelVision'>;
+type ProviderCatalog = { providers: PiCustomProvider[]; supportsModelSettings?: boolean; supportsAdvancedModelSettings?: boolean };
+type ModelSettings = Pick<PiCustomProvider, 'modelLimits' | 'modelVision' | 'modelAdvanced'>;
 
 const sanitizeDetail = (failure: unknown): string | undefined => {
   const raw = failure instanceof Error ? failure.message : typeof failure === 'string' ? failure : '';
@@ -32,6 +34,8 @@ export default function CustomProviders({ endpointId, hostName, onChange }: {
   const imageInputId = React.useId();
   const [catalog, setCatalog] = React.useState<ProviderCatalog | null>(null);
   const supportsModelSettings = catalog?.supportsModelSettings === true;
+  const supportsAdvanced = supportsModelSettings && catalog?.supportsAdvancedModelSettings === true;
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<PiCustomProvider | 'new' | null>(null);
   const [name, setName] = React.useState('');
   const [baseUrl, setBaseUrl] = React.useState('');
@@ -41,7 +45,7 @@ export default function CustomProviders({ endpointId, hostName, onChange }: {
   // Keep edits scoped to the normalized API address while the URL is being retyped.
   const [drafts, setDrafts] = React.useState<Record<string, ModelSettings>>({});
   const destination = normalizeEndpointUrl(baseUrl) ?? '';
-  const { modelLimits: limits = {}, modelVision: vision = {} } = drafts[destination] ?? {};
+  const { modelLimits: limits = {}, modelVision: vision = {}, modelAdvanced: advanced = {} } = drafts[destination] ?? {};
   const updateSettings = (patch: ModelSettings) => {
     setDrafts(current => ({ ...current, [destination]: { ...current[destination], ...patch } }));
   };
@@ -69,9 +73,10 @@ export default function CustomProviders({ endpointId, hostName, onChange }: {
     setBaseUrl(provider === 'new' ? '' : provider.baseUrl);
     setIds(provider === 'new' ? '' : provider.modelIds.join('\n'));
     setSelectedModelId('');
+    setAdvancedOpen(false);
     setDrafts(provider === 'new' ? {} : {
       [normalizeEndpointUrl(provider.baseUrl) ?? provider.baseUrl]: {
-        modelLimits: provider.modelLimits, modelVision: provider.modelVision,
+        modelLimits: provider.modelLimits, modelVision: provider.modelVision, modelAdvanced: provider.modelAdvanced,
       },
     });
   };
@@ -133,12 +138,28 @@ export default function CustomProviders({ endpointId, hostName, onChange }: {
         setError(`Enter positive whole token counts for ${invalidModel}, or clear its limits to use defaults.`);
         return;
       }
+      const modelAdvanced: Record<string, AdvancedSettings> = Object.create(null);
+      if (supportsAdvanced) {
+        for (const id of modelIds) {
+          if (!Object.hasOwn(advanced, id)) continue;
+          try {
+            const settings = validateAdvanced(advanced[id]);
+            if (Object.keys(settings).length) modelAdvanced[id] = settings;
+          } catch (failure) {
+            setSelectedModelId(id);
+            setAdvancedOpen(true);
+            setError(`${hostName} needs a valid setting for ${id}. ${(failure as Error).message}`);
+            return;
+          }
+        }
+      }
       void run(editing === 'new' ? 'add this custom provider' : `save ${editing.name}`, async (version, targetEndpoint) => {
         await piCustomProviders(targetEndpoint, editing === 'new' ? '' : `/${editing.id}`, editing === 'new' ? 'POST' : 'PUT', {
           name, baseUrl, modelIds,
           ...(supportsModelSettings ? { modelLimits: limits, modelVision: vision } : {}),
+          ...(supportsAdvanced ? { modelAdvanced } : {}),
           ...(secret === undefined ? {} : { apiKey: secret }),
-        });
+        } satisfies PiCustomProviderInput);
         if (version !== generation.current) return;
         const savedName = name;
         setApiKey(''); setEditing(null);
@@ -181,7 +202,7 @@ export default function CustomProviders({ endpointId, hostName, onChange }: {
         </div>
         <Textarea id={modelsId} className="min-h-20 resize-y" required value={ids} disabled={busy} onChange={event => setIds(event.target.value)} placeholder="deepseek-v4.1-flash" />
       </div>
-      <p className="text-xs text-muted-foreground">Enter the exact model IDs your server accepts, or use Discover models to fetch them.</p>
+      <p className="text-xs text-muted-foreground">Enter the exact model IDs your server accepts, or use Discover models to fetch them. {supportsAdvanced && !modelId ? 'Each model has its own limits and advanced settings.' : null}</p>
       {catalog && !supportsModelSettings ? (
         <p className="text-xs text-muted-foreground">You can save model IDs on {hostName}. To set token limits or allow images, update Kiln on that computer and reopen Providers.</p>
       ) : null}
@@ -221,6 +242,14 @@ export default function CustomProviders({ endpointId, hostName, onChange }: {
             <option value="text">Text only</option>
           </select>
         </div>
+        {supportsAdvanced ? <CustomModelAdvanced
+          modelId={modelId} value={Object.hasOwn(advanced, modelId) ? advanced[modelId] : {}}
+          open={advancedOpen} onToggle={() => setAdvancedOpen(open => !open)} busy={busy}
+          onChange={settings => {
+            setError('');
+            updateSettings({ modelAdvanced: { ...advanced, [modelId]: settings } });
+          }}
+        /> : <p className="text-xs text-muted-foreground">For advanced settings like thinking and tool calls, update Kiln on {hostName} and reopen Providers.</p>}
       </fieldset> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy || !name.trim() || !baseUrl.trim() || !ids.trim()}>Save custom provider</Button>

@@ -1,4 +1,5 @@
 import type { PiCustomProvider } from '../piApi';
+import { customModelOptions, modelAdvanced } from '../../packages/kiln/src/custom-model-settings';
 import type { PiQuestion } from '../lib/piMapping';
 /**
  * The pi mock: an in-memory Hearth for `bun run dev:web`. It serves the same wire the real
@@ -1555,7 +1556,7 @@ const piRequest = async (
     return ok(next);
   }
   const custom = customProviders.get(endpointId) ?? [];
-  if (url.pathname === '/custom-providers' && method === 'GET') return ok({ providers: custom, supportsModelSettings: true });
+  if (url.pathname === '/custom-providers' && method === 'GET') return ok({ providers: custom, supportsModelSettings: true, supportsAdvancedModelSettings: true });
   if (url.pathname === '/custom-providers/discover' && method === 'POST') {
     return String(body.baseUrl).includes('broken')
       ? ok({ modelIds: [], error: 'Spark answered, but not with an OpenAI model list. Check the API path or enter model IDs manually.' })
@@ -1564,7 +1565,12 @@ const piRequest = async (
   if (url.pathname === '/custom-providers' && method === 'POST' || url.pathname.startsWith('/custom-providers/') && method === 'PUT') {
     const id = method === 'POST' ? `custom-${randomId()}` : url.pathname.split('/').at(-1)!;
     const old = custom.find(provider => provider.id === id);
-    const provider: PiCustomProvider = { id, name: String(body.name), baseUrl: String(body.baseUrl), modelIds: body.modelIds as string[], modelLimits: body.modelLimits as PiCustomProvider['modelLimits'], modelVision: body.modelVision as PiCustomProvider['modelVision'], hasApiKey: body.apiKey === undefined ? old?.hasApiKey ?? false : Boolean(body.apiKey) };
+    const provider: PiCustomProvider = {
+      id, name: String(body.name), baseUrl: String(body.baseUrl), modelIds: body.modelIds as string[],
+      modelLimits: body.modelLimits as PiCustomProvider['modelLimits'], modelVision: body.modelVision as PiCustomProvider['modelVision'],
+      modelAdvanced: modelAdvanced(body.modelAdvanced, body.modelIds as string[]),
+      hasApiKey: body.apiKey === undefined ? old?.hasApiKey ?? false : Boolean(body.apiKey),
+    };
     customProviders.set(endpointId, [...custom.filter(entry => entry.id !== id), provider]);
     return ok(provider);
   }
@@ -1580,7 +1586,14 @@ const piRequest = async (
       ...(keyed('deepinfra') ? DEEPINFRA_MODELS : []),
       ...(keyed('vercel-ai-gateway') ? VERCEL_MODELS : []),
     ];
-    return ok({ models: [...models, ...(ollama?.models ?? []).map(id => ({ type: 'chat', id, name: id, provider: 'ollama', api: 'openai-completions', baseUrl: ollama!.baseUrl + '/v1', contextWindow: 8192, maxTokens: 4096, reasoning: false, input: ['text'], cost: { input: 0, output: 0 } })), ...providerModels, ...custom.flatMap(provider => provider.modelIds.map(id => ({ type: 'chat', id, name: id, provider: provider.id, providerName: provider.name, api: 'openai-completions', contextWindow: provider.modelLimits?.[id]?.contextWindow ?? 8192, maxTokens: Math.min(provider.modelLimits?.[id]?.maxTokens ?? 4096, provider.modelLimits?.[id]?.contextWindow ?? 8192), reasoning: false, input: (provider.modelVision?.[id]?.override ?? provider.modelVision?.[id]?.detected) ? ['text', 'image'] : ['text'], cost: { input: 0, output: 0 } })))], default: { provider: 'faux-hearth', modelId: 'glm-5.3-flash' } });
+    const customModels = custom.flatMap(provider => provider.modelIds.map(id => ({
+      type: 'chat', id, provider: provider.id, providerName: provider.name, api: 'openai-completions',
+      contextWindow: provider.modelLimits?.[id]?.contextWindow ?? 8192,
+      maxTokens: Math.min(provider.modelLimits?.[id]?.maxTokens ?? 4096, provider.modelLimits?.[id]?.contextWindow ?? 8192),
+      input: (provider.modelVision?.[id]?.override ?? provider.modelVision?.[id]?.detected) ? ['text', 'image'] : ['text'],
+      ...customModelOptions(id, provider.modelAdvanced?.[id]),
+    })));
+    return ok({ models: [...models, ...(ollama?.models ?? []).map(id => ({ type: 'chat', id, name: id, provider: 'ollama', api: 'openai-completions', baseUrl: ollama!.baseUrl + '/v1', contextWindow: 8192, maxTokens: 4096, reasoning: false, input: ['text'], cost: { input: 0, output: 0 } })), ...providerModels, ...customModels], default: { provider: 'faux-hearth', modelId: 'glm-5.3-flash' } });
   }
   if (url.pathname === '/providers' && method === 'GET') {
     return ok({

@@ -52,6 +52,68 @@ test('model settings follow the destination, not each keystroke in the base URL'
   await expect(images).toHaveValue('auto');
 });
 
+test('advanced settings follow the selected model through discovery, validation, save and reset', async ({ page }) => {
+  await page.goto('/?noDock');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Providers', exact: true }).click();
+  const form = await editor(page);
+  const save = form.getByRole('button', { name: 'Save custom provider' });
+  const advanced = form.getByRole('button', { name: /^Advanced settings/ });
+  const model = form.getByLabel('Model to configure');
+  const temperature = form.getByLabel('Temperature');
+  const thinking = form.getByLabel('Thinking format');
+  const usage = form.getByLabel(/Request token usage/);
+  const price = form.getByLabel('Output', { exact: true });
+  const reopen = async () => {
+    await save.click();
+    await page.getByRole('button', { name: 'Keep current default' }).click();
+    await page.getByRole('button', { name: 'Edit Spark DeepSeek' }).click();
+    await advanced.click();
+  };
+  await form.getByLabel('Model IDs').fill('qwen-local');
+  await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+  await advanced.click();
+  await form.getByLabel('Model display name').fill('Local Qwen');
+  await thinking.selectOption('chat-template');
+  await form.getByLabel('Output token field').selectOption('max_completion_tokens');
+  await usage.uncheck();
+  await price.fill('0.15');
+  await temperature.fill('3');
+  await form.getByRole('button', { name: 'Discover models' }).click();
+  await model.selectOption('deepseek-v4.1-flash');
+  await expect(temperature).toHaveValue('');
+  await expect(usage).toBeChecked();
+  await thinking.selectOption('deepseek');
+  await advanced.click();
+  await save.click();
+  await expect(model).toHaveValue('qwen-local');
+  await expect(temperature).toHaveValue('3');
+  await expect(page.getByRole('status').filter({ hasText: /ember-harness.*qwen-local.*enter.*temperature/i })).toBeVisible();
+  await temperature.fill('0');
+  await reopen();
+  await expect(temperature).toHaveValue('0');
+  await expect(usage).not.toBeChecked();
+  await expect(thinking).toHaveValue('chat-template');
+  await expect(form.getByLabel('Model display name')).toHaveValue('Local Qwen');
+  await expect(form.getByLabel('Output token field')).toHaveValue('max_completion_tokens');
+  await expect(price).toHaveValue('0.15');
+  const url = form.getByLabel('Base URL', { exact: true });
+  await url.fill('http://another-server/v1');
+  await expect(thinking).toHaveValue('');
+  await url.fill('http://SPARK:8000/v1/');
+  await expect(thinking).toHaveValue('chat-template');
+  await form.getByRole('button', { name: 'Reset advanced settings' }).click();
+  await reopen();
+  await expect(temperature).toHaveValue('');
+  await expect(usage).toBeChecked();
+  await model.selectOption('deepseek-v4.1-flash');
+  await expect(thinking).toHaveValue('deepseek');
+  await expect(form.getByLabel('Context window', { exact: true })).toHaveValue('1048576');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(thinking).toBeVisible();
+  expect(await form.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
 test('an older Kiln still saves model IDs without offering settings it would ignore', async ({ page }) => {
   await page.goto('/?noDock');
   await page.waitForFunction(() => Boolean(window.ember?.piRequest));
@@ -81,6 +143,7 @@ test('an older Kiln still saves model IDs without offering settings it would ign
   expect(fields).toContain('modelIds');
   expect(fields).not.toContain('modelLimits');
   expect(fields).not.toContain('modelVision');
+  expect(fields).not.toContain('modelAdvanced');
 });
 
 test('custom provider discovery, explicit default choice, edit and remove in Settings', async ({ page }) => {

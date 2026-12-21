@@ -76,6 +76,26 @@ automatic detection and preserves manual choices. For an existing provider, choo
 models → Save** to detect vision. Select the model in a chat, then attach an image with the composer’s
 paperclip. Kiln sends images to your server as standard OpenAI `image_url` content parts with data URLs.
 
+Open **Model settings → Advanced settings** for the selected model if your server needs a different
+request format. You can change its name in the picker without changing the model ID sent to the
+server. If the section is missing, update Kiln on the selected computer and reopen **Providers**.
+
+- If the server rejects `max_tokens`, change **Output token field** to `max_completion_tokens`.
+  This changes the field name, not the limit.
+- If it rejects `stream_options`, turn off **Request token usage while streaming**. If a complete
+  reply arrives without `finish_reason`, turn off **Require a finish reason**. This also makes
+  interrupted replies harder to distinguish from complete ones.
+- For thinking models, choose the **Thinking format** your server accepts. For example, **OpenAI**
+  sends `reasoning_effort`, while **Chat template** sends `chat_template_kwargs.enable_thinking`.
+  Choose whether to use thinking in the chat. The default leaves thinking up to the server.
+- Under **Streaming and tool calls**, adjust how Kiln sends tool definitions, results and previous
+  messages. **Sampling** overrides server defaults only for fields you fill in. **Token prices**
+  affect cost estimates, not what the server charges.
+
+Choose **Save custom provider** to apply the changes. **Reset advanced settings** clears only
+the selected model's advanced overrides when you save. It keeps the model ID, token limits,
+image settings, other models and saved key. You don't need to edit `custom-providers.json`.
+
 Saving makes the models available in the model picker and offers **Keep current default** or
 **Choose default model**. Existing model choices never change automatically. Edit or remove the
 provider from the same screen; changing a keyed server's URL requires re-entering its key or

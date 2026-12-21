@@ -3,12 +3,19 @@ import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createProvider, type createModels, type Api, type ApiKeyCredential, type CredentialStore, type Model } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { customModelOptions, modelAdvanced, type CustomModelAdvanced } from "./custom-model-settings";
 import { SYNTHESIZED_IMAGE_LIMITS } from "./model-discovery";
 import { tightenPermissions } from "./permissions";
 
 export type CustomModelLimits = { contextWindow?: number; maxTokens?: number };
 export type CustomModelVision = { detected?: true; override?: boolean };
-export type CustomProvider = { id: string; name: string; baseUrl: string; modelIds: string[]; modelLimits?: Record<string, CustomModelLimits>; modelVision?: Record<string, CustomModelVision>; requiresApiKey?: boolean };
+export type CustomProvider = {
+  id: string; name: string; baseUrl: string; modelIds: string[];
+  modelLimits?: Record<string, CustomModelLimits>;
+  modelVision?: Record<string, CustomModelVision>;
+  modelAdvanced?: Record<string, CustomModelAdvanced>;
+  requiresApiKey?: boolean;
+};
 export type CustomProviderIdentity = Pick<CustomProvider, "id" | "name" | "baseUrl" | "modelIds">;
 const DESTINATION = "KILN_CUSTOM_BASE_URL";
 const changedMessage = "Kiln's custom provider changed or was removed. Refresh models and send again using its current configuration.";
@@ -149,12 +156,11 @@ function customProvider(revision: Revision) {
     const acceptsImages = vision?.override ?? vision?.detected ?? false;
     const input: Model<Api>["input"] = acceptsImages ? ["text", "image"] : ["text"];
     return {
-      type: "chat" as const, id, name: id, provider: config.id, api: "openai-completions" as const, baseUrl: config.baseUrl,
+      type: "chat" as const, id, provider: config.id, api: "openai-completions" as const, baseUrl: config.baseUrl,
       customProviderRevision: revision.token,
       contextWindow, maxTokens: Math.min(config.modelLimits?.[id]?.maxTokens ?? 4096, contextWindow),
-      input, ...(acceptsImages ? { inputLimits: SYNTHESIZED_IMAGE_LIMITS } : {}), reasoning: false,
-      compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, supportsStrictMode: false, maxTokensField: "max_tokens" as const },
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      input, ...(acceptsImages ? { inputLimits: SYNTHESIZED_IMAGE_LIMITS } : {}),
+      ...customModelOptions(id, config.modelAdvanced?.[id]),
     };
   });
   const provider = createProvider({
@@ -242,7 +248,12 @@ export class CustomProviders {
     const ids = modelIds(value.modelIds);
     const limits = modelLimits(value.modelLimits, ids);
     const vision = modelVision(value.modelVision, ids);
-    return { id, name: value.name.trim(), baseUrl: customBaseUrl(value.baseUrl), modelIds: ids, ...(limits ? { modelLimits: limits } : {}), ...(vision ? { modelVision: vision } : {}), ...(value.requiresApiKey === true ? { requiresApiKey: true } : {}) };
+    const advanced = modelAdvanced(value.modelAdvanced, ids);
+    return {
+      id, name: value.name.trim(), baseUrl: customBaseUrl(value.baseUrl), modelIds: ids,
+      ...(limits ? { modelLimits: limits } : {}), ...(vision ? { modelVision: vision } : {}),
+      ...(advanced ? { modelAdvanced: advanced } : {}), ...(value.requiresApiKey === true ? { requiresApiKey: true } : {}),
+    };
   }
   list() {
     return this.serialized(async () => this.entries.map(entry => {
@@ -360,6 +371,7 @@ export class CustomProviders {
       ...value,
       modelLimits: value.modelLimits === undefined ? previous?.modelLimits : value.modelLimits,
       modelVision: value.modelVision === undefined ? previous?.modelVision : value.modelVision,
+      modelAdvanced: value.modelAdvanced === undefined ? previous?.modelAdvanced : value.modelAdvanced,
     }, id ?? "custom-" + randomUUID());
     if (value.apiKey !== undefined && (typeof value.apiKey !== "string" || value.apiKey.length > 8192 || /[\r\n]/.test(value.apiKey))) throw new Error("Enter a valid API key, or leave it empty for a keyless server.");
     if (old && value.apiKey === undefined && old.blocked) throw new Error(keyMessage);

@@ -140,6 +140,70 @@ describe("custom OpenAI-compatible providers", () => {
       expect(models.getModel(config.id, "manual")).toMatchObject({ contextWindow: 8192, maxTokens: 4096 });
     } finally { await custom.remove(config.id); }
   });
+  test("advanced settings survive restart, change actual requests and stay scoped to a model and destination", async () => {
+    expect(await (await api("/custom-providers")).json()).toMatchObject({ supportsAdvancedModelSettings: true });
+    const base = { name: "Local", baseUrl, modelIds: ["tuned", "bare"] };
+    const settings = {
+      name: "My Qwen", thinkingFormat: "chat-template", maxTokensField: "max_completion_tokens",
+      supportsUsageInStreaming: false, supportsStore: true, requiresToolResultName: true,
+      samplingParams: { temperature: 0, top_p: 0.8, top_k: 20 }, cost: { input: 0.15, output: 0.6 },
+    } as const;
+    const response = await api("/custom-providers", "POST", {
+      ...base, modelAdvanced: { tuned: settings, removed: settings }, apiKey: "fixture-key",
+    });
+    expect(response.status).toBe(200);
+    const { id } = await response.json() as { id: string };
+    try {
+      await custom.save({ ...base, name: "Rename from older client" }, id);
+      const restartedModels = createModels({ credentials: store });
+      const restarted = new CustomProviders(home, store, restartedModels);
+      expect((await restarted.list()).find(provider => provider.id === id)?.modelAdvanced).toEqual({ tuned: settings });
+      const tuned = restartedModels.getModel(id, "tuned")!;
+      expect(tuned).toMatchObject({
+        name: "My Qwen", reasoning: true, thinkingLevelMap: { medium: "medium" },
+        compat: { requiresToolResultName: true }, cost: { ...settings.cost, cacheRead: 0, cacheWrite: 0 },
+      });
+      const context = { messages: [{ role: "user" as const, content: "Hello", timestamp: 1 }] };
+      const result = await restartedModels.streamSimple(tuned, context, { reasoning: "medium", maxTokens: 100 }).result();
+      expect(result.errorMessage).toBeUndefined();
+      expect(requests.at(-1)).toMatchObject({ authorization: "Bearer fixture-key", body: {
+        model: "tuned", max_completion_tokens: 100, store: false,
+        chat_template_kwargs: { enable_thinking: true }, ...settings.samplingParams,
+      } });
+      for (const key of ["max_tokens", "stream_options", "reasoning_effort"]) expect(requests.at(-1)?.body).not.toHaveProperty(key);
+      await restartedModels.streamSimple(tuned, context).result();
+      expect(requests.at(-1)?.body?.chat_template_kwargs).toEqual({ enable_thinking: false });
+      const bare = restartedModels.getModel(id, "bare")!;
+      await restartedModels.streamSimple(bare, context, { maxTokens: 100 }).result();
+      expect(requests.at(-1)?.body).toMatchObject({ model: "bare", max_tokens: 100, stream_options: { include_usage: true } });
+      expect(requests.at(-1)?.body).not.toHaveProperty("temperature");
+      await custom.save({ ...base, modelAdvanced: { tuned: { thinkingFormat: "openai" } } }, id);
+      await models.streamSimple(models.getModel(id, "tuned")!, context, { reasoning: "high" }).result();
+      expect(requests.at(-1)?.body?.reasoning_effort).toBe("high");
+      await custom.save({ ...base, baseUrl: baseUrl + "/other", apiKey: "" }, id);
+      expect(models.getModel(id, "tuned")).toMatchObject({ name: "tuned", reasoning: false });
+    } finally { await custom.remove(id); }
+  });
+  test("advanced settings reject invalid values and request overrides before changing a live provider", async () => {
+    const base = { name: "Local", baseUrl, modelIds: ["local"] };
+    const { id } = await custom.save({ ...base, modelAdvanced: { local: { supportsFinishReason: false } } });
+    try {
+      const original = models.getModel(id, "local");
+      for (const invalid of [
+        null, [], { supportsStore: "true" }, { maxTokensField: "tokens" }, { thinkingFormat: "constructor" },
+        { headers: { Authorization: "secret" } }, { samplingParams: { messages: [] } }, { samplingParams: { top_k: 0.1 } },
+        { samplingParams: { top_p: 3 } }, { cost: { input: -1 } }, { cost: { output: "1" } },
+      ]) {
+        const response = await api(`/custom-providers/${id}`, "PUT", { ...base, modelAdvanced: { local: invalid } });
+        expect(response.status).toBe(400);
+        expect(await response.text()).not.toContain("secret");
+        expect(models.getModel(id, "local")).toBe(original);
+      }
+      const reset = await custom.save({ ...base, modelAdvanced: {} }, id);
+      expect(reset.modelAdvanced).toBeUndefined();
+      expect(models.getModel(id, "local")?.compat).not.toHaveProperty("supportsFinishReason");
+    } finally { await custom.remove(id); }
+  });
   test("discovered and manually enabled vision models send OpenAI image_url parts; text-only models refuse images", async () => {
     const url = baseUrl.replace("/api/v1", "/vision");
     const discovery = await (await api("/custom-providers/discover", "POST", { baseUrl: url })).json() as {
