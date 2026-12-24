@@ -1,0 +1,11 @@
+{
+  "name": "ember-session-share",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "assets": { "directory": "./public" },
+  "ratelimits": [
+    { "name": "JOINS", "namespace_id": "84916", "simple": { "limit": 30, "period": 60 } }
+  ],
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

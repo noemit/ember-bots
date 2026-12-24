@@ -155,6 +155,10 @@ previous outcome in the thread’s history.
 
 With YOLO off, choose **Allow once**, **Allow similar…**, or **Deny**. Allow similar previews an exact command rule before saving; the header's **Rules** control lists and revokes remembered rules. Rules stay in one conversation and resolved working directory, never shared across a project or inherited by workers. Initial support is intentionally narrow and Linux-only; other commands retain one-time approvals. See [remembered command permissions](permission-rules.md) for the contract and exclusions.
 
+[Sharing a chat with a guest](session-sharing.md) pauses remembered rules and turns off YOLO.
+Review each file or shell action yourself. A guest can ask the bot about earlier messages even
+though the browser only shows new ones.
+
 ## Providers
 
 Open **Settings → Providers**, choose the Kiln instance, and paste a key. Credentials stay on that

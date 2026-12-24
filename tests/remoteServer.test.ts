@@ -170,6 +170,8 @@ test('proxies piRequest, eventStatus, and activity endpoints', async () => {
 
     // Metadata and every credential/peer route remain desktop-only, including encoded, backslash, dot-segment, and double-slash paths.
     for (const path of [
+      '/session-shares/1',
+      '/%73ession-shares/1',
       '/alignment',
       '/alignment/',
       '/alignment/connections',

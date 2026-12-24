@@ -27,6 +27,7 @@ import type {
   ViewSettingsPatch,
 } from '../../types';
 import { PermissionRulesButton } from '../PermissionRules';
+import { SessionShare } from '../SessionShare';
 import ViewMenu from '../ViewMenu';
 
 type SessionHeaderProps = {
@@ -199,6 +200,9 @@ export function SessionHeader({
           {sessionFolder}
         </Badge>
       ) : null}
+      {instance?.kind === 'pi' && session.kind !== 'worker' && typeof window !== 'undefined' && window.ember?.kilnSharing && (
+        <SessionShare key={`${session.instanceId}:${session.id}`} instanceId={session.instanceId} id={session.id} />
+      )}
       <ViewMenu
         view={view}
         onChange={onViewChange}

@@ -567,7 +567,9 @@ export const handleConversationAction = async (
   if (action === "auto-accept" && (request.method === "PUT" || request.method === "POST")) {
     const body = await readBody(request);
     if (typeof body.enabled !== "boolean") return badRequest("enabled must be boolean");
-    await setAutoAccept(harness, conversationId, body.enabled, context);
+    if (!await setAutoAccept(harness, conversationId, body.enabled, context)) {
+      return json({ error: "Kiln paused YOLO for this shared chat. End sharing and lift restrictions in Share first." }, 409);
+    }
     return json({ ok: true });
   }
 
