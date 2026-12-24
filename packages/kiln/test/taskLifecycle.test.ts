@@ -13,6 +13,7 @@ import { tick } from '../src/crew';
 import { threadTask } from '../src/threadResults';
 import { QuestionsDoc } from '../src/ask';
 import { answerQuestion, authorizeQuestionResume, createQuestion, resumeQuestions } from '../src/questions';
+import savedHandoffs from './fixtures/savedWorkerInstructions.json';
 
 const setup = async (storage: Storage = new MemoryStorage()) => {
   const models = createModels(); const registry = createRegistry(); registry.install(Sessions);
@@ -63,14 +64,15 @@ describe('explicit worker task lifecycle', () => {
     expect(WORKER_INSTRUCTIONS + WORKER_DELEGATION_INSTRUCTIONS).not.toMatch(/\bworkers?\b/i);
   });
 
-  test('promotion recognizes old and new handoffs but preserves edited instructions', () => {
-    const old = WORKER_INSTRUCTIONS.replaceAll(/Helpers(?! in Ember)/g, 'workers');
-    const oldDelegation = WORKER_DELEGATION_INSTRUCTIONS.replace('Helpers', 'workers').replace('a Helper', 'a helper');
-    for (const prompt of [old, old + oldDelegation, WORKER_INSTRUCTIONS, WORKER_INSTRUCTIONS + WORKER_DELEGATION_INSTRUCTIONS]) {
-      expect(isSpawnedWorkerInstructions(prompt.trim())).toBe(true);
-      expect(isSpawnedWorkerInstructions(prompt + ' Custom guidance')).toBe(false);
-    }
-  });
+  for (const [revision, { basic, delegating }] of Object.entries(savedHandoffs)) {
+    test(`promotion recognizes both handoffs from ${revision} but preserves edits`, () => {
+      for (const prompt of [basic, delegating]) {
+        expect(isSpawnedWorkerInstructions(prompt)).toBe(true);
+        expect(isSpawnedWorkerInstructions(prompt.trim())).toBe(true);
+        expect(isSpawnedWorkerInstructions(prompt + ' Custom guidance')).toBe(false);
+      }
+    });
+  }
 
   for (const outcome of ['blocked', 'incomplete', 'handoff-needed'] as const) {
     test(`${outcome} pauses without Done, notifies once, and requires explicit reopening`, async () => {

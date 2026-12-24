@@ -18,6 +18,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { AutoAcceptDoc, clearPendingApprovals, pendingApprovals } from "./approvals";
 import { clearPendingQuestions, pendingQuestions, QuestionsDoc } from "./ask";
+import { legacyWorkerInstructions } from "./legacyWorkerInstructions";
 import { MetaDoc, type HearthMeta } from "./meta";
 import { settleStopStateOnInputInTx } from "./stopQueueHandoff";
 import { recordRetrieved, resultRetrieved, threadTask } from "./threadResults";
@@ -52,17 +53,10 @@ export const WORKER_DELEGATION_INSTRUCTIONS =
   "Do not spawn to relay a result; finish directly in your own thread. ";
 
 // Promotion strips only Kiln's own handoffs, including those saved before the Helper rename.
-const previousInstructions = WORKER_INSTRUCTIONS
-  .replace("side-question Helpers", "side-question workers")
-  .replace("replace Helpers", "replace workers");
-const previousDelegation = WORKER_DELEGATION_INSTRUCTIONS
-  .replace("All Helpers", "All workers")
-  .replace("spawn a Helper", "spawn a helper");
 const spawnedInstructions = new Set([
   WORKER_INSTRUCTIONS,
   WORKER_INSTRUCTIONS + WORKER_DELEGATION_INSTRUCTIONS,
-  previousInstructions,
-  previousInstructions + previousDelegation,
+  ...legacyWorkerInstructions,
 ].map(text => text.trim()));
 export const isSpawnedWorkerInstructions = (instructions: string | undefined): boolean =>
   instructions !== undefined && spawnedInstructions.has(instructions.trim());

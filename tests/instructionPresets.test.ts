@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { INSTRUCTION_PRESETS, presetFor, delegatorInstructions, delegatorChoices, toolPolicyForInstructions } from '../src/lib/instructionPresets';
 import retired from './fixtures/retiredInstructionTexts.json';
+import savedDelegators from './fixtures/savedDelegatorInstructions.json';
 
 const text = INSTRUCTION_PRESETS[1].instructions;
 describe('standing instruction presets', () => {
@@ -39,28 +40,25 @@ describe('standing instruction presets', () => {
     expect(text.length).toBeLessThan(3500);
   });
 
-  test('the Helpers rename preserves existing Ultra Delegator models and policy, not edited prose', () => {
-    const choices = { harder: { providerID: 'Helper', modelID: 'worker/Helper' } };
-    const previous = text
-      .replace('Helper models', 'worker models')
-      .replace('parallel Helpers', 'parallel workers')
-      .replace('the Helper inspect', 'the worker inspect')
-      .replace('Helpers finish', 'workers finish')
-      .replace('Helper conversation', 'worker conversation')
-      .replace('Default Helpers', 'Default workers')
-      .replace('Helper findings', 'worker findings')
-      .replace('routine Helper updates', 'routine helper updates');
-    const earlier = previous
-      .replace(/Before waiting,.*/, 'Give the human a concise 1–2 line status update naming the spawned task(s), then always call session wait so you wake when workers finish.')
-      .replace(/Keep the human in the loop.*/, 'Coordinate silently. Speak concisely when you have a useful answer, meaningful change, decision, blocker or final outcome.');
-    for (const oldText of [previous, earlier, earlier.replace('shown under Helpers in Ember.', 'shown as Tasks in Ember.')]) {
-      const saved = delegatorInstructions(choices).replace(text, oldText).replace('Helper model configuration', 'Worker model configuration');
-      expect(toolPolicyForInstructions(oldText)).toBe('coordinator');
+  // Each fixture is the output of delegatorInstructions at the named Git revision.
+  for (const [revision, saved] of Object.entries(savedDelegators)) {
+    test(`Ultra Delegator from ${revision} retains its policy and exact model choices`, () => {
+      const [bare] = saved.split('\n\n');
+      expect(toolPolicyForInstructions(bare)).toBe('coordinator');
       expect(toolPolicyForInstructions(saved)).toBe('coordinator');
-      expect(delegatorChoices(saved)).toEqual(choices);
+      expect(delegatorChoices(saved)).toEqual({
+        harder: { providerID: 'Helper', modelID: 'worker/Helper' },
+        easier: { providerID: 'example', modelID: 'small' },
+      });
+      expect(presetFor(saved.replace('foreground coordinator', 'project coordinator'))).toBeUndefined();
+      expect(presetFor(saved.replace('example/small', 'example/large'))).toBeUndefined();
       expect(presetFor(saved + ' Custom text')).toBeUndefined();
-      expect(presetFor(saved.replace('parallel workers', 'parallel Helpers'))).toBeUndefined();
-    }
+    });
+  }
+
+  test('mixing a historical prompt with the new configuration marker stays custom', () => {
+    const saved = savedDelegators['1f1e380'];
+    expect(presetFor(saved.replace('Worker model configuration', 'Helper model configuration'))).toBeUndefined();
   });
 
   test('coordination keeps durable continuation, explicit completion and evidence rules', () => {

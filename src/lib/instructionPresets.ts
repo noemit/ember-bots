@@ -1,4 +1,5 @@
 import type { DelegatorChoices } from './delegatorModels';
+import { legacyDelegatorPrompts } from './legacyDelegatorPrompts';
 import { modelRefKey } from '../types';
 
 /**
@@ -59,22 +60,13 @@ export const INSTRUCTION_PRESETS: readonly InstructionPreset[] = [
   },
 ];
 
-const MODEL_MARKER = '\n\nHelper model configuration (Ember v1):\n';
-const OLD_MODEL_MARKER = '\n\nWorker model configuration (Ember v1):\n';
-
-// Reconstruct only shipped prompts, never rewrite saved text or provider/model identifiers.
-const current = INSTRUCTION_PRESETS[1].instructions;
-const previousVocabulary = (prompt: string) => prompt
-  .replace('routine Helper updates', 'routine helper updates')
-  .replaceAll('Helper', 'worker')
-  .replace('shown under workers in Ember.', 'shown under Helpers in Ember.');
-const earlier = previousVocabulary(current
-  .replace(handoff, 'Give the human a concise 1–2 line status update naming the spawned task(s), then always call session wait so you wake when workers finish.')
-  .replace(progress, 'Coordinate silently. Speak concisely when you have a useful answer, meaningful change, decision, blocker or final outcome.'));
-const previousPrompts = [previousVocabulary(current), earlier, earlier.replace('shown under Helpers in Ember.', 'shown as Tasks in Ember.')];
+const current = { prompt: INSTRUCTION_PRESETS[1].instructions, marker: '\n\nHelper model configuration (Ember v1):\n' };
+// Match the prompt and its original marker together. A partial edit is a custom prompt.
+const delegatorPrompts = [current, ...legacyDelegatorPrompts];
+const configuredPrefixes = delegatorPrompts.map(({ prompt, marker }) => prompt + marker);
 
 export function delegatorInstructions(choices: DelegatorChoices): string {
-  return current + MODEL_MARKER + modelConfiguration(choices);
+  return current.prompt + current.marker + modelConfiguration(choices);
 }
 
 function modelConfiguration(choices: DelegatorChoices): string {
@@ -89,12 +81,9 @@ function modelConfiguration(choices: DelegatorChoices): string {
 /** Recognize only our exact generated format. Edited or retired prose stays custom, untouched. */
 export function delegatorChoices(instructions: string | undefined): DelegatorChoices | undefined {
   if (!instructions) return undefined;
-  const marker = instructions.includes(MODEL_MARKER) ? MODEL_MARKER : OLD_MODEL_MARKER;
-  const boundary = instructions.indexOf(marker);
-  if (boundary < 0) return undefined;
-  const prompt = instructions.slice(0, boundary);
-  if (marker === MODEL_MARKER ? prompt !== current : !previousPrompts.includes(prompt)) return undefined;
-  const configuration = instructions.slice(boundary + marker.length);
+  const prefix = configuredPrefixes.find(candidate => instructions.startsWith(candidate));
+  if (!prefix) return undefined;
+  const configuration = instructions.slice(prefix.length);
   try {
     const parsed: unknown = JSON.parse(configuration.split('\n')[0]);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
@@ -112,7 +101,7 @@ export const presetFor = (instructions: string | undefined): InstructionPreset |
   if (instructions === undefined) return undefined;
   if (instructions === '') return INSTRUCTION_PRESETS[0];
   const delegator = INSTRUCTION_PRESETS[1];
-  return instructions === current || previousPrompts.includes(instructions) || delegatorChoices(instructions) ? delegator : undefined;
+  return delegatorPrompts.some(({ prompt }) => instructions === prompt) || delegatorChoices(instructions) ? delegator : undefined;
 };
 
 export const toolPolicyForInstructions = (instructions: string | undefined): 'coordinator' | 'default' =>
