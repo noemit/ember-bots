@@ -1,5 +1,8 @@
 {
   "name": "ember-session-share",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "share.getemberbots.com", "custom_domain": true }],
   "main": "worker.mjs",
   "compatibility_date": "2026-06-01",
   "assets": { "directory": "./public" },
