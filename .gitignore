@@ -46,3 +46,8 @@ maybe.md
 openquestions.md
 release/
 packages/*/node_modules/
+
+# Share relay local Cloudflare config (contains personal account/domain routes) & built guest assets
+packages/share-relay/wrangler.local.toml
+packages/share-relay/public/
+packages/share-relay/.wrangler/

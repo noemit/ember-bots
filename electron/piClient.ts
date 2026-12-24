@@ -478,6 +478,77 @@ export class PiClient {
     }
   }
 
+  /** Authenticated binary GET proxy (used for E2EE session-sharing image downloads). */
+  async requestBinary(
+    endpointId: string,
+    path: string,
+    maxBytes = 16 * 1024 * 1024
+  ): Promise<{ ok: boolean; status: number; bytes?: Uint8Array; contentType?: string; error?: string }> {
+    const endpoint = this.endpoints.get(endpointId) ?? this.resolveEndpoint?.(endpointId);
+    const label = endpoint?.label ?? endpointId;
+    if (!endpoint) {
+      return { ok: false, status: 0, error: `${label} is not configured in Ember settings.` };
+    }
+    const canonical = canonicalizePiPath(path);
+    if (!canonical) {
+      return { ok: false, status: 400, error: 'Invalid request path.' };
+    }
+    try {
+      const headers = piConnectionHeaders(endpoint);
+      const targetUrl = resolvePiUrl(endpoint.url, canonical.path);
+      if (!targetUrl) return { ok: false, status: 400, error: 'Invalid request path.' };
+      const response = await this.fetchImpl(targetUrl.toString(), {
+        method: 'GET',
+        headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        return { ok: false, status: response.status, error: 'That image is not available on the host.' };
+      }
+      const declared = Number(response.headers.get('content-length'));
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        await response.body?.cancel();
+        return { ok: false, status: 413, error: 'That image is too large to stream over a shared session.' };
+      }
+      if (!response.body) {
+        return {
+          ok: true,
+          status: response.status,
+          bytes: new Uint8Array(0),
+          contentType: response.headers.get('content-type') ?? 'application/octet-stream',
+        };
+      }
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          return { ok: false, status: 413, error: 'That image is too large to stream over a shared session.' };
+        }
+        chunks.push(value);
+      }
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return {
+        ok: true,
+        status: response.status,
+        bytes: merged,
+        contentType: response.headers.get('content-type') ?? 'application/octet-stream',
+      };
+    } catch {
+      return { ok: false, status: 0, error: `Could not reach ${label} to load this image.` };
+    }
+  }
+
   /**
    * One socket opened or closed for an endpoint; announce the endpoint's liveness when the verdict
    * changes. Liveness is "at least one socket is up", not "the task socket is up": a host without

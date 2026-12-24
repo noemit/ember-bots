@@ -78,6 +78,12 @@ const renderBlock = (
             : 'w-full self-start py-2 text-foreground'
         )}
       >
+        {mine && message.guestName ? (
+          <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium opacity-75">
+            <span>{message.guestName}</span>
+            <span className="rounded bg-current/10 px-1 py-0.5 text-[10px] uppercase tracking-wide">guest</span>
+          </div>
+        ) : null}
         <span data-quote-part-id={block.id} className={mine ? 'whitespace-pre-wrap break-words' : undefined}>
           {mine ? (
             <Linkify text={block.text} />

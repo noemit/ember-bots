@@ -1,0 +1,24 @@
+# Copy to wrangler.local.toml (gitignored) to deploy to your own Cloudflare account & domain.
+# Never commit wrangler.local.toml or any Cloudflare API tokens.
+
+name = "ember-share-relay"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+# account_id = "your-cloudflare-account-id"
+
+routes = [
+  { pattern = "share.getemberbots.com", custom_domain = true }
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[durable_objects.bindings]]
+name = "SHARE_ROOMS"
+class_name = "ShareRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ShareRoom"]

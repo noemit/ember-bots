@@ -7,6 +7,9 @@ import {
   tokenizeProseDocCandidates,
   useDocumentExploration,
 } from '../lib/documentExploration';
+import { classifyGuestLink } from '../lib/guestLinks';
+import { useGuestLinks } from './guestLinkContext';
+import GuestPrivateLink from './GuestPrivateLink';
 
 /**
  * URLs plus absolute POSIX paths under the roots agents usually mention. `localhost:3000`
@@ -50,6 +53,7 @@ type Props = {
 /** Renders text with URLs, local paths, and Kiln-verified document references as links. */
 export default function Linkify({ text, className }: Props) {
   const docs = useDocumentExploration();
+  const guestLinks = useGuestLinks();
   const tokens = React.useMemo(() => tokenizeLinks(text), [text]);
 
   const docCandidates = React.useMemo(() => {
@@ -80,6 +84,31 @@ export default function Linkify({ text, className }: Props) {
     <>
       {tokens.map((token, index) => {
         if (token.type === 'link') {
+          if (guestLinks) {
+            const classified = classifyGuestLink(token.value);
+            if (classified.kind !== 'public-web') {
+              return (
+                <GuestPrivateLink key={index} target={token.value} kind={classified.kind} className={className}>
+                  {token.value}
+                </GuestPrivateLink>
+              );
+            }
+            return (
+              <a
+                key={index}
+                href={classified.href ?? token.value}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={token.value}
+                className={cn(
+                  'cursor-pointer break-all underline decoration-current/50 underline-offset-2 hover:decoration-current',
+                  className
+                )}
+              >
+                {token.value}
+              </a>
+            );
+          }
           const docHit =
             docs?.supported && !isExternalWebHref(token.value) ? docs.lookup(token.value) : null;
           if (docHit) {

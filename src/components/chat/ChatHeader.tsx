@@ -33,6 +33,7 @@ import type {
   ViewSettingsPatch,
 } from '../../types';
 import { PermissionRulesButton } from '../PermissionRules';
+import { ShareSessionButton } from '../ShareSessionDialog';
 import ViewMenu from '../ViewMenu';
 
 type SessionHeaderProps = {
@@ -225,6 +226,9 @@ export function SessionHeader({
           <CircleDashed aria-hidden="true" />
           {COST_UNKNOWN_LABEL}
         </Badge>
+      ) : null}
+      {instance?.kind === 'pi' ? (
+        <ShareSessionButton session={session} botIdentity={botIdentity} blobStyle={blobStyle} />
       ) : null}
       <ViewMenu
         view={view}

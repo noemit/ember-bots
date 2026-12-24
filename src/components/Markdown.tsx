@@ -1,4 +1,7 @@
 import { ThreadLinkContext, threadIdFromLink, type ThreadLinks } from './threadLinkContext';
+import { useGuestLinks, type GuestLinkContextValue } from './guestLinkContext';
+import GuestPrivateLink from './GuestPrivateLink';
+import { classifyGuestLink } from '../lib/guestLinks';
 import * as React from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -92,9 +95,9 @@ const openLink = (event: React.MouseEvent<HTMLAnchorElement>) => {
   if (href) void window.ember.openExternal(href);
 };
 
-/** A `src` an `<img>` can show and the viewer can open (data URL or http(s)). */
+/** A `src` an `<img>` can show and the viewer can open (data URL, blob URL, or http(s)). */
 const renderableSrc = (value: unknown): value is string =>
-  typeof value === 'string' && /^(data:|https?:\/\/)/.test(value);
+  typeof value === 'string' && /^(data:|blob:|https?:\/\/)/.test(value);
 
 const InlineCodeSpan = ({
   node,
@@ -149,7 +152,8 @@ const InlineCodeSpan = ({
 const buildComponents = (
   viewer: ImageViewerApi | null,
   openThread: ThreadLinks | null,
-  docs: DocumentExplorationContextValue | null
+  docs: DocumentExplorationContextValue | null,
+  guestLinks: GuestLinkContextValue | null
 ): Components => ({
   // A fenced block gets its own Copy, positioned against the block rather than the message, so a
   // block scrolled sideways does not carry its button off-screen. The control is always visible:
@@ -192,6 +196,29 @@ const buildComponents = (
             event.stopPropagation();
             openThread?.open(threadId);
           }}
+          title={href}
+          className="cursor-pointer break-all underline decoration-[var(--bot-accent,currentColor)] decoration-2 underline-offset-2 hover:decoration-[var(--bot-accent,currentColor)]"
+        >
+          {children}
+        </a>
+      );
+    }
+
+    if (guestLinks) {
+      const classified = classifyGuestLink(href);
+      if (classified.kind !== 'public-web') {
+        return (
+          <GuestPrivateLink target={href} kind={classified.kind}>
+            {children}
+          </GuestPrivateLink>
+        );
+      }
+      return (
+        <a
+          {...anchorProps}
+          href={classified.href ?? href}
+          target="_blank"
+          rel="noopener noreferrer"
           title={href}
           className="cursor-pointer break-all underline decoration-[var(--bot-accent,currentColor)] decoration-2 underline-offset-2 hover:decoration-[var(--bot-accent,currentColor)]"
         >
@@ -283,7 +310,11 @@ function Markdown({ text, className, streaming = false }: Props) {
   const viewer = useImageViewer();
   const openThread = React.useContext(ThreadLinkContext);
   const docs = useDocumentExploration();
-  const components = React.useMemo(() => buildComponents(viewer, openThread, docs), [viewer, openThread, docs]);
+  const guestLinks = useGuestLinks();
+  const components = React.useMemo(
+    () => buildComponents(viewer, openThread, docs, guestLinks),
+    [viewer, openThread, docs, guestLinks]
+  );
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const latestRef = React.useRef({ text, streaming });
   latestRef.current = { text, streaming };

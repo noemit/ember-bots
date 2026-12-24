@@ -123,7 +123,9 @@ const neverStarted = async (
   const conversation = await harness.conversation(workerId, context);
   if (!conversation) return true; // the conversation is gone: it can never answer
   const entries = await conversation.entries({}, 50, undefined, context);
-  return !entries.items.some((entry) => entry.kind === "pi.assistant" || entry.kind === "pi.user");
+  return !entries.items.some(
+    (entry) => entry.kind === "pi.assistant" || entry.kind === "pi.user" || entry.kind === "ember.guest-input"
+  );
 };
 
 /** The first text part of an assistant entry's message, or `""` when it carries none. */

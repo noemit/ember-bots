@@ -16,6 +16,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { AgentsDoc, DuplicateAgentError, promoteAgent, writeAgentsMirror } from "../../agents";
 import { AutoAcceptDoc, setAutoAccept } from "../../approvals";
+import { getSharePolicy, isSharePolicyMode, setSharePolicy } from "../../sharePolicy";
 import { injectContextForInput } from "../../context";
 import { markWorkerStopped } from "../../crew";
 import { blindModelReason, contentPreviewOf, inputTextOf } from "../../images";
@@ -569,6 +570,31 @@ export const handleConversationAction = async (
     if (typeof body.enabled !== "boolean") return badRequest("enabled must be boolean");
     await setAutoAccept(harness, conversationId, body.enabled, context);
     return json({ ok: true });
+  }
+
+  if (action === "share-policy") {
+    if (request.method === "GET") {
+      return json(await getSharePolicy(harness, conversationId, context));
+    }
+    if (request.method === "PUT") {
+      const body = await readBody(request);
+      if (typeof body.active !== "boolean") return badRequest("active must be boolean");
+      if (body.mode !== undefined && !isSharePolicyMode(body.mode)) {
+        return badRequest('mode must be "owner-approved", "chat-only", or "keep-current"');
+      }
+      const shareId = string(body.shareId, 120)?.trim();
+      const updated = await setSharePolicy(
+        harness,
+        conversationId,
+        {
+          active: body.active,
+          ...(body.mode !== undefined ? { mode: body.mode } : {}),
+          ...(shareId ? { shareId } : {}),
+        },
+        context
+      );
+      return json({ ok: true, policy: updated });
+    }
   }
 
   return null;

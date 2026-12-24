@@ -192,8 +192,9 @@ type PiBlock = {
   id?: string;
   name?: string;
   arguments?: Record<string, unknown>;
-  /** Image content (the `view` tool, MCP screenshots): base64 data + mime type. */
+  /** Image content (the `view` tool, MCP screenshots): base64 data + mime type, or a decrypted blob URL. */
   data?: string;
+  url?: string;
   mimeType?: string;
 };
 
@@ -261,25 +262,35 @@ const imageFilename = (mimeType: string, base = 'screenshot'): string =>
 
 /** Image blocks as Ember attachments, in the order they were sent. */
 const imageAttachmentsOf = (blocks: readonly PiBlock[], base?: string): FileAttachment[] =>
-  blocks.flatMap((block) =>
-    block.type === 'image' && typeof block.data === 'string' && typeof block.mimeType === 'string'
-      ? [
-          {
-            filename: imageFilename(block.mimeType, base),
-            mime: block.mimeType,
-            url: `data:${block.mimeType};base64,${block.data}`,
-            contentDigest: imageContentDigest(block.mimeType, block.data),
-          },
-        ]
-      : []
-  );
+  blocks.flatMap((block) => {
+    if (block.type === 'image' && typeof block.data === 'string' && typeof block.mimeType === 'string') {
+      return [
+        {
+          filename: imageFilename(block.mimeType, base),
+          mime: block.mimeType,
+          url: `data:${block.mimeType};base64,${block.data}`,
+          contentDigest: imageContentDigest(block.mimeType, block.data),
+        },
+      ];
+    }
+    if (block.type === 'image' && typeof block.url === 'string' && typeof block.mimeType === 'string') {
+      return [
+        {
+          filename: imageFilename(block.mimeType, base),
+          mime: block.mimeType,
+          url: block.url,
+        },
+      ];
+    }
+    return [];
+  });
 
 export type PiEntry = {
   id: number;
   kind: string;
   model?: PiMessage[];
-  /** Some hosts nest the tool result's payload outside the message (`entry.data.details`). */
-  data?: { details?: unknown };
+  /** Some hosts nest the tool result's payload outside the message (`entry.data.details`), or guest attribution (`entry.data.guestName`). */
+  data?: { details?: unknown; guestName?: unknown; shareId?: unknown };
 };
 
 export type PiToolSlot = {
@@ -821,7 +832,7 @@ export const piEntriesToMessages = (
     if (!message) return;
     if (entry.kind === 'pi.system' || entry.kind === 'pi.reset' || entry.kind === 'pi.compaction') return;
 
-    if (entry.kind === 'pi.user') {
+    if (entry.kind === 'pi.user' || entry.kind === 'ember.guest-input') {
       const blocks = blocksOf(message.content);
       const text = blocks
         .map((block) => (block.type === 'text' ? block.text ?? '' : ''))
@@ -832,9 +843,13 @@ export const piEntriesToMessages = (
       if (!text && images.length === 0) return;
       const parts: MessagePart[] = text ? [{ type: 'text', id: `e${entry.id}-0`, text }] : [];
       images.forEach((file, index) => parts.push({ type: 'file', id: `e${entry.id}-image-${index}`, file }));
+      const rawGuestName = entry.kind === 'ember.guest-input' ? entry.data?.guestName : undefined;
+      const guestName =
+        typeof rawGuestName === 'string' && rawGuestName.trim().length > 0 ? rawGuestName.trim() : undefined;
       messages.push({
         id: `e${entry.id}`,
         role: 'user',
+        ...(guestName ? { guestName } : {}),
         text,
         parts,
         createdAt: typeof message.timestamp === 'number' && message.timestamp > 0 ? message.timestamp : undefined,

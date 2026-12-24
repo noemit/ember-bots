@@ -272,6 +272,7 @@ const CONVERSATION_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   reset: ["POST"],
   configure: ["POST"],
   "auto-accept": ["PUT", "POST"],
+  "share-policy": ["GET", "PUT"],
   events: ["GET"],
   processes: ["GET"],
   "processes/stop": ["POST"],

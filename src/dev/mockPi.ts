@@ -2643,9 +2643,16 @@ const publishUpdate = (patch: Partial<UpdateSnapshot>) => {
   return updateSnapshot;
 };
 
+const mockShares = new Map<string, import('../types').SessionShareSnapshot>();
+const mockShareListeners = new Set<(shares: import('../types').SessionShareSnapshot[]) => void>();
+const publishMockShares = () => {
+  const snapshot = [...mockShares.values()];
+  mockShareListeners.forEach((listener) => listener(snapshot));
+};
+
 export const bridge: EmberBridge = {
   appName: 'Ember',
-  capabilities: { dockIcon: false, desktopUpdates: Boolean(updaterFixture) },
+  capabilities: { dockIcon: false, desktopUpdates: Boolean(updaterFixture), sessionSharing: true },
   listInstances: async () => {
     if (firstRunFixture) return [];
     if (outageFixture) return [ENDPOINT, OUTAGE_ENDPOINT];
@@ -2753,6 +2760,60 @@ export const bridge: EmberBridge = {
   activitySearch: async () => ({ entries: [], cursor: undefined }),
   activityDays: async () => [],
   activityClear: async () => {},
+  createSessionShare: async (input) => {
+    const shareId = `mockshare_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    const snapshot: import('../types').SessionShareSnapshot = {
+      shareId,
+      endpointId: input.endpointId,
+      sessionId: input.sessionId,
+      url: `https://share.getemberbots.com/s/${shareId}#k=mockRoomKeyForDevPreview1234567890abcdef`,
+      mode: input.mode ?? 'owner-approved',
+      maxPrompts: input.maxPrompts === undefined ? 25 : input.maxPrompts,
+      promptsUsed: 0,
+      paused: false,
+      connectedGuests: 0,
+      guestNames: [],
+      relayStatus: 'connected',
+      hasJoinCode: Boolean(input.joinCode?.trim()),
+      allowDocPreview: Boolean(input.allowDocPreview),
+      createdAt: Date.now(),
+    };
+    mockShares.set(shareId, snapshot);
+    publishMockShares();
+    return snapshot;
+  },
+  updateSessionShare: async (input) => {
+    const existing = mockShares.get(input.shareId);
+    if (!existing) throw new Error('This shared session is no longer active.');
+    const nextMax =
+      input.maxPrompts !== undefined
+        ? input.maxPrompts
+        : input.addPrompts && existing.maxPrompts !== null
+          ? existing.maxPrompts + input.addPrompts
+          : existing.maxPrompts;
+    const updated: import('../types').SessionShareSnapshot = {
+      ...existing,
+      ...(input.mode !== undefined ? { mode: input.mode } : {}),
+      ...(input.paused !== undefined ? { paused: input.paused } : {}),
+      ...(input.allowDocPreview !== undefined ? { allowDocPreview: input.allowDocPreview } : {}),
+      maxPrompts: nextMax,
+    };
+    mockShares.set(input.shareId, updated);
+    publishMockShares();
+    return updated;
+  },
+  stopSessionShare: async (shareId) => {
+    const deleted = mockShares.delete(shareId);
+    publishMockShares();
+    return deleted;
+  },
+  listSessionShares: async () => [...mockShares.values()],
+  onSharesUpdated: (listener) => {
+    mockShareListeners.add(listener);
+    return () => {
+      mockShareListeners.delete(listener);
+    };
+  },
 };
 
 // Keep the exported helpers referenced for tests/fixtures.

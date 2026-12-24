@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { UpdateAction, UpdateSnapshot } from './updates';
 import type { EmberSettings, LocalHarnessToken } from './transport';
+import type {
+  CreateSessionShareInput,
+  SessionShareSnapshot,
+  UpdateSessionShareInput,
+} from './sessionShare';
 
 type ApiResponse = { ok: boolean; status: number; data: unknown };
 
@@ -15,7 +20,13 @@ const ember = {
   activityDays: () => ipcRenderer.invoke('ember:activity:days'),
   activityClear: () => ipcRenderer.invoke('ember:activity:clear'),
   // The Dock on macOS, the window (taskbar) icon everywhere else; both go through `setAppIcon`.
-  capabilities: { dockIcon: process.platform === 'darwin', appIcon: true, endpointManagement: true, desktopUpdates: true },
+  capabilities: {
+    dockIcon: process.platform === 'darwin',
+    appIcon: true,
+    endpointManagement: true,
+    desktopUpdates: true,
+    sessionSharing: true,
+  },
   listInstances: (refresh = true): Promise<unknown> => ipcRenderer.invoke('ember:instances', refresh),
   getSettings: (): Promise<EmberSettings> => ipcRenderer.invoke('ember:settings:get'),
   /**
@@ -73,6 +84,19 @@ const ember = {
     return () => ipcRenderer.removeListener('ember:event', handler);
   },
   eventStatus: (): Promise<Record<string, boolean>> => ipcRenderer.invoke('ember:events:status'),
+  createSessionShare: (input: CreateSessionShareInput): Promise<SessionShareSnapshot> =>
+    ipcRenderer.invoke('ember:share:create', input),
+  updateSessionShare: (input: UpdateSessionShareInput): Promise<SessionShareSnapshot> =>
+    ipcRenderer.invoke('ember:share:update', input),
+  stopSessionShare: (shareId: string): Promise<boolean> =>
+    ipcRenderer.invoke('ember:share:stop', shareId),
+  listSessionShares: (): Promise<SessionShareSnapshot[]> =>
+    ipcRenderer.invoke('ember:share:list'),
+  onSharesUpdated: (listener: (shares: SessionShareSnapshot[]) => void): (() => void) => {
+    const handler = (_event: unknown, shares: SessionShareSnapshot[]) => listener(shares);
+    ipcRenderer.on('ember:shares-updated', handler);
+    return () => ipcRenderer.removeListener('ember:shares-updated', handler);
+  },
 };
 
 contextBridge.exposeInMainWorld('ember', ember);

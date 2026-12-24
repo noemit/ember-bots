@@ -14,7 +14,10 @@ const humanInputs = (
   items: Parameters<typeof parkedInputs>[0],
   queueConfigs?: Readonly<Record<string, QueueSendConfig>>
 ): SavedInput[] =>
-  parkedInputs(items.filter(item => item.mode !== 'write' && !item.entry), queueConfigs) as SavedInput[];
+  parkedInputs(
+    items.filter((item) => item.mode !== 'write' && (!item.entry || item.entry.kind === 'ember.guest-input')),
+    queueConfigs
+  ) as SavedInput[];
 /** A desktop Stop means “end this reply, then take my waiting directions”. Its handoff is
  * durable, unlike the request's background promise. Full stops and worker cancellation do not
  * create this intent. A newer stop or an explicit new submission invalidates the old intent. */

@@ -990,6 +990,8 @@ export type EmberSettings = {
   remoteAccessEnabled: boolean;
   /** Explicit HTTPS reverse proxy origin; absent means direct Tailscale HTTP. Desktop-only. */
   remoteAccessProxyOrigin?: string;
+  /** Optional custom relay base URL for session sharing (defaults to https://share.getemberbots.com). Desktop-only. */
+  shareRelayUrl?: string;
   remotePasswordConfigured: boolean;
   /** Whether the listener is actually bound, and where. Never assume "enabled" means "listening". */
   remoteAccessState: RemoteAccessState;
@@ -1046,15 +1048,15 @@ export type RemoteAccessState = {
  * and turned a shared 8-character secret into permanent full authority over every Hearth. The
  * remote surface gets the shape of an endpoint and whether a token exists, never the token.
  */
-export const redactRemoteSettings = <T extends { piEndpoints?: Array<{ id: string; label: string; url: string; token: string; ssh?: SshEndpointConfig }>; composerDrafts?: unknown; composerDraftChanges?: unknown; automaticUpdateChecks?: unknown; updateCheckConsent?: unknown }>(
+export const redactRemoteSettings = <T extends { piEndpoints?: Array<{ id: string; label: string; url: string; token: string; ssh?: SshEndpointConfig }>; composerDrafts?: unknown; composerDraftChanges?: unknown; automaticUpdateChecks?: unknown; updateCheckConsent?: unknown; shareRelayUrl?: unknown }>(
   settings: T
-): Omit<T, 'piEndpoints' | 'composerDrafts' | 'composerDraftChanges' | 'automaticUpdateChecks' | 'updateCheckConsent'> & {
+): Omit<T, 'piEndpoints' | 'composerDrafts' | 'composerDraftChanges' | 'automaticUpdateChecks' | 'updateCheckConsent' | 'shareRelayUrl'> & {
   piEndpoints: Array<{ id: string; label: string; url: string; token: string; hasToken: boolean; ssh?: SshEndpointConfig }>;
   composerDrafts: Record<string, never>;
 } => {
-  const { piEndpoints: rawEndpoints, composerDrafts: _drafts, composerDraftChanges: _draftChanges, automaticUpdateChecks: _legacy, updateCheckConsent: _consent, ...rest } = settings;
+  const { piEndpoints: rawEndpoints, composerDrafts: _drafts, composerDraftChanges: _draftChanges, automaticUpdateChecks: _legacy, updateCheckConsent: _consent, shareRelayUrl: _shareRelayUrl, ...rest } = settings;
   return {
-    ...(rest as Omit<T, 'piEndpoints' | 'composerDrafts' | 'composerDraftChanges' | 'automaticUpdateChecks' | 'updateCheckConsent'>),
+    ...(rest as Omit<T, 'piEndpoints' | 'composerDrafts' | 'composerDraftChanges' | 'automaticUpdateChecks' | 'updateCheckConsent' | 'shareRelayUrl'>),
     composerDrafts: {},
     piEndpoints: (rawEndpoints ?? []).map(({ id, label, url, token, ssh }) => ({
       id,
@@ -1083,6 +1085,7 @@ export const withoutDesktopOnlySettings = (patch: unknown): unknown => {
     composerDrafts: _drafts,
     composerDraftChanges: _draftChanges,
     remoteAccessProxyOrigin: _proxy,
+    shareRelayUrl: _shareRelay,
     remoteAccessEnabled: _remote,
     remotePassword: _password,
     automaticUpdateChecks: _legacy,

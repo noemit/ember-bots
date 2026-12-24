@@ -530,6 +530,8 @@ export type TokenUsage = {
 export type ChatMessage = {
   id: string;
   role: 'user' | 'assistant';
+  /** Display name of the remote guest who sent this prompt, when sent via a shared session. */
+  guestName?: string;
   /** Concatenated text parts, kept for previews and search. */
   text: string;
   parts: MessagePart[];
@@ -1034,6 +1036,52 @@ export type ActivityQuery = {
 
 export type ActivityPage = { entries: ActivityEntry[]; cursor?: string };
 
+export type SharePolicyMode = 'owner-approved' | 'chat-only' | 'keep-current';
+
+export type ShareBotIdentity = {
+  title?: string;
+  colorIndex?: number;
+  shapeSeed?: string;
+  blobStyle?: string;
+};
+
+export type SessionShareSnapshot = {
+  shareId: string;
+  endpointId: string;
+  sessionId: string;
+  url: string;
+  mode: SharePolicyMode;
+  maxPrompts: number | null;
+  promptsUsed: number;
+  paused: boolean;
+  connectedGuests: number;
+  guestNames: string[];
+  relayStatus: 'connecting' | 'connected' | 'reconnecting' | 'ended';
+  hasJoinCode: boolean;
+  allowDocPreview: boolean;
+  createdAt: number;
+};
+
+export type CreateSessionShareInput = {
+  endpointId: string;
+  sessionId: string;
+  title?: string;
+  botIdentity?: ShareBotIdentity;
+  mode?: SharePolicyMode;
+  maxPrompts?: number | null;
+  joinCode?: string;
+  allowDocPreview?: boolean;
+};
+
+export type UpdateSessionShareInput = {
+  shareId: string;
+  mode?: SharePolicyMode;
+  maxPrompts?: number | null;
+  addPrompts?: number;
+  paused?: boolean;
+  allowDocPreview?: boolean;
+};
+
 export type EmberBridge = {
   /** Display name — "Ember Canary" when this build runs with its own `EMBER_DATA_DIR`. */
   appName?: string;
@@ -1049,7 +1097,13 @@ export type EmberBridge = {
   activitySearch?(query: string, range?: ActivityQuery): Promise<ActivityPage>;
   activityDays?(): Promise<string[]>;
   activityClear?(): Promise<void>;
-  capabilities?: { dockIcon: boolean; appIcon?: boolean; endpointManagement?: boolean; desktopUpdates?: boolean };
+  capabilities?: {
+    dockIcon: boolean;
+    appIcon?: boolean;
+    endpointManagement?: boolean;
+    desktopUpdates?: boolean;
+    sessionSharing?: boolean;
+  };
   listInstances(refresh?: boolean): Promise<unknown>;
   getSettings(): Promise<EmberSettings>;
   setSettings(patch: EmberSettingsPatch): Promise<EmberSettings>;
@@ -1107,6 +1161,12 @@ export type EmberBridge = {
     path: string,
     init?: { method?: string; body?: unknown }
   ): Promise<{ ok: boolean; status: number; data: T }>;
+  /** Desktop-only E2EE remote session sharing (never exposed on remote browser bridges). */
+  createSessionShare?(input: CreateSessionShareInput): Promise<SessionShareSnapshot>;
+  updateSessionShare?(input: UpdateSessionShareInput): Promise<SessionShareSnapshot>;
+  stopSessionShare?(shareId: string): Promise<boolean>;
+  listSessionShares?(): Promise<SessionShareSnapshot[]>;
+  onSharesUpdated?(listener: (shares: SessionShareSnapshot[]) => void): () => void;
 };
 
 declare global {

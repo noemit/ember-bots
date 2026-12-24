@@ -16,6 +16,7 @@ export type CanonicalPiPath = {
 
 const ALIGNMENT_DESKTOP_ERROR = 'Align instances from the desktop app, where connection credentials stay private.';
 const PEERS_DESKTOP_ERROR = 'Manage peer connections from the desktop app, where connection credentials stay private.';
+const SHARE_POLICY_DESKTOP_ERROR = 'Manage session sharing from the desktop app, where sharing permissions are controlled.';
 
 const hasControlCharacters = (value: string): boolean => {
   for (let index = 0; index < value.length; index += 1) {
@@ -110,6 +111,9 @@ const matchDesktopOnlyPathname = (pathname: string): string | null => {
   }
   if (normalized === '/directory/peers' || normalized.startsWith('/directory/peers/')) {
     return PEERS_DESKTOP_ERROR;
+  }
+  if (/^\/conversations\/[^/]+\/share-policy(?:\/|$)/.test(normalized)) {
+    return SHARE_POLICY_DESKTOP_ERROR;
   }
   return null;
 };

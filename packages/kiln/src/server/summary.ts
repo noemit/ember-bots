@@ -209,7 +209,9 @@ export const summaryOf = async (
     needsInput: approvals.length > 0 || questions.length > 0,
     lastEntryId: newest?.items[0]?.id,
     updatedAt: newest?.items[0] ? entryTimestamp(newest.items[0]) : undefined,
-    ...(oldest.items[0]?.kind === "pi.user" ? { createdAt: entryTimestamp(oldest.items[0]) } : {}),
+    ...(oldest.items[0]?.kind === "pi.user" || oldest.items[0]?.kind === "ember.guest-input"
+      ? { createdAt: entryTimestamp(oldest.items[0]) }
+      : {}),
     busy: Boolean(live?.run),
     cost: costOfUsage(usage),
     ...(currentContext?.sourceEntryId === (newest?.items[0]?.id ?? 0)
@@ -381,12 +383,30 @@ export const parseSubmission = (body: Record<string, unknown>): SubmissionParse 
     if ("error" in configParsed) return configParsed;
     const parsed = parseUserInputContent(body.content);
     if (!parsed.ok) return { error: parsed.reason };
+    let guestEntry: InputSubmissionDraft["entry"];
+    if (body.guest !== undefined) {
+      if (!body.guest || typeof body.guest !== "object" || Array.isArray(body.guest)) {
+        return { error: "guest must be an object with a non-empty name" };
+      }
+      const guestRecord = body.guest as Record<string, unknown>;
+      const guestName = string(guestRecord.name, 80)?.trim();
+      if (!guestName) return { error: "guest.name must be a non-empty string" };
+      const shareId = string(guestRecord.shareId, 120)?.trim();
+      guestEntry = {
+        kind: "ember.guest-input",
+        data: {
+          guestName,
+          ...(shareId ? { shareId } : {}),
+        },
+      };
+    }
     return {
       draft: {
         type: "input",
         content: parsed.content,
         ...(whenBusy ? { whenBusy } : {}),
         ...(requestId ? { requestId } : {}),
+        ...(guestEntry ? { entry: guestEntry } : {}),
       },
       ...(configParsed.sendConfig !== undefined ? { sendConfig: configParsed.sendConfig } : {}),
     };

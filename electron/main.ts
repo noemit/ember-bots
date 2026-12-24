@@ -52,6 +52,14 @@ import {
   type RemoteAccessState,
 } from './transport';
 import { startRemoteServer } from './remoteServer';
+import {
+  DEFAULT_SHARE_RELAY_URL,
+  normalizeShareRelayUrl,
+  SessionShareManager,
+  type CreateSessionShareInput,
+  type SessionShareSnapshot,
+  type UpdateSessionShareInput,
+} from './sessionShare';
 import { parseRemoteProxyOrigin } from './remoteProxy';
 import { appendCompactLog } from './compactLog';
 import { createAppIconDiagnosticLogger } from './appIconLog';
@@ -477,6 +485,7 @@ const parseStaticEmberSettings = (root: Record<string, unknown>): StaticEmberSet
     remoteAccessEnabled: root.remoteAccessEnabled === true,
     // Keep invalid stored values for startRemoteServer to reject rather than exposing direct HTTP.
     remoteAccessProxyOrigin: root.remoteAccessProxyOrigin === undefined ? undefined : String(root.remoteAccessProxyOrigin),
+    shareRelayUrl: typeof root.shareRelayUrl === 'string' && root.shareRelayUrl.trim() ? normalizeShareRelayUrl(root.shareRelayUrl) : undefined,
     remotePasswordConfigured: typeof root.remotePasswordHash === 'string' && root.remotePasswordHash.length > 0,
     localHarnessEnabled: root.localHarnessEnabled !== false,
     onboardingStartedAt: positiveNumberOrUndefined(root.onboardingStartedAt),
@@ -1214,6 +1223,15 @@ const applySettingsPatch = async (patch: unknown, localChoice?: UpdateCheckConse
   if (value.remoteAccessProxyOrigin !== undefined) {
     settings.remoteAccessProxyOrigin = parseRemoteProxyOrigin(value.remoteAccessProxyOrigin);
   }
+  if (value.shareRelayUrl !== undefined) {
+    if (value.shareRelayUrl === null || value.shareRelayUrl === '') {
+      settings.shareRelayUrl = undefined;
+    } else if (typeof value.shareRelayUrl === 'string') {
+      settings.shareRelayUrl = normalizeShareRelayUrl(value.shareRelayUrl);
+    } else {
+      throw new Error('Invalid share relay URL');
+    }
+  }
   if (value.remotePassword !== undefined) {
     if (value.remotePassword === null || value.remotePassword === '') {
       remotePasswordHash = undefined;
@@ -1545,6 +1563,43 @@ ipcMain.handle('ember:pi:request', (event, args: unknown) => {
   });
 });
 
+const broadcastShares = (shares: SessionShareSnapshot[]): void => {
+  BrowserWindow.getAllWindows().forEach((win) => {
+    if (!win.isDestroyed()) win.webContents.send('ember:shares-updated', shares);
+  });
+};
+
+const sessionShareManager = new SessionShareManager({
+  piClient,
+  subscribeEvents: (listener) => subscribeEvents((event) => listener(event as { instanceId: string; type: string; sessionId?: string; deltas?: unknown })),
+  getRelayBaseUrl: () =>
+    process.env.EMBER_SHARE_RELAY_URL?.trim() ||
+    readEmberSettings().shareRelayUrl ||
+    DEFAULT_SHARE_RELAY_URL,
+  getRelayAccessToken: () => process.env.EMBER_SHARE_RELAY_TOKEN?.trim() || undefined,
+  onChange: broadcastShares,
+});
+
+ipcMain.handle('ember:share:create', (event, input: unknown) => {
+  assertTrustedSender(event);
+  return sessionShareManager.create((input ?? {}) as CreateSessionShareInput);
+});
+
+ipcMain.handle('ember:share:update', (event, input: unknown) => {
+  assertTrustedSender(event);
+  return sessionShareManager.update((input ?? {}) as UpdateSessionShareInput);
+});
+
+ipcMain.handle('ember:share:stop', (event, shareId: unknown) => {
+  assertTrustedSender(event);
+  return sessionShareManager.stop(typeof shareId === 'string' ? shareId : '');
+});
+
+ipcMain.handle('ember:share:list', (event) => {
+  assertTrustedSender(event);
+  return sessionShareManager.list();
+});
+
 /**
  * The remote listener, with its state kept rather than assumed.
  *
@@ -1768,6 +1823,7 @@ if (primaryInstance) app.whenReady().then(async () => {
     eventStreams.restartAll();
     sshTunnels.restartAll();
     piClient.restartAll();
+    sessionShareManager.reconnectAll();
     void loadInstances(true);
     // Tailscale is often still reconnecting when the lid opens. A resume is a good moment to
     // re-bind even if the bounded backoff has already given up.
@@ -1821,7 +1877,12 @@ app.on('before-quit', (event) => {
   }
   // Only stops a harness this process started; an adopted one is left running.
   restoreOwnedHarnessAfterUpdateFailure = updateRestartRequested && canManageLocalToken(localHarnessState);
-  void harnessOperation.catch(() => {}).then(() => canManageLocalToken(localHarnessState) ? stopLocalHarnessAndWait(localHarness) : undefined).finally(() => {
+  void sessionShareManager
+    .dispose()
+    .catch(() => {})
+    .then(() => harnessOperation.catch(() => {}))
+    .then(() => canManageLocalToken(localHarnessState) ? stopLocalHarnessAndWait(localHarness) : undefined)
+    .finally(() => {
     harnessQuitComplete = true;
     if (updateRestartRequested) {
       // The normal quit path has now stopped only our owned bundled Kiln, never a standalone host.

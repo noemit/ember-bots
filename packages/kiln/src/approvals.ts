@@ -18,6 +18,12 @@ import { withCodemodeProvenance, withFileToolProvenance } from "./documents";
 import { withAbortRace } from "./interrupt";
 import { createHash } from "node:crypto";
 import { PermissionRulesDoc, storedRules, permissionHostCapability, bindingForCall, bindPermission, samePermission, validBinding, publicPolicy, publicRule, executePermission, ruleFor, type BoundPermission, type PermissionPreview } from "./permissionRules";
+import {
+  SHARE_CHAT_ONLY_REFUSAL,
+  SHARE_SENSITIVE_TOOL_REFUSAL,
+  SharePolicyDoc,
+  type SharePolicyState,
+} from "./sharePolicy";
 
 export type ApprovalDecision = "once" | "always" | "reject" | "similar";
 export type ApprovalStatus = "pending" | ApprovalDecision;
@@ -83,6 +89,24 @@ export const gateTool = (
 ): ToolRegistration => ({
   ...tool,
   execute: async (args, api: ToolExecutionApi, context: Context) => {
+    const shareRefusalFor = (policy: SharePolicyState | null | undefined): string | null => {
+      if (!policy?.active) return null;
+      if (tool.name === "agents" || tool.name === "schedule") return SHARE_SENSITIVE_TOOL_REFUSAL;
+      if (policy.mode === "chat-only") return SHARE_CHAT_ONLY_REFUSAL;
+      return null;
+    };
+    const ownerApprovalRequired = (policy: SharePolicyState | null | undefined): boolean =>
+      Boolean(policy?.active && policy.mode === "owner-approved");
+
+    const initialSharePolicy = await api.snapshot(SharePolicyDoc, api.conversationId, context);
+    const initialShareRefusal = shareRefusalFor(initialSharePolicy);
+    if (initialShareRefusal) {
+      return {
+        output: [{ type: "text", text: initialShareRefusal }],
+        isError: true,
+      };
+    }
+
     if (requiresApproval && !requiresApproval(args)) {
       return tool.execute(args, api, context);
     }
@@ -97,20 +121,25 @@ export const gateTool = (
 
     const decide = (
       status: ApprovalStatus | undefined,
-      auto: { enabled: boolean; allowed: string[] } | null | undefined
+      auto: { enabled: boolean; allowed: string[] } | null | undefined,
+      forceOwnerApproval: boolean
     ): ApprovalDecision | "auto" | undefined => {
       if (status === "once" || status === "always" || status === "similar") return status;
       if (status === "reject") return "reject";
+      if (forceOwnerApproval) return undefined;
       if (auto?.enabled || auto?.allowed.includes(tool.name)) return "auto";
       return undefined;
     };
 
+    const initialForceOwner = ownerApprovalRequired(initialSharePolicy);
     let decision = decide(
       (await api.snapshot(ApprovalsDoc, api.conversationId, context))?.items[key]?.status,
-      await api.snapshot(AutoAcceptDoc, api.conversationId, context)
+      await api.snapshot(AutoAcceptDoc, api.conversationId, context),
+      initialForceOwner
     );
-    // Existing once/always/YOLO decisions retain their original execution semantics.
-    if (decision === undefined && binding) {
+    // Existing once/always/YOLO decisions retain their original execution semantics unless
+    // an active owner-approved share requires explicit desktop owner approval.
+    if (decision === undefined && binding && !initialForceOwner) {
       const rule = ruleFor((await api.snapshot(PermissionRulesDoc, api.conversationId, context))?.rules ?? [], binding, api.conversationId);
       if (rule) return executePermission(binding, args, api, context, rule.id);
     }
@@ -137,17 +166,32 @@ export const gateTool = (
           };
         }
         let parked: ApprovalRequest | undefined;
-        // Re-read auto-accept every tick, not once before parking: turning YOLO on has to release an
-        // already-parked request, otherwise it waits for a reply the user no longer expects to give.
+        // Re-read auto-accept and share policy every tick, not once before parking: turning YOLO on
+        // has to release an already-parked request (unless owner-approved sharing is active), and
+        // switching a share to chat-only should immediately refuse a parked request.
         let auto: { enabled: boolean; allowed: string[] } | null | undefined;
+        let liveSharePolicy: SharePolicyState | null | undefined;
         try {
           parked = (await api.snapshot(ApprovalsDoc, api.conversationId, context))?.items[key];
           auto = await api.snapshot(AutoAcceptDoc, api.conversationId, context);
+          liveSharePolicy = await api.snapshot(SharePolicyDoc, api.conversationId, context);
         } catch {
           parked = undefined; // the context was aborted mid-read
           auto = undefined;
+          liveSharePolicy = undefined;
         }
-        decision = decide(parked?.status, auto);
+        const liveShareRefusal = shareRefusalFor(liveSharePolicy);
+        if (liveShareRefusal) {
+          await api.commit(async (tx) => {
+            const doc = await tx.doc(ApprovalsDoc, api.conversationId);
+            delete doc.items[key];
+          }, context);
+          return {
+            output: [{ type: "text", text: liveShareRefusal }],
+            isError: true,
+          };
+        }
+        decision = decide(parked?.status, auto, ownerApprovalRequired(liveSharePolicy));
         if (decision !== undefined) break;
         await sleep(POLL_MS);
       }
