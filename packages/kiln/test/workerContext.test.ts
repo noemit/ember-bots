@@ -102,7 +102,7 @@ describe('worker current-context advisory', () => {
       const receipt = (await f.harness.snapshot(WorkerContextDoc, f.worker.id, context))!.notifiedAt;
       expect(receipt).toBeGreaterThan(0);
       const notice = (await f.notices())[0]!;
-      expect(JSON.stringify(notice.model)).toMatch(/Wrap up.*fresh agents/);
+      expect(JSON.stringify(notice.model)).toMatch(/Wrap up.*fresh Helpers/);
       const prior = (await f.state())!.items.worker!;
       await submitCrewMessage({ conversationId: f.leader.id, taskId: 'new-assignment', commit: f.harness.commit.bind(f.harness) } as never,
         (await f.harness.conversation(f.worker.id, context))! as never, 'worker', prior, 'Finish existing bounded work', false, context);

@@ -41,7 +41,7 @@ const setup = async (storage: Storage = new MemoryStorage()) => {
   const state = (id: ConversationId) => harness.snapshot(SessionsDoc, id, context);
   const spawn = async (id: ConversationId, name: string) => {
     const result = await call(id, { action: 'spawn', name, brief: 'Deliver ' + name });
-    expect(JSON.stringify(result.output)).toContain('Started worker');
+    expect(JSON.stringify(result.output)).toContain('Started Helper');
     return (await state(id))!.items[name].conversationId;
   };
   const text = (r: Awaited<ReturnType<typeof call>>) => JSON.stringify(r.output);
@@ -66,6 +66,26 @@ const setup = async (storage: Storage = new MemoryStorage()) => {
 };
 
 describe('one flat worker layer with explicit requester rights', () => {
+  test('both spawn spellings keep durable worker membership and present Helper labels', async () => {
+    const f = await setup();
+    try {
+      for (const kind of ['helper', 'worker'] as const) {
+        const name = `review-${kind}`;
+        const args = { action: 'spawn', kind, name, brief: 'Review changes' } as const;
+        expect(f.text(await f.call(f.root, args))).toContain('Started Helper');
+        const entry = (await f.state(f.root))!.items[name];
+        expect(entry).toMatchObject({ kind: 'worker', role: 'Helper', title: args.brief, taskLifecycle: 'explicit' });
+        expect((await f.harness.snapshot(MetaDoc, entry.conversationId, context))?.kind).toBe('worker');
+        expect(f.text(await f.call(f.root, args))).toContain('already your Helper');
+        for (const action of ['list', 'status', 'results'] as const) {
+          const output = f.text(await f.call(f.root, { action, name }));
+          expect(output).toContain('Helper/starting');
+          expect(output).not.toContain('worker/starting');
+        }
+      }
+    } finally { await f.harness.close(context); }
+  });
+
   test('spawn persists supervisory membership and actual requester; unrelated siblings have no access', async () => {
     const f = await setup();
     try {
@@ -147,7 +167,7 @@ describe('one flat worker layer with explicit requester rights', () => {
         const doc = await tx.doc(SessionsDoc, f.root);
         doc.woke = true; doc.wokeAt = Date.now();
       }, context);
-      expect(f.text(await f.call(f.requester, { action: 'spawn', name: 'fresh', brief: 'Finish the reviewed handoff' }))).toContain('Started worker');
+      expect(f.text(await f.call(f.requester, { action: 'spawn', name: 'fresh', brief: 'Finish the reviewed handoff' }))).toContain('Started Helper');
       expect((await f.state(f.requester))!.items.fresh).toBeDefined();
     } finally { await f.harness.close(context); }
   });

@@ -84,7 +84,7 @@ describe("spawn loop guards", () => {
     // The independent hourly budget still bounds runaway delegation.
     const spent = Array.from({ length: SPAWN_BUDGET }, (_, index) => now - index * 1_000);
     expect(spawnRefusal({ spawnedAt: spent }, now)).toEqual({ budget: true });
-    expect(spawnRefusalText({ budget: true })).toContain(`${SPAWN_BUDGET} workers in the last hour`);
+    expect(spawnRefusalText({ budget: true })).toContain(`${SPAWN_BUDGET} Helpers in the last hour`);
   });
 
   test("the tool refuses a conversation whose meta says no delegation", async () => {
@@ -97,7 +97,7 @@ describe("spawn loop guards", () => {
         context
       );
       for (let attempt = 0; attempt < 100; attempt += 1) {
-        if ((await toolTextOf(isolated.harness, record.id as unknown as number)).includes("Started worker")) break;
+        if ((await toolTextOf(isolated.harness, record.id as unknown as number)).includes("Started Helper")) break;
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
       expect(await toolTextOf(isolated.harness, record.id as unknown as number)).toContain("not to delegate");
@@ -219,7 +219,7 @@ describe("spawn loop guards", () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
       const after = await isolated.harness.snapshot(SessionsDoc, leader.id, context);
       expect(Object.keys(after?.items ?? {})).toEqual(["wk", "helper"]);
-      expect(await toolTextOf(isolated.harness, leader.id as unknown as number)).toContain("Started worker");
+      expect(await toolTextOf(isolated.harness, leader.id as unknown as number)).toContain("Started Helper");
       // The original worker and its replacement are distinct conversations.
       expect(await conversationsOf(isolated.storage)).toHaveLength(3);
     } finally {
@@ -246,10 +246,10 @@ describe("spawn loop guards", () => {
         context
       );
       for (let attempt = 0; attempt < 100; attempt += 1) {
-        if ((await toolTextOf(isolated.harness, parent.id as unknown as number)).includes("Started worker")) break;
+        if ((await toolTextOf(isolated.harness, parent.id as unknown as number)).includes("Started Helper")) break;
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      expect(await toolTextOf(isolated.harness, parent.id as unknown as number)).toContain("Started worker");
+      expect(await toolTextOf(isolated.harness, parent.id as unknown as number)).toContain("Started Helper");
       expect(await conversationsOf(isolated.storage)).toHaveLength(4);
       const task = (await isolated.harness.snapshot(SessionsDoc, parent.id, context))!.items.helper;
       const meta = await isolated.harness.snapshot(MetaDoc, task.conversationId, context);

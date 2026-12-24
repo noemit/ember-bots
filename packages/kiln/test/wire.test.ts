@@ -1320,15 +1320,15 @@ describe("hearth wire", () => {
     expect(doc?.items.g1?.roleIndex).toBe(1);
   }, 30_000);
 
-  test("a role-less worker is Worker #1, an explicit title wins, and a blank role is refused", async () => {
+  test("the helper alias produces Helper #1, an explicit title wins, and a blank role is refused", async () => {
     faux.setResponses([
       fauxAssistantMessage(
         [
           fauxToolCall("session", { action: "spawn", name: "blank", brief: "Blank role brief.", role: "   " }),
-          fauxToolCall("session", { action: "spawn", name: "helper", brief: "Role-less brief.", report: "always" }),
+          fauxToolCall("session", { action: "spawn", kind: "helper", name: "helper", brief: "Role-less brief.", report: "always" }),
           fauxToolCall(
             "session",
-            { action: "spawn", name: "named", brief: "Named brief.", role: "Researcher", title: "My Agent" }
+            { action: "spawn", kind: "worker", name: "named", brief: "Named brief.", role: "Researcher", title: "My Agent" }
           ),
         ],
         { stopReason: "toolUse" }
@@ -1361,10 +1361,10 @@ describe("hearth wire", () => {
       if (found.length >= 2) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    expect(found.map((entry: any) => entry.title).sort()).toEqual(["My Agent", "Worker #1"]);
+    expect(found.map((entry: any) => entry.title).sort()).toEqual(["Helper #1", "My Agent"]);
 
     // The brief is still the worker's first user message; only the title changed.
-    const plain = found.find((entry: any) => entry.title === "Worker #1");
+    const plain = found.find((entry: any) => entry.title === "Helper #1");
     let firstUser = "";
     for (let attempt = 0; attempt < 200; attempt += 1) {
       const snapshot = await body(await api(`/conversations/${plain.id}`));
@@ -1384,8 +1384,8 @@ describe("hearth wire", () => {
       .flatMap((content: any) => (Array.isArray(content) ? content.map((part: any) => part.text ?? "") : []))
       .join("\n");
     expect(toolText).toContain("role cannot be blank");
-    expect(toolText).toContain("Started worker \"Worker #1\"");
-    expect(toolText).toContain("Started worker \"My Agent\"");
+    expect(toolText).toContain("Started Helper \"Helper #1\"");
+    expect(toolText).toContain("Started Helper \"My Agent\"");
   }, 30_000);
 
   test("the `session` tool lists, messages and stops the worker it started", async () => {
@@ -1635,10 +1635,10 @@ describe("hearth wire", () => {
         .map((entry: any) => entry.model?.[0]?.content ?? "")
         .flatMap((content: any) => (Array.isArray(content) ? content.map((part: any) => part.text ?? "") : []))
         .join("\n");
-      if (toolText.includes("Started worker")) break;
+      if (toolText.includes("Started Helper")) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    expect(toolText).toContain("Started worker");
+    expect(toolText).toContain("Started Helper");
     const task = (await stack.harness.snapshot(SessionsDoc, leaf.id, context))!.items["too-deep"];
     const sibling = (await body(await api("/conversations"))).conversations.find((item: any) => item.id === task.conversationId);
     expect(sibling.lead.conversationId).toBe(root.id);
@@ -1735,10 +1735,10 @@ describe("hearth wire", () => {
         .map((entry: any) => entry.model?.[0]?.content ?? "")
         .flatMap((content: any) => (Array.isArray(content) ? content.map((part: any) => part.text ?? "") : []))
         .join("\n");
-      if (toolText.includes("Started worker")) break;
+      if (toolText.includes("Started Helper")) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    expect(toolText).toContain("Started worker");
+    expect(toolText).toContain("Started Helper");
     expect(toolText).not.toContain("Refused");
     const list = await body(await api("/conversations"));
     expect(list.conversations.some((entry: any) => entry.lead?.conversationId === leader.id)).toBe(true);
@@ -1791,7 +1791,7 @@ describe("hearth wire", () => {
     }
     // Not refused: the ceiling is gone by default, so the leader got a worker, not a wall.
     expect(toolText).not.toContain("Refused");
-    expect(toolText.toLowerCase()).toContain("worker");
+    expect(toolText).toContain("Started Helper");
   }, 20_000);
 
   test("needsInput is true while a question is parked and clears on reply", async () => {

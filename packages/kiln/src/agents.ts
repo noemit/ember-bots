@@ -327,7 +327,7 @@ export const mergeDirectory = (
 /** One bounded line per directory entry, for the tool and prompt. Pure. */
 export const formatDirectory = (agents: readonly DirectoryEntry[]): string => {
   if (agents.length === 0) {
-    return "No agents are registered yet. Only a human can promote a worker into a named peer.";
+    return "No agents are registered yet. Only a human can promote a Helper into a named peer.";
   }
   return agents
     .map((agent) => {
@@ -701,13 +701,12 @@ export const createAgentsTool = (home: string, send: typeof fetch = fetch) =>
       "Work with the named agents in your directory, and with the crew you lead. `directory` lists " +
       "registered agents with their host, title and busy/needs-input status; `send` (name, message, " +
       "followUp?) hands a message to the agent or crew member with that name; `pin`/`unpin` (name) " +
-      "keep an agent in the directory or let it age out. `send` reaches your own crew workers by " +
+      "keep an agent in the directory or let it age out. `send` reaches your own Helpers by " +
       "their crew name or their title (`Researcher #1`) before it looks at the directory, so you can " +
-      "give one of them another task instead of spawning a new worker. Queuing is what you want for " +
-      "a busy worker: pass `followUp: true` and the message lands when the worker's current turn " +
-      "ends, instead of interrupting it. A worker of another leader cannot be messaged: only the " +
-      "explicit requester or supervisor can send to it. There is deliberately no register action: " +
-      "only a human can promote a worker into a named agent.",
+      "give one of them another task instead of spawning a new Helper. For a busy Helper, pass " +
+      "`followUp: true` to queue the message until its current turn ends instead of interrupting it. " +
+      "Only a Helper's requester or supervisor can message it. There is deliberately no register action: " +
+      "only a human can promote a Helper into a named agent.",
     parameters: obj({
       action: oneOf(["directory", "send", "pin", "unpin"], {
         description: "directory: list; send: message an agent; pin/unpin: keep it in the directory.",
@@ -724,7 +723,7 @@ export const createAgentsTool = (home: string, send: typeof fetch = fetch) =>
         bool({
           description:
             "send: true queues it after the agent's current answer instead of steering into it. " +
-            "Use true for a busy worker: the message then lands when its current turn ends.",
+            "Use true for a busy Helper: the message then lands when its current turn ends.",
         })
       ),
     }),
@@ -834,9 +833,9 @@ export const createAgentsTool = (home: string, send: typeof fetch = fetch) =>
           // Directory aliases need the same explicit membership as crew handles. Matching an id
           // in the authorized view permits creator/supervisor sends without opening siblings.
           const member = Object.entries(crew?.items ?? {}).find(([, entry]) => entry.conversationId === found.conversationId);
-          if (!member) return reply("Refused: " + name + " is another requester's worker. Only its requester or supervisor can message it. Use your own crew list.");
+          if (!member) return reply("Refused: " + name + " is another requester's Helper. Only its requester or supervisor can message it. Use your own crew list.");
           const handle = await api.conversation(member[1].conversationId, context);
-          if (!handle) return reply("Worker " + name + " is gone. Use your crew list to choose another worker.");
+          if (!handle) return reply("Helper " + name + " is gone. Use your crew list to choose another Helper.");
           const sent = await submitCrewMessage(api, handle, member[0], member[1], message, followUp === true, context);
           if (sent) await chargeBudget();
           return reply("Sent to " + name + ".", member[1].conversationId);
@@ -878,7 +877,7 @@ export const createAgentsTool = (home: string, send: typeof fetch = fetch) =>
         const label = foreign.entry.title || foreign.key;
         return reply(
           `Refused: ${label} is in another leader's crew (conversation ${foreign.lead}), so only ` +
-            "that leader can message it. Spawn your own worker, or message a registered agent."
+            "that leader can message it. Spawn your own Helper, or message a registered agent."
         );
       }
 

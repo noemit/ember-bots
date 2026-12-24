@@ -19,7 +19,7 @@ test('draft picker and editor offer exactly three choices and preserve custom te
   await expect(dialog.getByRole('button', { name: /Reviewer|Researcher/ })).toHaveCount(0);
   const text = dialog.getByRole('textbox', { name: 'Standing instructions text' });
   await dialog.getByRole('button', { name: names[1], exact: false }).click();
-  await expect(text).toContainText('Worker model configuration');
+  await expect(text).toContainText('Helper model configuration');
   await expect(dialog.getByRole('button', { name: 'Harder tasks', exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Easier tasks', exact: true })).toBeVisible();
   await expect(dialog.getByRole('group', { name: 'Pick default models for delegated tasks' })).toBeVisible();

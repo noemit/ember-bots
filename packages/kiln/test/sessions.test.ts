@@ -90,7 +90,8 @@ describe("worker role numbering", () => {
   test("composes the title as <Role> #<n>", () => {
     expect(workerTitle("Researcher", 1)).toBe("Researcher #1");
     expect(workerTitle("Researcher", 12)).toBe("Researcher #12");
-    expect(workerTitle(DEFAULT_WORKER_ROLE, 1)).toBe("Worker #1");
+    expect(workerTitle(DEFAULT_WORKER_ROLE, 1)).toBe("Helper #1");
+    expect(nextRoleIndex({ old: worker({ role: "Worker", roleIndex: 3 }) }, DEFAULT_WORKER_ROLE)).toBe(1);
   });
 });
 
@@ -155,7 +156,7 @@ describe("a failed worker is not something to wait for", () => {
     });
     const text = crewEntryText("wk", withReport);
     expect(text).toContain("upstream 500");
-    expect(text).not.toContain("FAILED — this worker ended");
+    expect(text).not.toContain("without a report");
   });
 
   test("the crew summary lists newest spawn first and keeps every member", () => {
@@ -231,7 +232,7 @@ describe('the active-worker ceiling', () => {
     withEnv(undefined, () => {
       expect(activeWorkerCeiling()).toBe(0);
       for (const active of [0, 4, 12]) expect(workerCeilingRefusal(active)).toBeUndefined();
-      expect(workerCapsText()).toContain('any number of workers');
+      expect(workerCapsText()).toContain('any number of Helpers');
     });
   });
 
@@ -240,7 +241,7 @@ describe('the active-worker ceiling', () => {
       expect(activeWorkerCeiling()).toBe(2);
       expect(workerCeilingRefusal(1)).toBeUndefined();
       expect(workerCeilingRefusal(2)).toContain('max 2');
-      expect(workerCapsText()).toBe('at most 2 active workers');
+      expect(workerCapsText()).toBe('at most 2 active Helpers');
     });
   });
 

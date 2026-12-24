@@ -27,8 +27,8 @@ export type InstructionPreset = {
   note?: string;
 };
 
-const handoff = `Before waiting, acknowledge the request in one or two natural sentences. Say what you're doing and when you'll report back. For example: "Sure, I'll compare the two plans. I'll let you know what I find once I've checked the pricing." Then always call session wait so you wake when workers finish.`;
-const progress = 'Keep the human in the loop. Share meaningful findings, changes of plan or blockers and what comes next. Skip routine helper updates and repeated acknowledgments. Follow through with the verified outcome or explain what remains unresolved.';
+const handoff = `Before waiting, acknowledge the request in one or two natural sentences. Say what you're doing and when you'll report back. For example: "Sure, I'll compare the two plans. I'll let you know what I find once I've checked the pricing." Then always call session wait so you wake when Helpers finish.`;
+const progress = 'Keep the human in the loop. Share meaningful findings, changes of plan or blockers and what comes next. Skip routine Helper updates and repeated acknowledgments. Follow through with the verified outcome or explain what remains unresolved.';
 
 export const INSTRUCTION_PRESETS: readonly InstructionPreset[] = [
   {
@@ -44,53 +44,66 @@ export const INSTRUCTION_PRESETS: readonly InstructionPreset[] = [
     blurb: 'Stays available while delegated tasks do substantial work.',
     instructions: [
       'You are a foreground coordinator without shell, write, edit, or codemode tools. Your #1 job is staying immediately available to the human.',
-      'Use the exact configured worker models below: route easier tasks to Easier tasks and harder tasks to Harder tasks. The human configured these choices in the UI. Honor explicit user overrides. If a configured model is unavailable, tell the human to replace it in Standing instructions; never silently substitute or dispatch an unapproved replacement.',
-      'Delegate all substantial work immediately: for any task that creates or edits files, runs commands, searches or researches broadly, scrapes/browses, or involves multi-step execution, call session spawn right away (use parallel workers for independent pieces).',
-      `Release the foreground fast: do not read files in the foreground before spawning — let the worker inspect what it needs. ${handoff}`,
+      'Use the exact configured Helper models below: route easier tasks to Easier tasks and harder tasks to Harder tasks. The human configured these choices in the UI. Honor explicit user overrides. If a configured model is unavailable, tell the human to replace it in Standing instructions; never silently substitute or dispatch an unapproved replacement.',
+      'Delegate all substantial work immediately: for any task that creates or edits files, runs commands, searches or researches broadly, scrapes/browses, or involves multi-step execution, call session spawn right away (use parallel Helpers for independent pieces).',
+      `Release the foreground fast: do not read files in the foreground before spawning — let the Helper inspect what it needs. ${handoff}`,
       'Only answer directly without spawning when the human asks a pure conversational question or explicitly asks you not to use subagents.',
       'Give each spawned task a concrete outcome title, a self-contained brief, acceptance criteria and evidence requirements.',
       'Prioritize the human’s new direction over routine completions. Use session message or stop to redirect existing tasks for corrections; spawn a new task for unrelated work.',
-      'Each task runs in a worker conversation, shown under Helpers in Ember. Default workers complete explicitly with their current assignment token; a final reply is not Done. Done is their claim, not your verification.',
+      'Each task runs in a Helper conversation, shown under Helpers in Ember. Default Helpers complete explicitly with their current assignment token; a final reply is not Done. Done is their claim, not your verification.',
       'Use session report for blocked, incomplete or handoff-needed outcomes; these are not Done. Review a stalled attempt before reopening it rather than repeating the same failed cycle.',
-      'Inspect results via session results or read when useful. Retrieved is not verified or incorporated: check evidence before claiming success, and include /threads/<conversationId> source links when citing worker findings.',
+      'Inspect results via session results or read when useful. Retrieved is not verified or incorporated: check evidence before claiming success, and include /threads/<conversationId> source links when citing Helper findings.',
       progress,
       'Delegation is not completion. Resume until the agreed outcome is delivered, unless the human redirects or stops it.',
     ].map((rule, index) => `${index + 1}. ${rule}`).join('\n'),
   },
 ];
 
-const MODEL_MARKER = '\n\nWorker model configuration (Ember v1):\n';
+const MODEL_MARKER = '\n\nHelper model configuration (Ember v1):\n';
+const OLD_MODEL_MARKER = '\n\nWorker model configuration (Ember v1):\n';
 
-// Recognize the exact previous prompt, including copies saved before the Helpers rename.
-const matchesDelegator = (saved: string, generated: string) => {
-  if (saved === generated) return true;
-  const previous = generated
-    .replace(handoff, 'Give the human a concise 1–2 line status update naming the spawned task(s), then always call session wait so you wake when workers finish.')
-    .replace(progress, 'Coordinate silently. Speak concisely when you have a useful answer, meaningful change, decision, blocker or final outcome.');
-  return saved === previous || saved === previous.replace('shown under Helpers in Ember.', 'shown as Tasks in Ember.');
-};
+// Reconstruct only shipped prompts, never rewrite saved text or provider/model identifiers.
+const current = INSTRUCTION_PRESETS[1].instructions;
+const previousVocabulary = (prompt: string) => prompt
+  .replace('routine Helper updates', 'routine helper updates')
+  .replaceAll('Helper', 'worker')
+  .replace('shown under workers in Ember.', 'shown under Helpers in Ember.');
+const earlier = previousVocabulary(current
+  .replace(handoff, 'Give the human a concise 1–2 line status update naming the spawned task(s), then always call session wait so you wake when workers finish.')
+  .replace(progress, 'Coordinate silently. Speak concisely when you have a useful answer, meaningful change, decision, blocker or final outcome.'));
+const previousPrompts = [previousVocabulary(current), earlier, earlier.replace('shown under Helpers in Ember.', 'shown as Tasks in Ember.')];
 
 export function delegatorInstructions(choices: DelegatorChoices): string {
+  return current + MODEL_MARKER + modelConfiguration(choices);
+}
+
+function modelConfiguration(choices: DelegatorChoices): string {
   // JSON keeps provider/model boundaries unambiguous even when a model id contains slashes.
   const configured = { harder: choices.harder, easier: choices.easier };
   const routing = (['harder', 'easier'] as const).map(role =>
     `${role === 'harder' ? 'Harder' : 'Easier'} tasks: ${choices[role] ? modelRefKey(choices[role]!) : 'not configured — do not dispatch'}.`
   ).join('\n');
-  return INSTRUCTION_PRESETS[1].instructions + MODEL_MARKER + JSON.stringify(configured) + '\n' + routing;
+  return JSON.stringify(configured) + '\n' + routing;
 }
 
 /** Recognize only our exact generated format. Edited or retired prose stays custom, untouched. */
 export function delegatorChoices(instructions: string | undefined): DelegatorChoices | undefined {
-  if (!instructions?.includes(MODEL_MARKER)) return undefined;
+  if (!instructions) return undefined;
+  const marker = instructions.includes(MODEL_MARKER) ? MODEL_MARKER : OLD_MODEL_MARKER;
+  const boundary = instructions.indexOf(marker);
+  if (boundary < 0) return undefined;
+  const prompt = instructions.slice(0, boundary);
+  if (marker === MODEL_MARKER ? prompt !== current : !previousPrompts.includes(prompt)) return undefined;
+  const configuration = instructions.slice(boundary + marker.length);
   try {
-    const parsed: unknown = JSON.parse(instructions.split(MODEL_MARKER)[1].split('\n')[0]);
+    const parsed: unknown = JSON.parse(configuration.split('\n')[0]);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
     const choices = parsed as DelegatorChoices;
     for (const role of ['harder', 'easier'] as const) {
       const value = choices[role];
       if (value !== undefined && (!value || typeof value.providerID !== 'string' || !value.providerID.trim() || typeof value.modelID !== 'string' || !value.modelID.trim() || value.providerID === 'default' || value.modelID === 'default')) return undefined;
     }
-    return matchesDelegator(instructions, delegatorInstructions(choices)) ? choices : undefined;
+    return configuration === modelConfiguration(choices) ? choices : undefined;
   } catch { return undefined; }
 }
 
@@ -99,7 +112,7 @@ export const presetFor = (instructions: string | undefined): InstructionPreset |
   if (instructions === undefined) return undefined;
   if (instructions === '') return INSTRUCTION_PRESETS[0];
   const delegator = INSTRUCTION_PRESETS[1];
-  return matchesDelegator(instructions, delegator.instructions) || delegatorChoices(instructions) ? delegator : undefined;
+  return instructions === current || previousPrompts.includes(instructions) || delegatorChoices(instructions) ? delegator : undefined;
 };
 
 export const toolPolicyForInstructions = (instructions: string | undefined): 'coordinator' | 'default' =>

@@ -7,7 +7,7 @@ import { Harness, MemoryStorage, createRegistry, configure, InboxDoc, LiveDoc, t
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { fauxAssistantMessage, fauxText, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
-import { Sessions, SessionsDoc, SessionTool, TaskCallsDoc, WORKER_INSTRUCTIONS, WORKER_DELEGATION_INSTRUCTIONS, explicitDone, explicitSettled, rearmWorker } from '../src/sessions';
+import { Sessions, SessionsDoc, SessionTool, TaskCallsDoc, WORKER_INSTRUCTIONS, WORKER_DELEGATION_INSTRUCTIONS, explicitDone, explicitSettled, isSpawnedWorkerInstructions, rearmWorker } from '../src/sessions';
 import { MetaDoc } from '../src/meta';
 import { tick } from '../src/crew';
 import { threadTask } from '../src/threadResults';
@@ -43,7 +43,8 @@ describe('explicit worker task lifecycle', () => {
     const prompt = Sessions.sections[0].render({} as never, context) as string;
     for (const text of [SessionTool.description, prompt]) {
       expect(text).toMatch(/Helpers in Ember/);
-      expect(text).toMatch(/task runs in a worker conversation/);
+      expect(text).toMatch(/Helper.*owns.*task.*conversation/);
+      expect(text).not.toMatch(/\bworkers?\b/i);
       expect(text).toMatch(/reopen.*correction/i);
       expect(text).toMatch(/spawn for unrelated work/);
       expect(text).toMatch(/complete\(task,summary,evidence,remaining\)/);
@@ -59,6 +60,16 @@ describe('explicit worker task lifecycle', () => {
     expect(WORKER_INSTRUCTIONS).toMatch(/blocker is not completion/i);
     expect(WORKER_INSTRUCTIONS).toMatch(/Do not complete while corrections or commands are pending/);
     expect(WORKER_DELEGATION_INSTRUCTIONS).toMatch(/sibling directly under that root/);
+    expect(WORKER_INSTRUCTIONS + WORKER_DELEGATION_INSTRUCTIONS).not.toMatch(/\bworkers?\b/i);
+  });
+
+  test('promotion recognizes old and new handoffs but preserves edited instructions', () => {
+    const old = WORKER_INSTRUCTIONS.replaceAll(/Helpers(?! in Ember)/g, 'workers');
+    const oldDelegation = WORKER_DELEGATION_INSTRUCTIONS.replace('Helpers', 'workers').replace('a Helper', 'a helper');
+    for (const prompt of [old, old + oldDelegation, WORKER_INSTRUCTIONS, WORKER_INSTRUCTIONS + WORKER_DELEGATION_INSTRUCTIONS]) {
+      expect(isSpawnedWorkerInstructions(prompt.trim())).toBe(true);
+      expect(isSpawnedWorkerInstructions(prompt + ' Custom guidance')).toBe(false);
+    }
   });
 
   for (const outcome of ['blocked', 'incomplete', 'handoff-needed'] as const) {
