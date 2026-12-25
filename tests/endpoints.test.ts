@@ -56,6 +56,41 @@ describe('validation and upsert', () => {
 
     expect(removeEndpoint(edited, 'pi:studio').map((entry) => entry.id)).toEqual(['pi:keep']);
   });
+
+  test('preserves container metadata on create, update, and edit', () => {
+    const container: NonNullable<PiEndpoint['container']> = {
+      runtime: 'podman',
+      containerName: 'ember-kiln-sandbox',
+      image: 'ember-kiln-developer:1.27.0',
+      preset: 'developer',
+      hostPort: 43002,
+      dataVolume: 'ember-kiln-sandbox-data',
+      workspaceHostPath: '/home/dev/project',
+      workspaceReadOnly: true,
+      cpus: 4,
+      memoryMb: 4096,
+      lifetime: 'ember',
+      kilnVersion: '1.27.0',
+      passthrough: { providers: true, gitIdentity: true, ghToken: false },
+    };
+    const created = upsertEndpoint([], {
+      id: 'pi:ember-kiln-sandbox',
+      label: 'Sandbox',
+      url: 'http://127.0.0.1:43002',
+      token: 'container-secret',
+      container,
+    });
+    expect(created).toHaveLength(1);
+    expect(created[0].container).toEqual(container);
+
+    const renamed = upsertEndpoint(created, {
+      ...created[0],
+      label: 'Research Sandbox',
+    });
+    expect(renamed).toHaveLength(1);
+    expect(renamed[0].label).toBe('Research Sandbox');
+    expect(renamed[0].container).toEqual(container);
+  });
 });
 
 describe('token masking', () => {

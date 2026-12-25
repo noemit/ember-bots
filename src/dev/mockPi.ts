@@ -2650,16 +2650,71 @@ const publishMockShares = () => {
   mockShareListeners.forEach((listener) => listener(snapshot));
 };
 
+let nextMockContainerPort = 43002;
+const mockContainerStatuses = new Map<string, Instance['status']>();
+const emitMockInstancesUpdated = () => {
+  eventListeners.forEach((listener) => listener({ instanceId: '*', type: 'ember:instances-updated' }));
+};
+const mockContainerInstances = (): Instance[] =>
+  settings.piEndpoints
+    .filter((endpoint) => Boolean(endpoint.container))
+    .map((endpoint) => {
+      const status = mockContainerStatuses.get(endpoint.id) ?? 'ready';
+      return {
+        id: endpoint.id,
+        label: endpoint.label,
+        kind: 'pi' as const,
+        url: endpoint.url,
+        status,
+        attachable: status === 'ready',
+        ...(endpoint.container?.kilnVersion ? { version: endpoint.container.kilnVersion } : {}),
+      };
+    });
+const nextUniqueMockContainerName = (label: string): string => {
+  const base =
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 28) || 'sandbox';
+  const takenIds = new Set(settings.piEndpoints.map((entry) => entry.id));
+  const takenNames = new Set(settings.piEndpoints.map((entry) => entry.container?.containerName).filter(Boolean));
+  let candidate = `ember-kiln-${base}`;
+  if (!takenIds.has(`pi:${candidate}`) && !takenNames.has(candidate)) return candidate;
+  for (let suffix = 2; suffix < 1_000; suffix += 1) {
+    candidate = `ember-kiln-${base}-${suffix}`;
+    if (!takenIds.has(`pi:${candidate}`) && !takenNames.has(candidate)) return candidate;
+  }
+  return `ember-kiln-${base}-${Date.now().toString(36).slice(-4)}`;
+};
+const allocateMockContainerPort = (): number => {
+  const usedPorts = new Set(settings.piEndpoints.map((entry) => entry.container?.hostPort).filter(Boolean));
+  while (usedPorts.has(nextMockContainerPort)) {
+    nextMockContainerPort += 1;
+  }
+  const port = nextMockContainerPort;
+  nextMockContainerPort += 1;
+  return port;
+};
+
 export const bridge: EmberBridge = {
   appName: 'Ember',
-  capabilities: { dockIcon: false, desktopUpdates: Boolean(updaterFixture), sessionSharing: true },
+  capabilities: {
+    dockIcon: false,
+    desktopUpdates: Boolean(updaterFixture),
+    sessionSharing: true,
+    containerManagement: true,
+  },
   listInstances: async () => {
-    if (firstRunFixture) return [];
-    if (outageFixture) return [ENDPOINT, OUTAGE_ENDPOINT];
-    if (fixtureParam === 'project-picker' && new URLSearchParams(window.location.search).has('pickerHosts')) return [ENDPOINT, { ...ENDPOINT, id: 'pi:tower', label: 'Tower (mock)' }];
+    const containers = mockContainerInstances();
+    if (firstRunFixture) return containers;
+    if (outageFixture) return [ENDPOINT, OUTAGE_ENDPOINT, ...containers];
+    if (fixtureParam === 'project-picker' && new URLSearchParams(window.location.search).has('pickerHosts')) {
+      return [ENDPOINT, { ...ENDPOINT, id: 'pi:tower', label: 'Tower (mock)' }, ...containers];
+    }
     // The onboarding fixture reports the mock as the *local* host, so the id has to match the
     // endpoint it is listed from; a mismatch reads as one working remote and no local host.
-    return [onboardingFixture ? { ...ENDPOINT, id: 'pi:local', label: 'This computer' } : ENDPOINT];
+    return [onboardingFixture ? { ...ENDPOINT, id: 'pi:local', label: 'This computer' } : ENDPOINT, ...containers];
   },
   // Synthetic only: browser review must never inspect or change the machine's network.
   testPiEndpoint: async draft => ({ outcome: 'ready', host: draft.label, message: 'The mock Kiln accepted the connection.' }),
@@ -2813,6 +2868,145 @@ export const bridge: EmberBridge = {
     return () => {
       mockShareListeners.delete(listener);
     };
+  },
+  probeContainerRuntimes: async () => ({
+    platform: 'macos',
+    arch: 'arm64',
+    recommendedRuntime: 'apple-container',
+    readyRuntime: 'apple-container',
+    startableRuntime: null,
+    runtimes: [
+      {
+        runtime: 'apple-container',
+        label: 'Apple container',
+        recommended: true,
+        installed: true,
+        running: true,
+        canStart: false,
+        version: 'container 0.9.0',
+        detail: 'Native Apple Virtualization micro-VMs ready.',
+      },
+      {
+        runtime: 'podman',
+        label: 'Podman',
+        recommended: false,
+        installed: false,
+        running: false,
+        canStart: false,
+        detail: 'Podman is not installed on this Mac.',
+        installCommand: 'brew install podman && podman machine init && podman machine start',
+      },
+    ],
+    availableCredentials: { providers: true, gitIdentity: true, ghToken: false },
+  }),
+  startContainerRuntime: async () => ({ ok: true, message: 'Container runtime started.' }),
+  pickContainerFolder: async () => '/workspace/sandbox',
+  createContainerKiln: async (request) => {
+    const label = typeof request.label === 'string' ? request.label.trim() : '';
+    if (!label) {
+      return { ok: false, message: 'Give your container a name before creating it.' };
+    }
+    const containerName = nextUniqueMockContainerName(label);
+    const hostPort = allocateMockContainerPort();
+    const workspaceHostPath = request.workspaceHostPath?.trim() || undefined;
+    const passthrough = {
+      providers: request.passthrough?.providers === true,
+      gitIdentity: request.passthrough?.gitIdentity === true,
+      ghToken: request.passthrough?.ghToken === true,
+    };
+    const seededCredentials: string[] = [];
+    if (passthrough.providers) seededCredentials.push('model provider credentials');
+    if (passthrough.gitIdentity) seededCredentials.push('Git author name/email');
+    if (passthrough.ghToken) seededCredentials.push('GitHub CLI token');
+    const endpoint: import('../types').PiEndpoint = {
+      id: `pi:${containerName}`,
+      label,
+      url: `http://127.0.0.1:${hostPort}`,
+      token: `mock-container-token-${hostPort}`,
+      container: {
+        runtime: request.runtime ?? 'apple-container',
+        containerName,
+        image: `ember-kiln-${request.preset ?? 'developer'}:1.27.0`,
+        preset: request.preset ?? 'developer',
+        hostPort,
+        dataVolume: `${containerName}-data`,
+        ...(workspaceHostPath
+          ? { workspaceHostPath, ...(request.workspaceReadOnly ? { workspaceReadOnly: true } : {}) }
+          : { workspaceVolume: `${containerName}-workspace` }),
+        cpus: request.cpus ?? 2,
+        memoryMb: request.memoryMb ?? 2048,
+        lifetime: request.lifetime ?? 'persistent',
+        kilnVersion: '1.27.0',
+        passthrough,
+      },
+    };
+    settings = {
+      ...settings,
+      piEndpoints: [...settings.piEndpoints.filter((entry) => entry.id !== endpoint.id), endpoint],
+    };
+    mockContainerStatuses.set(endpoint.id, 'ready');
+    emitMockInstancesUpdated();
+    return {
+      ok: true,
+      endpoint,
+      seededCredentials,
+      message: `${endpoint.label} is running and connected.`,
+    };
+  },
+  containerKilnAction: async (endpointId, action) => {
+    const endpoint = settings.piEndpoints.find((entry) => entry.id === endpointId);
+    if (!endpoint || !endpoint.container) {
+      return { ok: false, message: 'Could not find that container endpoint.' };
+    }
+    if (action === 'stop') {
+      mockContainerStatuses.set(endpoint.id, 'unreachable');
+      emitMockInstancesUpdated();
+      return { ok: true, message: `${endpoint.label} stopped.` };
+    }
+    if (action === 'start' || action === 'restart') {
+      mockContainerStatuses.set(endpoint.id, 'ready');
+      emitMockInstancesUpdated();
+      return { ok: true, message: `${endpoint.label} ${action === 'start' ? 'started' : 'restarted'}.` };
+    }
+    const nextVersion = '1.28.0';
+    const updated: import('../types').PiEndpoint = {
+      ...endpoint,
+      container: {
+        ...endpoint.container,
+        image: `ember-kiln-${endpoint.container.preset}:${nextVersion}`,
+        kilnVersion: nextVersion,
+      },
+    };
+    settings = {
+      ...settings,
+      piEndpoints: settings.piEndpoints.map((entry) => (entry.id === endpoint.id ? updated : entry)),
+    };
+    mockContainerStatuses.set(endpoint.id, 'ready');
+    emitMockInstancesUpdated();
+    return {
+      ok: true,
+      endpoint: updated,
+      message: `${endpoint.label} updated to Kiln ${nextVersion}.`,
+    };
+  },
+  removeContainerKiln: async (endpointId, mode) => {
+    const endpoint = settings.piEndpoints.find((entry) => entry.id === endpointId);
+    if (!endpoint || !endpoint.container) {
+      return { ok: false, message: 'Could not find that container endpoint.' };
+    }
+    settings = {
+      ...settings,
+      piEndpoints: settings.piEndpoints.filter((entry) => entry.id !== endpoint.id),
+    };
+    mockContainerStatuses.delete(endpoint.id);
+    emitMockInstancesUpdated();
+    if (mode === 'disconnect-only') {
+      return { ok: true, message: `Disconnected ${endpoint.label} from Ember.` };
+    }
+    if (mode === 'delete-all') {
+      return { ok: true, message: `Removed ${endpoint.label} and deleted its container data.` };
+    }
+    return { ok: true, message: `Removed container ${endpoint.label} and kept its data volume.` };
   },
 };
 

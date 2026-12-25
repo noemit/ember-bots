@@ -1014,6 +1014,13 @@ export default function App() {
                     setSettingsActivated(true);
                     setSettingsOpen(true);
                   }}
+                  onOpenUpdateSettings={() => {
+                    setMobileRailOpen(false);
+                    setProviderEndpointId(undefined);
+                    setSettingsView('updates');
+                    setSettingsActivated(true);
+                    setSettingsOpen(true);
+                  }}
                 />
 
                 {feedbackBanner ? (

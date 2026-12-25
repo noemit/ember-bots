@@ -50,14 +50,61 @@ export default function DesktopUpdates({ placement = 'toolbar', children }: { pl
   const requestRestart = () => { setConfirm(true); };
 
   return <>
-    {placement === 'settings' ? <div className="space-y-3">
+    {placement === 'settings' ? <div className="space-y-4">
       {supportsChecks ? children : null}
       <UpdateCheckSummary snapshot={reported} />
+      {snapshot?.phase === 'downloading' ? (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>Downloading Ember {snapshot.version ?? 'update'}…</span>
+            {progress !== undefined ? <span className="tabular-nums">{progress}%</span> : null}
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Ember update download"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+            className="h-2 overflow-hidden rounded bg-muted"
+          >
+            <div className="h-full bg-highlight transition-[width]" style={{ width: progress === undefined ? '0%' : `${progress}%` }} />
+          </div>
+          <p className="text-xs text-muted-foreground">You can keep working while Ember downloads.</p>
+        </div>
+      ) : null}
+      {snapshot?.phase === 'checking' ? (
+        <p role="status" className="text-xs text-muted-foreground">{updateCopy(snapshot)}</p>
+      ) : snapshot?.phase === 'available' ? (
+        <p role="status" className="text-xs font-medium text-foreground">{updateCopy(snapshot)}</p>
+      ) : snapshot?.phase === 'downloaded' ? (
+        <p role="status" className="text-xs font-medium text-foreground">{updateCopy(snapshot)}</p>
+      ) : snapshot?.phase === 'error' ? (
+        <p role="alert" className="text-xs text-destructive">{updateCopy(snapshot)}</p>
+      ) : snapshot?.phase === 'idle' && checked && snapshot.supported && snapshot.lastCheckResult !== 'current' ? (
+        <p role="status" className="text-xs text-muted-foreground">Ember found no newer stable update.</p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        {snapshot?.supported && snapshot.phase !== 'disabled' ? <Button size="sm" variant="outline" disabled={busy} onClick={() => { void act('check'); }}>{snapshot.phase === 'downloading' ? 'Downloading…' : busy ? 'Checking…' : 'Check now'}</Button> : snapshot ? <p className="text-xs text-muted-foreground">{updateCopy(snapshot)}</p> : null}
-        <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Update details</Button>
-        {attention ? <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>{label}</Button> : null}
-        {reported === undefined || (snapshot && !snapshot.supported) ? <Button size="sm" variant="outline" onClick={() => void window.ember.openExternal(releases)}>Open Releases</Button> : null}
+        {snapshot?.supported && snapshot.phase !== 'disabled' && window.ember.updateAction ? (
+          <>
+            {snapshot.phase === 'available' ? (
+              <Button size="sm" disabled={busy} onClick={() => { void act('download'); }}>Download update</Button>
+            ) : snapshot.phase === 'downloaded' ? (
+              <Button size="sm" disabled={busy} onClick={() => { setOpen(true); requestRestart(); }}>Restart and install</Button>
+            ) : snapshot.phase === 'error' ? (
+              <Button size="sm" disabled={busy} onClick={() => { void act(snapshot.version ? 'download' : 'check'); }}>Retry</Button>
+            ) : (
+              <Button size="sm" variant="default" disabled={busy} onClick={() => { void act('check'); }}>
+                {snapshot.phase === 'downloading' ? 'Downloading…' : busy ? 'Checking…' : 'Check for updates'}
+              </Button>
+            )}
+            {snapshot.phase === 'available' || snapshot.phase === 'downloaded' || (snapshot.phase === 'error' && Boolean(snapshot.version)) ? (
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => { void act('check'); }}>Check again</Button>
+            ) : null}
+          </>
+        ) : snapshot && snapshot.phase !== 'error' ? (
+          <p className="text-xs text-muted-foreground">{updateCopy(snapshot)}</p>
+        ) : null}
+        <Button size="sm" variant="outline" onClick={() => void window.ember.openExternal(releases)}>Open Releases</Button>
       </div>
     </div> : attention ? <button type="button" className={`no-drag shrink-0 rounded-full border px-2.5 py-1 text-[11.5px] focus-visible:outline-2 focus-visible:outline-ring ${attention ? 'border-highlight/40 text-foreground' : 'text-muted-foreground hover:text-foreground'}`} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`${label}${snapshot?.phase === 'downloading' && progress !== undefined ? ` · ${progress}%` : ''}`}>
       <span role="status">{label}{snapshot?.phase === 'downloading' && progress !== undefined ? ` · ${progress}%` : ''}</span>
@@ -77,8 +124,8 @@ export default function DesktopUpdates({ placement = 'toolbar', children }: { pl
         </div>}
         <DialogFooter>
           {confirm ? <>
-            <Button variant="secondary" disabled={pending} onClick={() => setConfirm(false)} autoFocus>Keep working</Button>
-            <Button disabled={pending} onClick={() => { setConfirm(false); void act('restart'); }}>Restart and install</Button>
+            <Button variant="secondary" disabled={pending} onClick={() => { setConfirm(false); if (placement === 'settings') setOpen(false); }} autoFocus>Keep working</Button>
+            <Button disabled={pending} onClick={() => { setConfirm(false); if (placement === 'settings') setOpen(false); void act('restart'); }}>Restart and install</Button>
           </> : <>
             <Button variant="secondary" onClick={() => void window.ember.openExternal(releases)}>Open Releases</Button>
             {snapshot?.supported && snapshot.phase !== 'disabled' && window.ember.updateAction && <>

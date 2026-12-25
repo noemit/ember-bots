@@ -9,6 +9,7 @@ import {
   MAX_API_RESPONSE_BYTES,
   normalizeApiMethod,
   parseAvatarOverrides,
+  parseContainerEndpointConfig,
   parseMutedSessions,
   parseColorAssignments,
   parseComposerDrafts,
@@ -17,6 +18,7 @@ import {
   parseSessionNotes,
   parseStringArray,
   parseStringRecord,
+  redactRemoteSettings,
   resolveApiUrl,
 } from '../electron/transport';
 
@@ -345,5 +347,158 @@ describe('apiRequest redirect refusal and 32 MB bounded response reader', () => 
       data: { error: 'Response body is too large', source: 'ember' },
     });
     expect(cancelled).toBe(true);
+  });
+});
+
+describe('container endpoint parsing and remote redaction', () => {
+  const validContainer = {
+    runtime: 'podman' as const,
+    containerName: 'ember-kiln-sandbox',
+    image: 'ember-kiln-developer:1.27.0',
+    preset: 'developer' as const,
+    hostPort: 43002,
+    dataVolume: 'ember-kiln-sandbox-data',
+    workspaceVolume: 'ember-kiln-sandbox-workspace',
+    cpus: 4,
+    memoryMb: 4096,
+    lifetime: 'ember' as const,
+    kilnVersion: '1.27.0',
+    passthrough: { providers: true, gitIdentity: false, ghToken: true },
+  };
+
+  test('round-trips valid isolated and host-mounted container configs', () => {
+    expect(parseContainerEndpointConfig(validContainer)).toEqual(validContainer);
+
+    const mounted = parseContainerEndpointConfig({
+      ...validContainer,
+      workspaceHostPath: '/home/dev/work',
+      workspaceReadOnly: true,
+    });
+    expect(mounted).toMatchObject({
+      workspaceHostPath: '/home/dev/work',
+      workspaceReadOnly: true,
+    });
+    // workspaceVolume and workspaceHostPath are mutually exclusive.
+    expect(mounted?.workspaceVolume).toBeUndefined();
+
+    const windowsMounted = parseContainerEndpointConfig({
+      ...validContainer,
+      runtime: 'wsl-podman',
+      workspaceVolume: undefined,
+      workspaceHostPath: 'C:\\Users\\dev\\repo',
+    });
+    expect(windowsMounted?.workspaceHostPath).toBe('C:\\Users\\dev\\repo');
+  });
+
+  test('rejects CLI-flag, volume, image, and mount-option injection payloads', () => {
+    // dataVolume injection (--all, arbitrary host path, mismatched container prefix)
+    expect(parseContainerEndpointConfig({ ...validContainer, dataVolume: '--all' })).toBeUndefined();
+    expect(parseContainerEndpointConfig({ ...validContainer, dataVolume: '-a' })).toBeUndefined();
+    expect(parseContainerEndpointConfig({ ...validContainer, dataVolume: '/etc' })).toBeUndefined();
+    expect(parseContainerEndpointConfig({ ...validContainer, dataVolume: '/home/user/.ssh' })).toBeUndefined();
+    expect(
+      parseContainerEndpointConfig({ ...validContainer, dataVolume: 'ember-kiln-other-data' })
+    ).toBeUndefined();
+
+    // image flag injection
+    expect(parseContainerEndpointConfig({ ...validContainer, image: '--privileged' })).toBeUndefined();
+    expect(parseContainerEndpointConfig({ ...validContainer, image: '-v' })).toBeUndefined();
+    expect(parseContainerEndpointConfig({ ...validContainer, image: 'bad image' })).toBeUndefined();
+
+    // workspaceVolume injection is stripped instead of passing through
+    const badWsVol = parseContainerEndpointConfig({ ...validContainer, workspaceVolume: '--all' });
+    expect(badWsVol?.workspaceVolume).toBeUndefined();
+    const hostWsVol = parseContainerEndpointConfig({ ...validContainer, workspaceVolume: '/home/user/.ssh' });
+    expect(hostWsVol?.workspaceVolume).toBeUndefined();
+
+    // workspaceHostPath injection (:rw, leading -, comma, relative path, extra colon on Windows)
+    for (const badPath of [
+      '/tmp/a:/workspace:rw',
+      '-v',
+      'relative/path',
+      '/tmp/a,ro',
+      'C:\\repo:ro',
+      '/tmp/bad\nline',
+    ]) {
+      const parsed = parseContainerEndpointConfig({
+        ...validContainer,
+        workspaceVolume: undefined,
+        workspaceHostPath: badPath,
+        workspaceReadOnly: true,
+      });
+      expect(parsed?.workspaceHostPath).toBeUndefined();
+      expect(parsed?.workspaceReadOnly).toBeUndefined();
+    }
+  });
+
+  test('enforces strict hostPort integer bounds and passthrough shape', () => {
+    expect(parseContainerEndpointConfig({ ...validContainer, hostPort: true })).toBeUndefined();
+    expect(parseContainerEndpointConfig({ ...validContainer, hostPort: '43002' })).toBeUndefined();
+    expect(parseContainerEndpointConfig({ ...validContainer, hostPort: 80 })).toBeUndefined();
+    expect(parseContainerEndpointConfig({ ...validContainer, hostPort: 70000 })).toBeUndefined();
+    expect(parseContainerEndpointConfig({ ...validContainer, hostPort: 43002.5 })).toBeUndefined();
+
+    const arrayPass = parseContainerEndpointConfig({ ...validContainer, passthrough: [] });
+    expect(arrayPass?.passthrough).toBeUndefined();
+    const emptyPass = parseContainerEndpointConfig({ ...validContainer, passthrough: {} });
+    expect(emptyPass?.passthrough).toBeUndefined();
+
+    const clamped = parseContainerEndpointConfig({ ...validContainer, cpus: 99, memoryMb: 128 });
+    expect(clamped?.cpus).toBe(2);
+    expect(clamped?.memoryMb).toBe(2048);
+  });
+
+  test('redactRemoteSettings strips container metadata completely', () => {
+    const redacted = redactRemoteSettings({
+      theme: 'stone',
+      piEndpoints: [
+        {
+          id: 'pi:ember-kiln-sandbox',
+          label: 'Sandbox',
+          url: 'http://127.0.0.1:43002',
+          token: 'secret-bearer-token',
+          container: {
+            ...validContainer,
+            workspaceVolume: undefined,
+            workspaceHostPath: '/Users/alice/private-client',
+            workspaceReadOnly: true,
+          },
+        },
+      ],
+    });
+    const serialized = JSON.stringify(redacted);
+    expect(serialized).not.toContain('/Users/alice/private-client');
+    expect(serialized).not.toContain('ember-kiln-sandbox-data');
+    expect(serialized).not.toContain('ghToken');
+    expect(serialized).not.toContain('secret-bearer-token');
+    expect((redacted.piEndpoints[0] as Record<string, unknown>).container).toBeUndefined();
+    expect(redacted.piEndpoints[0]).toEqual({
+      id: 'pi:ember-kiln-sandbox',
+      label: 'Sandbox',
+      url: 'http://127.0.0.1:43002',
+      token: '',
+      hasToken: true,
+    });
+  });
+
+  test('parsePiEndpoints preserves valid container config and drops corrupt ones', () => {
+    const endpoints = parsePiEndpoints([
+      {
+        id: 'pi:ember-kiln-sandbox',
+        label: 'Sandbox',
+        url: 'http://127.0.0.1:43002',
+        token: 'tok-1',
+        container: validContainer,
+      },
+      {
+        id: 'pi:ember-kiln-bad',
+        label: 'Bad',
+        url: 'http://127.0.0.1:43003',
+        token: 'tok-2',
+        container: { ...validContainer, dataVolume: '--all' },
+      },
+    ]);
+    expect(endpoints[0]?.container).toEqual(validContainer);
+    expect(endpoints[1]?.container).toBeUndefined();
   });
 });

@@ -6,6 +6,14 @@ import type {
   SessionShareSnapshot,
   UpdateSessionShareInput,
 } from './sessionShare';
+import type { ContainerProbeResult, ContainerRuntimeKind } from './containerRuntime';
+import type {
+  ContainerActionKind,
+  ContainerActionResult,
+  CreateContainerRequest,
+  CreateContainerResult,
+  RemoveContainerMode,
+} from './containerManager';
 
 type ApiResponse = { ok: boolean; status: number; data: unknown };
 
@@ -26,6 +34,7 @@ const ember = {
     endpointManagement: true,
     desktopUpdates: true,
     sessionSharing: true,
+    containerManagement: true,
   },
   listInstances: (refresh = true): Promise<unknown> => ipcRenderer.invoke('ember:instances', refresh),
   getSettings: (): Promise<EmberSettings> => ipcRenderer.invoke('ember:settings:get'),
@@ -97,6 +106,21 @@ const ember = {
     ipcRenderer.on('ember:shares-updated', handler);
     return () => ipcRenderer.removeListener('ember:shares-updated', handler);
   },
+  probeContainerRuntimes: (): Promise<ContainerProbeResult> =>
+    ipcRenderer.invoke('ember:containers:probe'),
+  startContainerRuntime: (runtime: ContainerRuntimeKind): Promise<{ ok: boolean; message: string }> =>
+    ipcRenderer.invoke('ember:containers:start-runtime', runtime),
+  pickContainerFolder: (): Promise<string | null> =>
+    ipcRenderer.invoke('ember:containers:pick-folder'),
+  createContainerKiln: (request: CreateContainerRequest): Promise<CreateContainerResult> =>
+    ipcRenderer.invoke('ember:containers:create', request),
+  containerKilnAction: (endpointId: string, action: ContainerActionKind): Promise<ContainerActionResult> =>
+    ipcRenderer.invoke('ember:containers:action', { endpointId, action }),
+  removeContainerKiln: (
+    endpointId: string,
+    mode: RemoveContainerMode
+  ): Promise<{ ok: boolean; message: string }> =>
+    ipcRenderer.invoke('ember:containers:remove', { endpointId, mode }),
 };
 
 contextBridge.exposeInMainWorld('ember', ember);

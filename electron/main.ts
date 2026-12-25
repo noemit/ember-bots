@@ -1,6 +1,6 @@
 import { localUpdateCheckChoice, storedUpdateCheckConsent, UpdateCheckPermission, type UpdateCheckConsent } from './updateCheckConsent';
 import { DailyUpdateChecks } from './dailyUpdateChecks';
-import { app, autoUpdater as nativeUpdater, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, powerMonitor, shell, safeStorage } from 'electron';
+import { app, autoUpdater as nativeUpdater, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, powerMonitor, shell, safeStorage } from 'electron';
 import type { IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -38,10 +38,14 @@ import {
   parseStringRecord,
   isBlobStyle,
   isBlobSize,
+  isContainerActionKind,
+  isContainerRuntimeKind,
   isConversationFontSize,
+  isRemoveContainerMode,
   isTextSize,
   migrateBlobStyle,
   isReasoningDisplay,
+  parseCreateContainerRequest,
   resolveApiUrl,
   resolveHealthUrl,
   apiRequest,
@@ -60,6 +64,7 @@ import {
   type SessionShareSnapshot,
   type UpdateSessionShareInput,
 } from './sessionShare';
+import { ContainerManager } from './containerManager';
 import { parseRemoteProxyOrigin } from './remoteProxy';
 import { appendCompactLog } from './compactLog';
 import { createAppIconDiagnosticLogger } from './appIconLog';
@@ -1319,6 +1324,13 @@ const applySettingsPatch = async (patch: unknown, localChoice?: UpdateCheckConse
 const updateSettings = (patch: unknown, localChoice?: UpdateCheckConsent): Promise<EmberSettings> =>
   settingsFiles.enqueueWrite(() => applySettingsPatch(patch, localChoice));
 
+const mutatePiEndpoints = (mutator: (stored: PiEndpoint[]) => PiEndpoint[]): Promise<EmberSettings> =>
+  settingsFiles.enqueueWrite(() => {
+    const root = readEmberSettingsFile();
+    const stored = parsePiEndpoints(unlockEndpointSecrets(root.piEndpoints, safeStorage));
+    return applySettingsPatch({ piEndpoints: mutator(stored) });
+  });
+
 ipcMain.handle('ember:settings:set', async (event, patch: unknown) => {
   assertTrustedSender(event);
   const choice = localUpdateCheckChoice(patch);
@@ -1600,6 +1612,104 @@ ipcMain.handle('ember:share:list', (event) => {
   return sessionShareManager.list();
 });
 
+const containerManager = new ContainerManager({
+  emberHome,
+  appVersion: app.getVersion(),
+  bundledLinuxBinaryPath:
+    process.platform === 'linux'
+      ? path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'build', 'harness'), 'kiln')
+      : undefined,
+});
+
+const maskSingleEndpoint = (endpoint: PiEndpoint): PiEndpoint =>
+  maskEndpointSecrets({ piEndpoints: [endpoint] }).piEndpoints[0]!;
+
+ipcMain.handle('ember:containers:probe', (event) => {
+  assertTrustedSender(event);
+  return containerManager.probe();
+});
+
+ipcMain.handle('ember:containers:start-runtime', (event, runtime: unknown) => {
+  assertTrustedSender(event);
+  if (!isContainerRuntimeKind(runtime)) {
+    return { ok: false, message: 'Choose a supported container runtime.' };
+  }
+  return containerManager.startRuntime(runtime);
+});
+
+ipcMain.handle('ember:containers:pick-folder', async (event): Promise<string | null> => {
+  assertTrustedSender(event);
+  const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined;
+  const picked = win
+    ? await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
+    : await dialog.showOpenDialog({ properties: ['openDirectory'] });
+  if (picked.canceled || picked.filePaths.length === 0) return null;
+  return picked.filePaths[0] ?? null;
+});
+
+ipcMain.handle('ember:containers:create', async (event, raw: unknown) => {
+  assertTrustedSender(event);
+  const parsed = parseCreateContainerRequest(raw);
+  if (!parsed.ok) return parsed;
+  const snapshot = readEmberSettings().piEndpoints;
+  const result = await containerManager.create(parsed.request, snapshot);
+  if (!result.ok) return result;
+  try {
+    await mutatePiEndpoints((stored) => [
+      ...stored.filter((entry) => entry.id !== result.endpoint.id),
+      result.endpoint,
+    ]);
+  } catch (error) {
+    await containerManager.remove(result.endpoint, 'delete-all').catch(() => {});
+    throw error;
+  }
+  return { ...result, endpoint: maskSingleEndpoint(result.endpoint) };
+});
+
+ipcMain.handle('ember:containers:action', async (event, raw: unknown) => {
+  assertTrustedSender(event);
+  const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const endpointId = typeof input.endpointId === 'string' ? input.endpointId : '';
+  if (!isContainerActionKind(input.action)) {
+    return { ok: false, message: 'Choose a valid container action.' };
+  }
+  const action = input.action;
+  const endpoint = readEmberSettings().piEndpoints.find((entry) => entry.id === endpointId);
+  if (!endpoint || !endpoint.container) {
+    return { ok: false, message: 'Could not find that container endpoint.' };
+  }
+  const result = await containerManager.performAction(endpoint, action);
+  if (result.ok && result.endpoint) {
+    const updated = result.endpoint;
+    await mutatePiEndpoints((stored) =>
+      stored.map((entry) => (entry.id === endpoint.id ? updated : entry))
+    );
+  }
+  if (result.ok) {
+    await loadInstances(true);
+  }
+  return result.endpoint ? { ...result, endpoint: maskSingleEndpoint(result.endpoint) } : result;
+});
+
+ipcMain.handle('ember:containers:remove', async (event, raw: unknown) => {
+  assertTrustedSender(event);
+  const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const endpointId = typeof input.endpointId === 'string' ? input.endpointId : '';
+  if (!isRemoveContainerMode(input.mode)) {
+    return { ok: false, message: 'Choose how to remove this container.' };
+  }
+  const mode = input.mode;
+  const endpoint = readEmberSettings().piEndpoints.find((entry) => entry.id === endpointId);
+  if (!endpoint || !endpoint.container) {
+    return { ok: false, message: 'Could not find that container endpoint.' };
+  }
+  const result = await containerManager.remove(endpoint, mode);
+  if (result.ok) {
+    await mutatePiEndpoints((stored) => stored.filter((entry) => entry.id !== endpoint.id));
+  }
+  return result;
+});
+
 /**
  * The remote listener, with its state kept rather than assumed.
  *
@@ -1710,7 +1820,9 @@ if (primaryInstance) app.whenReady().then(async () => {
     },
   });
   isLocalHarnessStarting = harnessBoot.isStarting;
-  sshTunnels.sync(readEmberSettings().piEndpoints);
+  const initialEndpoints = readEmberSettings().piEndpoints;
+  sshTunnels.sync(initialEndpoints);
+  void containerManager.startEmberLifetimeContainers(initialEndpoints).catch(() => {});
   refreshRemoteServer();
   createWindow();
   let stableDistribution = false;
@@ -1777,6 +1889,17 @@ if (primaryInstance) app.whenReady().then(async () => {
     harnessQuitComplete = false;
     harnessQuitPending = false;
     updateRestartRequested = false;
+    if (restoreEmberContainersAfterUpdateFailure) {
+      restoreEmberContainersAfterUpdateFailure = false;
+      try {
+        void containerManager
+          .startEmberLifetimeContainers(readEmberSettings().piEndpoints)
+          .then(() => loadInstances(true))
+          .catch(() => {});
+      } catch {
+        // Best-effort container restoration after failed update install.
+      }
+    }
     if (restoreOwnedHarnessAfterUpdateFailure && localHarness) {
       restoreOwnedHarnessAfterUpdateFailure = false;
       void runHarnessOperation(async () => {
@@ -1840,6 +1963,7 @@ app.on('window-all-closed', () => {
 
 // Quit can't await, so the last buffered entries go out synchronously.
 app.on('will-quit', () => {
+  if (!primaryInstance) return;
   appIconDiagnostics.dispose();
   dailyUpdateChecks?.dispose();
   updateController?.dispose();
@@ -1852,6 +1976,7 @@ app.on('will-quit', () => {
 let harnessQuitComplete = false;
 let harnessQuitPending = false;
 let restoreOwnedHarnessAfterUpdateFailure = false;
+let restoreEmberContainersAfterUpdateFailure = false;
 const installRequestedUpdate = () => {
   updateRestartRequested = false;
   // The updater owns the final quit after its platform installer is ready.
@@ -1863,6 +1988,7 @@ const installRequestedUpdate = () => {
   }
 };
 app.on('before-quit', (event) => {
+  if (!primaryInstance) return;
   if (harnessQuitComplete) {
     if (updateRestartRequested) { event.preventDefault(); installRequestedUpdate(); }
     return;
@@ -1877,11 +2003,20 @@ app.on('before-quit', (event) => {
   }
   // Only stops a harness this process started; an adopted one is left running.
   restoreOwnedHarnessAfterUpdateFailure = updateRestartRequested && canManageLocalToken(localHarnessState);
+  restoreEmberContainersAfterUpdateFailure = updateRestartRequested;
   void sessionShareManager
     .dispose()
     .catch(() => {})
+    .then(() => {
+      try {
+        return containerManager.stopEmberLifetimeContainers(readEmberSettings().piEndpoints).catch(() => {});
+      } catch {
+        return undefined;
+      }
+    })
     .then(() => harnessOperation.catch(() => {}))
     .then(() => canManageLocalToken(localHarnessState) ? stopLocalHarnessAndWait(localHarness) : undefined)
+    .catch(() => {})
     .finally(() => {
     harnessQuitComplete = true;
     if (updateRestartRequested) {

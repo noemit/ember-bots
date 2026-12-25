@@ -1,14 +1,22 @@
 import * as React from 'react';
-import { ArrowUpCircle, Check, Copy, Trash2 } from 'lucide-react';
+import { ArrowUpCircle, Check, Copy, Play, RotateCw, Square, Trash2 } from 'lucide-react';
 import InstanceAlignment from './InstanceAlignment';
 import EndpointForm from './EndpointForm';
 import SshEndpointSetup from './SshEndpointSetup';
+import ContainerEndpointSetup from './ContainerEndpointSetup';
 import { Button } from '@/components/ui/button';
 import { copyText } from '@/lib/clipboard';
 import { endpointError, endpointTestCopy, removeEndpoint, upsertEndpoint, type EndpointDraft } from '@/lib/endpoints';
 import { kilnUpdateState } from '@/lib/kilnUpdateNotice';
 import type { ModelRefreshOptions } from '@/lib/providerSharing';
-import type { EmberSettingsPatch, Instance, PiEndpoint } from '../types';
+import type {
+  ContainerActionKind,
+  ContainerRuntimeKind,
+  EmberSettingsPatch,
+  Instance,
+  PiEndpoint,
+  RemoveContainerMode,
+} from '../types';
 
 export type EndpointsSettingsProps = {
   endpoints: PiEndpoint[];
@@ -99,12 +107,13 @@ export default function EndpointsSettings({
   dismissedInstances = [],
   dismissedSshHosts = [],
 }: EndpointsSettingsProps) {
-  const [location, setLocation] = React.useState<'local' | 'remote' | 'ssh'>(() => initialEndpointLocation(endpoints));
+  const [location, setLocation] = React.useState<'local' | 'remote' | 'ssh' | 'container'>(() => initialEndpointLocation(endpoints));
   const [draft, setDraft] = React.useState<EndpointDraft>(empty);
   const [editing, setEditing] = React.useState<string | null>(null);
   const [removing, setRemoving] = React.useState<string | null>(initialRemovingId);
-  const [removingInFlight, setRemovingInFlight] = React.useState<string | null>(null);
+  const [removingInFlight, setRemovingInFlight] = React.useState<{ id: string; mode?: RemoveContainerMode } | null>(null);
   const [updatingSshId, setUpdatingSshId] = React.useState<string | null>(null);
+  const [containerActionId, setContainerActionId] = React.useState<string | null>(null);
   const [copiedUninstallId, setCopiedUninstallId] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState('');
@@ -113,6 +122,8 @@ export default function EndpointsSettings({
   const [results, setResults] = React.useState<Record<string, string>>({});
   const revision = React.useRef(0);
   const mounted = React.useRef(true);
+  const endpointsRef = React.useRef(endpoints);
+  endpointsRef.current = endpoints;
   React.useEffect(() => {
     mounted.current = true;
     return () => {
@@ -127,13 +138,22 @@ export default function EndpointsSettings({
   const changeDraft = (next: EndpointDraft) => {
     revision.current += 1; setDraft(next); setError(''); setResults(prev => ({ ...prev, draft: '' }));
   };
+  const mutating = saving || removingInFlight !== null || containerActionId !== null || updatingSshId !== null;
+  const selectLocation = (next: 'local' | 'remote' | 'ssh' | 'container') => {
+    if (next !== 'remote' && editing !== null) {
+      changeDraft(empty);
+      setEditing(null);
+    }
+    setLocation(next);
+  };
   const save = async () => {
-    if (saving || removingInFlight !== null) return;
-    const failure = endpointError(draft, endpoints);
+    if (mutating) return;
+    const latest = endpointsRef.current;
+    const failure = endpointError(draft, latest);
     if (failure) { setError(failure); return; }
     setSaving(true);
     setError('');
-    const result = await commit(upsertEndpoint(endpoints, draft));
+    const result = await commit(upsertEndpoint(endpointsRef.current, draft));
     if (!mounted.current) return;
     setSaving(false);
     if (!result.ok) {
@@ -146,10 +166,10 @@ export default function EndpointsSettings({
     setRemoveError('');
   };
   const performRemove = async (endpoint: PiEndpoint) => {
-    if (removingInFlight !== null || saving) return;
-    setRemovingInFlight(endpoint.id);
+    if (mutating) return;
+    setRemovingInFlight({ id: endpoint.id });
     setRemoveError('');
-    const { promise } = confirmRemoveEndpoint(endpoints, endpoint.id, onChange, onRefreshInstances);
+    const { promise } = confirmRemoveEndpoint(endpointsRef.current, endpoint.id, onChange, onRefreshInstances);
     const result: CommitEndpointsResult = promise
       ? await promise
       : { ok: false, error: 'built-in connections stay managed by Ember' };
@@ -186,15 +206,85 @@ export default function EndpointsSettings({
     } finally { setTesting(null); }
   };
   const canSsh = desktop && typeof window.ember?.setupSshKiln === 'function';
+  const canContainer =
+    desktop &&
+    window.ember?.capabilities?.containerManagement === true &&
+    typeof window.ember?.createContainerKiln === 'function';
+  const containerRuntimeLabel = (runtime: ContainerRuntimeKind): string => {
+    if (runtime === 'apple-container') return 'Apple container';
+    if (runtime === 'wsl-podman') return 'Podman (WSL2)';
+    if (runtime === 'podman') return 'Podman';
+    return 'Docker';
+  };
+  const handleContainerCreated = (endpoint: PiEndpoint, message: string) => {
+    onRefreshInstances?.();
+    if (mounted.current) {
+      setResults((prev) => ({ ...prev, [endpoint.id]: message }));
+    }
+  };
+  const runContainerAction = async (endpoint: PiEndpoint, action: ContainerActionKind) => {
+    if (!window.ember?.containerKilnAction || mutating) return;
+    setContainerActionId(`${endpoint.id}:${action}`);
+    try {
+      const res = await window.ember.containerKilnAction(endpoint.id, action);
+      if (!mounted.current) return;
+      setResults((prev) => ({ ...prev, [endpoint.id]: res.message }));
+      if (res.ok) {
+        onRefreshInstances?.();
+      }
+    } catch {
+      if (mounted.current) {
+        setResults((prev) => ({
+          ...prev,
+          [endpoint.id]: `Ember couldn’t ${action} ${endpoint.label}. Check your container runtime and try again.`,
+        }));
+      }
+    } finally {
+      if (mounted.current) setContainerActionId(null);
+    }
+  };
+  const performContainerRemove = async (endpoint: PiEndpoint, mode: RemoveContainerMode) => {
+    if (!window.ember?.removeContainerKiln || mutating) return;
+    setRemovingInFlight({ id: endpoint.id, mode });
+    setRemoveError('');
+    try {
+      const res = await window.ember.removeContainerKiln(endpoint.id, mode);
+      if (!mounted.current) return;
+      if (!res.ok) {
+        setRemoveError(res.message);
+        return;
+      }
+      setRemoving(null);
+      setRemoveError('');
+      setError('');
+      setResults((prev) => {
+        if (!(endpoint.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[endpoint.id];
+        return next;
+      });
+      if (editing === endpoint.id) {
+        changeDraft(empty);
+        setEditing(null);
+      }
+      onRefreshInstances?.();
+    } catch {
+      if (mounted.current) {
+        setRemoveError(`Ember couldn’t remove ${endpoint.label}. Try again or remove it from your container runtime.`);
+      }
+    } finally {
+      if (mounted.current) setRemovingInFlight(null);
+    }
+  };
   const handleSshConnected = async (endpoint: PiEndpoint, message: string) => {
-    const next = upsertEndpoint(endpoints, endpoint);
+    const next = upsertEndpoint(endpointsRef.current, endpoint);
     await commit(next);
     if (mounted.current) {
       setResults((prev) => ({ ...prev, [endpoint.id]: message }));
     }
   };
   const updateSshEndpoint = async (endpoint: PiEndpoint) => {
-    if (!endpoint.ssh || !window.ember?.setupSshKiln || updatingSshId !== null) return;
+    if (!endpoint.ssh || !window.ember?.setupSshKiln || mutating) return;
     setUpdatingSshId(endpoint.id);
     try {
       const result = await window.ember.setupSshKiln({
@@ -232,16 +322,21 @@ export default function EndpointsSettings({
     <section aria-label="Add connection" className="flex flex-col gap-3">
       <h3 className="text-sm font-medium">Add computer or container</h3>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Where is Kiln running?">
-        <Button size="sm" variant={location === 'local' ? 'secondary' : 'outline'} aria-pressed={location === 'local'} onClick={() => setLocation('local')}>On this computer</Button>
-        <Button size="sm" variant={location === 'remote' ? 'secondary' : 'outline'} aria-pressed={location === 'remote'} onClick={() => setLocation('remote')}>On another computer or container</Button>
+        <Button size="sm" variant={location === 'local' ? 'secondary' : 'outline'} aria-pressed={location === 'local'} onClick={() => selectLocation('local')}>On this computer</Button>
+        <Button size="sm" variant={location === 'remote' ? 'secondary' : 'outline'} aria-pressed={location === 'remote'} onClick={() => selectLocation('remote')}>On another computer or container</Button>
         {canSsh ? (
-          <Button size="sm" variant={location === 'ssh' ? 'secondary' : 'outline'} aria-pressed={location === 'ssh'} onClick={() => setLocation('ssh')}>Over SSH</Button>
+          <Button size="sm" variant={location === 'ssh' ? 'secondary' : 'outline'} aria-pressed={location === 'ssh'} onClick={() => selectLocation('ssh')}>Over SSH</Button>
+        ) : null}
+        {canContainer ? (
+          <Button size="sm" variant={location === 'container' ? 'secondary' : 'outline'} aria-pressed={location === 'container'} onClick={() => selectLocation('container')}>Create a container</Button>
         ) : null}
       </div>
       {location === 'local' ? <>
         <p className="text-xs text-muted-foreground">Ember includes a local Kiln. No network setup is needed. It starts with Ember and stops when you quit Ember, not when you close its window on macOS.</p>
-        <details className="text-xs"><summary className="cursor-pointer py-2">Connect a separate local Kiln</summary><p className="mb-2 text-muted-foreground">A Tinder-managed Kiln has its own lifetime. Use its local URL and bearer token; quitting Ember leaves it running.</p><Button size="sm" variant="outline" onClick={() => { setEditing(null); changeDraft({ ...empty, url: 'http://127.0.0.1:3003' }); setLocation('remote'); }}>Enter local connection details</Button></details>
-      </> : location === 'ssh' ? (
+        <details className="text-xs"><summary className="cursor-pointer py-2">Connect a separate local Kiln</summary><p className="mb-2 text-muted-foreground">A Tinder-managed Kiln has its own lifetime. Use its local URL and bearer token; quitting Ember leaves it running.</p><Button size="sm" variant="outline" onClick={() => { setEditing(null); changeDraft({ ...empty, url: 'http://127.0.0.1:3003' }); selectLocation('remote'); }}>Enter local connection details</Button></details>
+      </> : location === 'container' && canContainer ? (
+        <ContainerEndpointSetup existingLabels={endpoints.map((ep) => ep.label)} onCreated={handleContainerCreated} />
+      ) : location === 'ssh' && canSsh ? (
         <SshEndpointSetup
           onConnected={handleSshConnected}
           dismissedHosts={dismissedSshHosts}
@@ -257,7 +352,7 @@ export default function EndpointsSettings({
         {!desktop ? <p className="text-xs">Open Ember on the desktop to add, edit or test connections. This browser cannot read or change their credentials.</p> : <>
           {editing && <p className="text-xs font-medium">Editing connection</p>}
           <EndpointForm draft={draft} onChange={changeDraft} />
-          <div className="flex gap-2"><Button size="sm" variant="outline" disabled={testing !== null || saving || removingInFlight !== null} onClick={() => void test(draft, 'draft')}>{testing === 'draft' ? 'Testing connection…' : 'Test connection'}</Button><Button size="sm" disabled={saving || removingInFlight !== null} onClick={() => void save()}>{saving ? (editing ? 'Saving connection…' : 'Adding connection…') : (editing ? 'Save connection' : 'Add connection')}</Button>{editing && <Button size="sm" variant="ghost" disabled={saving || removingInFlight !== null} onClick={() => { changeDraft(empty); setEditing(null); }}>Cancel edit</Button>}</div>
+          <div className="flex gap-2"><Button size="sm" variant="outline" disabled={testing !== null || mutating} onClick={() => void test(draft, 'draft')}>{testing === 'draft' ? 'Testing connection…' : 'Test connection'}</Button><Button size="sm" disabled={mutating} onClick={() => void save()}>{saving ? (editing ? 'Saving connection…' : 'Adding connection…') : (editing ? 'Save connection' : 'Add connection')}</Button>{editing && <Button size="sm" variant="ghost" disabled={mutating} onClick={() => { changeDraft(empty); setEditing(null); }}>Cancel edit</Button>}</div>
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
           {results.draft && <p role="status" className="text-xs">{results.draft}</p>}
         </>}
@@ -268,22 +363,50 @@ export default function EndpointsSettings({
       {endpoints.map(endpoint => {
         const instance = instances.find(i => i.id === endpoint.id);
         const updateOlder = Boolean(endpoint.ssh && canSsh && instance && kilnUpdateState(instance) === 'older');
+        const containerUpdateOlder = Boolean(endpoint.container && canContainer && instance && kilnUpdateState(instance) === 'older');
+        const restarting = containerActionId === `${endpoint.id}:restart`;
+        const showStop = instance?.status === 'ready' || instance?.status === 'unsupported' || containerActionId === `${endpoint.id}:stop`;
         return <div data-endpoint={endpoint.id} key={endpoint.id} className="rounded-lg border p-3 text-xs">
         <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{endpoint.label}</span><span className="text-muted-foreground">{({ ready: 'Connected', checking: 'Checking connection', unreachable: 'Not answering', unsupported: 'Needs a compatible Kiln' })[instance?.status ?? 'checking']}</span>
           {desktop && <>
-            <Button size="xs" variant="ghost" disabled={testing !== null} onClick={() => void test(endpoint, endpoint.id)}>{testing === endpoint.id ? 'Testing…' : 'Test'}</Button>
+            <Button size="xs" variant="ghost" disabled={testing !== null || mutating} onClick={() => void test(endpoint, endpoint.id)}>{testing === endpoint.id ? 'Testing…' : 'Test'}</Button>
+            {endpoint.container && canContainer ? (
+              <>
+                {instance?.status === 'unreachable' ? (
+                  <Button size="xs" variant="outline" aria-label={`Start ${endpoint.label}`} disabled={mutating} onClick={() => void runContainerAction(endpoint, 'start')}>
+                    <Play className="size-3" aria-hidden="true" />
+                    {containerActionId === `${endpoint.id}:start` ? 'Starting…' : 'Start'}
+                  </Button>
+                ) : showStop ? (
+                  <Button size="xs" variant="ghost" aria-label={`Stop ${endpoint.label}`} disabled={mutating} onClick={() => void runContainerAction(endpoint, 'stop')}>
+                    <Square className="size-3" aria-hidden="true" />
+                    {containerActionId === `${endpoint.id}:stop` ? 'Stopping…' : 'Stop'}
+                  </Button>
+                ) : null}
+                <Button size="xs" variant="ghost" aria-label={`Restart ${endpoint.label}`} disabled={mutating} onClick={() => void runContainerAction(endpoint, 'restart')}>
+                  <RotateCw className={restarting ? 'size-3 animate-spin' : 'size-3'} aria-hidden="true" />
+                  {restarting ? 'Restarting…' : 'Restart'}
+                </Button>
+                {containerUpdateOlder ? (
+                  <Button size="xs" variant="outline" aria-label={`Update Kiln in ${endpoint.label}`} disabled={mutating} onClick={() => void runContainerAction(endpoint, 'update')}>
+                    <ArrowUpCircle className="size-3" aria-hidden="true" />
+                    {containerActionId === `${endpoint.id}:update` ? 'Updating container…' : 'Update Kiln'}
+                  </Button>
+                ) : null}
+              </>
+            ) : null}
             {updateOlder ? (
-              <Button size="xs" variant="outline" disabled={updatingSshId !== null} onClick={() => void updateSshEndpoint(endpoint)}>
+              <Button size="xs" variant="outline" disabled={mutating} onClick={() => void updateSshEndpoint(endpoint)}>
                 <ArrowUpCircle className="size-3" aria-hidden="true" />
                 {updatingSshId === endpoint.id ? 'Updating via SSH…' : 'Update via SSH'}
               </Button>
             ) : null}
-            <Button size="xs" variant="ghost" disabled={saving || removingInFlight !== null} onClick={() => { setRemoving(null); setRemoveError(''); changeDraft(endpoint); setEditing(endpoint.id); setLocation('remote'); }}>Edit {endpoint.label}</Button>
+            <Button size="xs" variant="ghost" disabled={mutating} onClick={() => { setRemoving(null); setRemoveError(''); changeDraft(endpoint); setEditing(endpoint.id); setLocation('remote'); }}>Edit {endpoint.label}</Button>
             {canRemoveEndpoint(endpoint) && (
               <Button
                 size="xs"
                 variant="ghost"
-                disabled={saving || removingInFlight !== null}
+                disabled={mutating}
                 onClick={() => {
                   setRemoving(endpoint.id);
                   setRemoveError('');
@@ -299,18 +422,28 @@ export default function EndpointsSettings({
           </>}
         </div>
         <p className="mt-1 break-all text-muted-foreground">
-          {endpoint.ssh
-            ? `via SSH (${endpoint.ssh.target} · ${endpoint.ssh.lifetime === 'ephemeral' ? 'This session only' : 'Background service'}) · ${endpoint.url}`
-            : endpoint.url}
+          {endpoint.container
+            ? `${containerRuntimeLabel(endpoint.container.runtime)} (${endpoint.container.containerName} · ${endpoint.container.preset === 'minimal' ? 'Minimal' : 'Developer'} · ${endpoint.container.workspaceHostPath ? `${endpoint.container.workspaceHostPath}${endpoint.container.workspaceReadOnly ? ' (read-only)' : ''}` : 'Isolated workspace'}) · ${endpoint.url}`
+            : endpoint.ssh
+              ? `via SSH (${endpoint.ssh.target} · ${endpoint.ssh.lifetime === 'ephemeral' ? 'This session only' : 'Background service'}) · ${endpoint.url}`
+              : endpoint.url}
         </p>
         {results[endpoint.id] && <p className="mt-2" role="status">{results[endpoint.id]}</p>}
         {desktop && canRemoveEndpoint(endpoint) && removing === endpoint.id ? (
           <div className="mt-2 space-y-2 border-t pt-2" role="group" aria-label={`Remove ${endpoint.label}`}>
             <p className="text-muted-foreground">
-              Remove {endpoint.label} and its saved credentials from this Ember?{' '}
-              {endpoint.ssh?.lifetime === 'ephemeral'
-                ? `Its session-only SSH tunnel will close; conversations remain on ${endpoint.ssh.target}.`
-                : `${endpoint.label} keeps running, and its conversations stay on that host.`}
+              {endpoint.container && canContainer ? (
+                <>
+                  Choose how to remove {endpoint.label} from Ember. Disconnect only leaves the container running. Remove container (keep data) stops and removes the container while keeping its data volume. Remove container &amp; delete data stops the container and permanently deletes its conversations and volumes.
+                </>
+              ) : (
+                <>
+                  Remove {endpoint.label} and its saved credentials from this Ember?{' '}
+                  {endpoint.ssh?.lifetime === 'ephemeral'
+                    ? `Its session-only SSH tunnel will close; conversations remain on ${endpoint.ssh.target}.`
+                    : `${endpoint.label} keeps running, and its conversations stay on that host.`}
+                </>
+              )}
             </p>
             {endpoint.ssh?.lifetime === 'service' ? (
               <div className="space-y-1 rounded bg-muted/40 p-2">
@@ -337,18 +470,53 @@ export default function EndpointsSettings({
             ) : null}
             {removeError ? <p role="alert" className="text-destructive">{removeError}</p> : null}
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="xs"
-                variant="destructive"
-                disabled={removingInFlight !== null}
-                onClick={() => void performRemove(endpoint)}
-              >
-                {removingInFlight === endpoint.id ? 'Removing…' : 'Confirm remove'}
-              </Button>
+              {endpoint.container && canContainer ? (
+                <>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={mutating}
+                    onClick={() => void performContainerRemove(endpoint, 'disconnect-only')}
+                  >
+                    {removingInFlight?.id === endpoint.id && removingInFlight.mode === 'disconnect-only'
+                      ? 'Disconnecting…'
+                      : 'Disconnect only'}
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    disabled={mutating}
+                    onClick={() => void performContainerRemove(endpoint, 'remove-container')}
+                  >
+                    {removingInFlight?.id === endpoint.id && removingInFlight.mode === 'remove-container'
+                      ? 'Removing…'
+                      : 'Remove container (keep data)'}
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="destructive"
+                    disabled={mutating}
+                    onClick={() => void performContainerRemove(endpoint, 'delete-all')}
+                  >
+                    {removingInFlight?.id === endpoint.id && removingInFlight.mode === 'delete-all'
+                      ? 'Deleting…'
+                      : 'Remove container & delete data'}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="xs"
+                  variant="destructive"
+                  disabled={mutating}
+                  onClick={() => void performRemove(endpoint)}
+                >
+                  {removingInFlight?.id === endpoint.id ? 'Removing…' : 'Confirm remove'}
+                </Button>
+              )}
               <Button
                 size="xs"
                 variant="ghost"
-                disabled={removingInFlight !== null}
+                disabled={mutating}
                 onClick={() => { setRemoving(null); setRemoveError(''); }}
               >
                 Cancel

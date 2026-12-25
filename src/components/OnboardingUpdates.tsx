@@ -18,7 +18,7 @@ export default function OnboardingUpdates({ consent, onChoose }: { consent?: Con
       ))}
     </div>
     <p className="leading-relaxed text-muted-foreground">
-      You can skip this step. Automatic checks stay off unless you turn them on. Change your choice or check manually in Settings → Machines/Containers.
+      You can skip this step. Automatic checks stay off unless you turn them on. Change your choice or check manually in Settings → Updates.
     </p>
   </fieldset>;
 }

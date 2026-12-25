@@ -122,6 +122,94 @@ export type SshTunnelStatus = {
   detail?: string;
 };
 
+export type ContainerRuntimeKind = 'apple-container' | 'podman' | 'wsl-podman' | 'docker';
+export type ContainerPreset = 'developer' | 'minimal';
+export type ContainerLifetime = 'persistent' | 'ember';
+
+export type ContainerCredentialPassthrough = {
+  providers?: boolean;
+  gitIdentity?: boolean;
+  ghToken?: boolean;
+};
+
+export type ContainerEndpointConfig = {
+  runtime: ContainerRuntimeKind;
+  containerName: string;
+  image: string;
+  preset: ContainerPreset;
+  hostPort: number;
+  dataVolume: string;
+  workspaceVolume?: string;
+  workspaceHostPath?: string;
+  workspaceReadOnly?: boolean;
+  cpus: number;
+  memoryMb: number;
+  lifetime: ContainerLifetime;
+  kilnVersion?: string;
+  passthrough?: ContainerCredentialPassthrough;
+};
+
+export type RuntimeProbeEntry = {
+  runtime: ContainerRuntimeKind;
+  label: string;
+  recommended: boolean;
+  installed: boolean;
+  running: boolean;
+  canStart: boolean;
+  version?: string;
+  detail: string;
+  installCommand?: string;
+  startCommand?: string;
+};
+
+export type ContainerProbeResult = {
+  platform: 'macos' | 'linux' | 'windows' | 'other';
+  arch: 'arm64' | 'x64' | 'other';
+  recommendedRuntime: ContainerRuntimeKind;
+  runtimes: RuntimeProbeEntry[];
+  readyRuntime: ContainerRuntimeKind | null;
+  startableRuntime: ContainerRuntimeKind | null;
+  availableCredentials: {
+    providers: boolean;
+    gitIdentity: boolean;
+    ghToken: boolean;
+  };
+};
+
+export type CreateContainerRequest = {
+  label: string;
+  runtime?: ContainerRuntimeKind;
+  preset?: ContainerPreset;
+  workspaceHostPath?: string;
+  workspaceReadOnly?: boolean;
+  cpus?: number;
+  memoryMb?: number;
+  lifetime?: ContainerLifetime;
+  passthrough?: ContainerCredentialPassthrough;
+};
+
+export type CreateContainerResult =
+  | {
+      ok: true;
+      endpoint: PiEndpoint;
+      message: string;
+      seededCredentials: string[];
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type ContainerActionKind = 'start' | 'stop' | 'restart' | 'update';
+
+export type ContainerActionResult = {
+  ok: boolean;
+  message: string;
+  endpoint?: PiEndpoint;
+};
+
+export type RemoveContainerMode = 'disconnect-only' | 'remove-container' | 'delete-all';
+
 export type PiEndpoint = {
   id: string;
   label: string;
@@ -139,6 +227,8 @@ export type PiEndpoint = {
   hasAccessSecret?: boolean;
   /** Present when Ember reaches this Kiln through a managed loopback SSH tunnel. */
   ssh?: SshEndpointConfig;
+  /** Present when Ember created and manages this Kiln inside a local container. */
+  container?: ContainerEndpointConfig;
 };
 
 export type KilnSharingStatus = { state: 'ready' | 'off' | 'blocked'; message: string; url?: string; enabled: boolean; canChange?: boolean; instructions?: string };
@@ -1103,6 +1193,7 @@ export type EmberBridge = {
     endpointManagement?: boolean;
     desktopUpdates?: boolean;
     sessionSharing?: boolean;
+    containerManagement?: boolean;
   };
   listInstances(refresh?: boolean): Promise<unknown>;
   getSettings(): Promise<EmberSettings>;
@@ -1167,6 +1258,13 @@ export type EmberBridge = {
   stopSessionShare?(shareId: string): Promise<boolean>;
   listSessionShares?(): Promise<SessionShareSnapshot[]>;
   onSharesUpdated?(listener: (shares: SessionShareSnapshot[]) => void): () => void;
+  /** Desktop-only local container provisioning & lifecycle (never exposed on remote browser bridges). */
+  probeContainerRuntimes?(): Promise<ContainerProbeResult>;
+  startContainerRuntime?(runtime: ContainerRuntimeKind): Promise<{ ok: boolean; message: string }>;
+  pickContainerFolder?(): Promise<string | null>;
+  createContainerKiln?(request: CreateContainerRequest): Promise<CreateContainerResult>;
+  containerKilnAction?(endpointId: string, action: ContainerActionKind): Promise<ContainerActionResult>;
+  removeContainerKiln?(endpointId: string, mode: RemoveContainerMode): Promise<{ ok: boolean; message: string }>;
 };
 
 declare global {

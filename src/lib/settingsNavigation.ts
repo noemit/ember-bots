@@ -5,6 +5,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'appearance', label: 'Appearance', description: 'Adjust colors, text sizes and chat avatars.' },
   { id: 'conversations', label: 'Conversations', description: 'Choose which chats stay in the sidebar and how unread replies work.' },
   { id: 'remote', label: 'Remote access', description: 'Open this Ember in a browser, or let another Ember connect to this Kiln.' },
+  { id: 'updates', label: 'Updates', description: 'Check for Ember desktop updates and compare Kiln versions across your machines.' },
 ] as const;
 export type SettingsSection = typeof SETTINGS_SECTIONS[number]['id'];
 export type SettingsView = SettingsSection | 'general' | 'instances';

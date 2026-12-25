@@ -11,6 +11,8 @@ import ModelPicker from './ModelPicker';
 import EndpointsSettings from './EndpointsSettings';
 import KilnSharing from './KilnSharing';
 import KilnUpdates from './KilnUpdates';
+import { kilnUpdateState } from '../lib/kilnUpdateNotice';
+import { useDesktopUpdateSnapshot } from '../hooks/useDesktopUpdateSnapshot';
 import { SETTINGS_SECTIONS, settingsSection, type SettingsView } from '../lib/settingsNavigation';
 import LocalTokenSettings from './LocalTokenSettings';
 import ProvidersSettings from './ProvidersSettings';
@@ -650,6 +652,72 @@ const ConversationsYoloDefault = ({
   );
 };
 
+export const updatesAttentionState = (
+  snapshot: import('../types').UpdateSnapshot | null | undefined,
+  instances: readonly Instance[],
+): { needsAttention: boolean; label: string } => {
+  const phase = snapshot?.phase;
+  const desktopNeedsAttention = Boolean(
+    snapshot &&
+      (phase === 'available' ||
+        phase === 'downloading' ||
+        phase === 'downloaded' ||
+        (phase === 'error' && Boolean(snapshot.version)))
+  );
+  const kilnNeedsAttention = instances.some((instance) => kilnUpdateState(instance) === 'older');
+  const label =
+    phase === 'error'
+      ? 'Update needs attention'
+      : phase === 'downloading'
+        ? 'Downloading update'
+        : phase === 'downloaded'
+          ? 'Update ready'
+          : 'Update available';
+  return { needsAttention: desktopNeedsAttention || kilnNeedsAttention, label };
+};
+
+export const UpdatesSection = ({
+  settings,
+  instances,
+  onChange,
+  onRefreshInstances,
+}: Pick<Props, 'settings' | 'instances' | 'onChange' | 'onRefreshInstances'>) => (
+  <>
+    <section className="space-y-3 rounded-lg border p-5 text-sm" aria-label="Ember updates">
+      <h3 className="font-medium">Ember desktop updates</h3>
+      {typeof window !== 'undefined' && window.ember?.capabilities?.desktopUpdates === true ? (
+        <DesktopUpdates placement="settings">
+          <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/20 px-3 py-2.5">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="font-medium">Check for Ember updates daily and notify me</span>
+              <span className="text-xs text-muted-foreground">
+                When this is on, Ember checks GitHub while the app is open. It won’t download or install an update unless you choose.
+              </span>
+            </div>
+            <Toggle
+              pressed={settings.updateCheckConsent === 'allowed'}
+              onPressedChange={enabled => onChange({ updateCheckConsent: enabled ? 'allowed' : 'declined' })}
+              variant="outline"
+              size="sm"
+              aria-label="Daily update checks"
+            >
+              {settings.updateCheckConsent === 'allowed' ? 'On' : 'Off'}
+            </Toggle>
+          </div>
+          {settings.updateCheckConsent !== 'allowed' ? (
+            <p className="text-xs text-muted-foreground">Automatic checks are off. You can check manually below.</p>
+          ) : null}
+        </DesktopUpdates>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Desktop app updates are checked from the Ember desktop app on your computer. You can still compare connected Kiln versions below.
+        </p>
+      )}
+    </section>
+    <KilnUpdates instances={instances} onRefreshInstances={onRefreshInstances} />
+  </>
+);
+
 export default function SettingsPanel({
   open,
   view,
@@ -688,6 +756,12 @@ export default function SettingsPanel({
     setRemotePassword('');
   };
 
+  const desktopUpdate = useDesktopUpdateSnapshot();
+  const { needsAttention: updatesNeedAttention, label: updatesAttentionLabel } = updatesAttentionState(
+    desktopUpdate.snapshot,
+    instances,
+  );
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent onOpenAutoFocus={() => { returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
@@ -713,8 +787,14 @@ export default function SettingsPanel({
           <aside className="settings-sidebar border-b bg-muted/20 p-3 sm:border-r sm:border-b-0 sm:p-4">
             <TabsList aria-label="Settings sections" className="settings-categories h-auto w-full items-stretch justify-start gap-1 rounded-none bg-transparent p-0">
               {SETTINGS_SECTIONS.map(section => <TabsTrigger key={section.id} value={section.id}
-                className="min-h-11 flex-none justify-start whitespace-normal rounded-md px-3 py-2 text-left text-sm data-[state=active]:bg-muted data-[state=active]:shadow-none">
-                {section.label}
+                className="min-h-11 flex-none justify-between whitespace-normal rounded-md px-3 py-2 text-left text-sm data-[state=active]:bg-muted data-[state=active]:shadow-none">
+                <span>{section.label}</span>
+                {section.id === 'updates' && updatesNeedAttention ? (
+                  <>
+                    <span className="size-2 shrink-0 rounded-full bg-highlight" aria-hidden="true" />
+                    <span className="sr-only">{updatesAttentionLabel}</span>
+                  </>
+                ) : null}
               </TabsTrigger>)}
             </TabsList>
             <p className="mt-6 hidden text-xs text-muted-foreground sm:block">Ember {appVersion ?? 'version unavailable'}</p>
@@ -785,24 +865,6 @@ export default function SettingsPanel({
                   onRefreshModels={onRefreshModels}
                 />
               </section>
-              {window.ember.capabilities?.desktopUpdates === true ? (
-                <section className="space-y-3 border-b border-border/60 pb-6" aria-label="Ember updates">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Ember updates
-                  </h3>
-                  <DesktopUpdates placement="settings">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <span className="font-medium">Check for Ember updates daily and notify me</span>
-                        <span className="text-xs text-muted-foreground">When this is on, Ember checks GitHub while the app is open. It won’t download or install an update unless you choose.</span>
-                      </div>
-                      <Toggle pressed={settings.updateCheckConsent === 'allowed'} onPressedChange={enabled => onChange({ updateCheckConsent: enabled ? 'allowed' : 'declined' })} variant="outline" size="sm" aria-label="Daily update checks">{settings.updateCheckConsent === 'allowed' ? 'On' : 'Off'}</Toggle>
-                    </div>
-                    {settings.updateCheckConsent !== 'allowed' ? <p className="text-xs text-muted-foreground">Automatic checks are off. You can check manually below.</p> : null}
-                  </DesktopUpdates>
-                </section>
-              ) : null}
-              <KilnUpdates instances={instances} onRefreshInstances={onRefreshInstances} />
             </TabsContent>
 
             <TabsContent value="appearance" className="mt-0 flex flex-col gap-5">
@@ -1132,6 +1194,15 @@ export default function SettingsPanel({
 
 
               <Button variant="link" className="self-start" onClick={() => onViewChange('providers')}>Share provider access instead →</Button>
+            </TabsContent>
+
+            <TabsContent value="updates" className="mt-0 flex flex-col gap-6">
+              <UpdatesSection
+                settings={settings}
+                instances={instances}
+                onChange={onChange}
+                onRefreshInstances={onRefreshInstances}
+              />
             </TabsContent>
 
           </div>

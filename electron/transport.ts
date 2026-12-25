@@ -306,6 +306,196 @@ export type SshEndpointConfig = {
   binaryPath?: string;
 };
 
+export type ContainerRuntimeKind = 'apple-container' | 'podman' | 'wsl-podman' | 'docker';
+export type ContainerPreset = 'developer' | 'minimal';
+export type ContainerLifetime = 'persistent' | 'ember';
+export type ContainerActionKind = 'start' | 'stop' | 'restart' | 'update';
+export type RemoveContainerMode = 'disconnect-only' | 'remove-container' | 'delete-all';
+
+export type ContainerCredentialPassthrough = {
+  providers?: boolean;
+  gitIdentity?: boolean;
+  ghToken?: boolean;
+};
+
+export type CreateContainerRequestInput = {
+  label: string;
+  runtime?: ContainerRuntimeKind;
+  preset?: ContainerPreset;
+  workspaceHostPath?: string;
+  workspaceReadOnly?: boolean;
+  cpus?: number;
+  memoryMb?: number;
+  lifetime?: ContainerLifetime;
+  passthrough?: ContainerCredentialPassthrough;
+};
+
+export const isContainerRuntimeKind = (value: unknown): value is ContainerRuntimeKind =>
+  value === 'apple-container' || value === 'podman' || value === 'wsl-podman' || value === 'docker';
+
+export const isContainerActionKind = (value: unknown): value is ContainerActionKind =>
+  value === 'start' || value === 'stop' || value === 'restart' || value === 'update';
+
+export const isRemoveContainerMode = (value: unknown): value is RemoveContainerMode =>
+  value === 'disconnect-only' || value === 'remove-container' || value === 'delete-all';
+
+const CONTAINER_NAME_RE = /^ember-kiln-[a-z0-9][a-z0-9-]{0,39}$/;
+const CONTAINER_DATA_VOLUME_RE = /^ember-kiln-[a-z0-9][a-z0-9-]{0,39}-data$/;
+const CONTAINER_WORKSPACE_VOLUME_RE = /^ember-kiln-[a-z0-9][a-z0-9-]{0,39}-workspace$/;
+const CONTAINER_IMAGE_RE = /^[a-z0-9][a-z0-9._/:@-]{0,199}$/i;
+
+export const parseContainerWorkspaceHostPath = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 500) return undefined;
+  if (trimmed.startsWith('-') || /[\r\n\0,]/.test(trimmed)) return undefined;
+  if (trimmed.startsWith('/')) {
+    return trimmed.includes(':') ? undefined : trimmed;
+  }
+  if (/^[A-Za-z]:[\\/]/.test(trimmed)) {
+    return trimmed.slice(2).includes(':') ? undefined : trimmed;
+  }
+  return undefined;
+};
+
+export const parseCreateContainerRequest = (
+  raw: unknown
+): { ok: true; request: CreateContainerRequestInput } | { ok: false; message: string } => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, message: 'Invalid container request.' };
+  }
+  const input = raw as Record<string, unknown>;
+  if (typeof input.label !== 'string') {
+    return { ok: false, message: 'Give your container a name before creating it.' };
+  }
+  const label = input.label.trim();
+  if (!label || label.length > 60 || /[\r\n\0]/.test(label)) {
+    return { ok: false, message: 'Enter a valid container name (1–60 characters).' };
+  }
+
+  let runtime: ContainerRuntimeKind | undefined;
+  if (input.runtime !== undefined) {
+    if (!isContainerRuntimeKind(input.runtime)) {
+      return { ok: false, message: 'Choose a supported container runtime.' };
+    }
+    runtime = input.runtime;
+  }
+
+  let preset: ContainerPreset | undefined;
+  if (input.preset !== undefined) {
+    if (input.preset !== 'developer' && input.preset !== 'minimal') {
+      return { ok: false, message: 'Choose a valid container preset.' };
+    }
+    preset = input.preset;
+  }
+
+  let lifetime: ContainerLifetime | undefined;
+  if (input.lifetime !== undefined) {
+    if (input.lifetime !== 'persistent' && input.lifetime !== 'ember') {
+      return { ok: false, message: 'Choose a valid container lifetime.' };
+    }
+    lifetime = input.lifetime;
+  }
+
+  let workspaceHostPath: string | undefined;
+  if (input.workspaceHostPath !== undefined && input.workspaceHostPath !== '') {
+    const parsedPath = parseContainerWorkspaceHostPath(input.workspaceHostPath);
+    if (!parsedPath) {
+      return {
+        ok: false,
+        message: 'Choose an absolute host folder path without colons, commas, or line breaks.',
+      };
+    }
+    workspaceHostPath = parsedPath;
+  }
+
+  let workspaceReadOnly: boolean | undefined;
+  if (input.workspaceReadOnly !== undefined) {
+    if (typeof input.workspaceReadOnly !== 'boolean') {
+      return { ok: false, message: 'Invalid read-only workspace option.' };
+    }
+    if (workspaceHostPath && input.workspaceReadOnly) {
+      workspaceReadOnly = true;
+    }
+  }
+
+  let cpus: number | undefined;
+  if (input.cpus !== undefined) {
+    if (typeof input.cpus !== 'number' || !Number.isInteger(input.cpus) || input.cpus < 1 || input.cpus > 32) {
+      return { ok: false, message: 'CPUs must be a whole number between 1 and 32.' };
+    }
+    cpus = input.cpus;
+  }
+
+  let memoryMb: number | undefined;
+  if (input.memoryMb !== undefined) {
+    if (
+      typeof input.memoryMb !== 'number' ||
+      !Number.isInteger(input.memoryMb) ||
+      input.memoryMb < 512 ||
+      input.memoryMb > 65_536
+    ) {
+      return { ok: false, message: 'Memory must be between 512 MB and 65536 MB.' };
+    }
+    memoryMb = input.memoryMb;
+  }
+
+  // Fail closed when passthrough is omitted or malformed: credentials are never copied implicitly.
+  let passthrough: ContainerCredentialPassthrough = {
+    providers: false,
+    gitIdentity: false,
+    ghToken: false,
+  };
+  if (input.passthrough !== undefined) {
+    if (!input.passthrough || typeof input.passthrough !== 'object' || Array.isArray(input.passthrough)) {
+      return { ok: false, message: 'Invalid credential passthrough configuration.' };
+    }
+    const rawPass = input.passthrough as Record<string, unknown>;
+    for (const key of ['providers', 'gitIdentity', 'ghToken'] as const) {
+      if (rawPass[key] !== undefined && typeof rawPass[key] !== 'boolean') {
+        return { ok: false, message: 'Invalid credential passthrough option.' };
+      }
+    }
+    passthrough = {
+      providers: rawPass.providers === true,
+      gitIdentity: rawPass.gitIdentity === true,
+      ghToken: rawPass.ghToken === true,
+    };
+  }
+
+  return {
+    ok: true,
+    request: {
+      label,
+      ...(runtime !== undefined ? { runtime } : {}),
+      ...(preset !== undefined ? { preset } : {}),
+      ...(workspaceHostPath !== undefined ? { workspaceHostPath } : {}),
+      ...(workspaceReadOnly !== undefined ? { workspaceReadOnly } : {}),
+      ...(cpus !== undefined ? { cpus } : {}),
+      ...(memoryMb !== undefined ? { memoryMb } : {}),
+      ...(lifetime !== undefined ? { lifetime } : {}),
+      passthrough,
+    },
+  };
+};
+
+export type ContainerEndpointConfig = {
+  runtime: ContainerRuntimeKind;
+  containerName: string;
+  image: string;
+  preset: ContainerPreset;
+  hostPort: number;
+  dataVolume: string;
+  workspaceVolume?: string;
+  workspaceHostPath?: string;
+  workspaceReadOnly?: boolean;
+  cpus: number;
+  memoryMb: number;
+  lifetime: ContainerLifetime;
+  kilnVersion?: string;
+  passthrough?: ContainerCredentialPassthrough;
+};
+
 export type PiEndpoint = {
   id: string;
   label: string;
@@ -315,6 +505,8 @@ export type PiEndpoint = {
   hasAccessSecret?: boolean;
   /** Present when Ember reaches this Kiln through a managed loopback SSH tunnel. */
   ssh?: SshEndpointConfig;
+  /** Present when Ember created and manages this Kiln inside a local container. */
+  container?: ContainerEndpointConfig;
 };
 
 const parseSshEndpointConfig = (raw: unknown): SshEndpointConfig | undefined => {
@@ -347,6 +539,85 @@ const parseSshEndpointConfig = (raw: unknown): SshEndpointConfig | undefined => 
     lifetime,
     ...(remoteHome ? { remoteHome } : {}),
     ...(binaryPath ? { binaryPath } : {}),
+  };
+};
+
+export const parseContainerEndpointConfig = (raw: unknown): ContainerEndpointConfig | undefined => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const entry = raw as Record<string, unknown>;
+  if (!isContainerRuntimeKind(entry.runtime)) return undefined;
+  const runtime = entry.runtime;
+  const containerName = typeof entry.containerName === 'string' ? entry.containerName.trim() : '';
+  if (!CONTAINER_NAME_RE.test(containerName)) return undefined;
+  const image = typeof entry.image === 'string' ? entry.image.trim() : '';
+  if (!image || image.startsWith('-') || !CONTAINER_IMAGE_RE.test(image)) return undefined;
+  if (
+    typeof entry.hostPort !== 'number' ||
+    !Number.isInteger(entry.hostPort) ||
+    entry.hostPort < 1024 ||
+    entry.hostPort > 65535
+  ) {
+    return undefined;
+  }
+  const hostPort = entry.hostPort;
+  const dataVolume = typeof entry.dataVolume === 'string' ? entry.dataVolume.trim() : '';
+  if (!CONTAINER_DATA_VOLUME_RE.test(dataVolume) || dataVolume !== `${containerName}-data`) {
+    return undefined;
+  }
+  const preset: ContainerPreset = entry.preset === 'minimal' ? 'minimal' : 'developer';
+  const lifetime: ContainerLifetime = entry.lifetime === 'ember' ? 'ember' : 'persistent';
+  const cpus =
+    typeof entry.cpus === 'number' && Number.isInteger(entry.cpus) && entry.cpus >= 1 && entry.cpus <= 32
+      ? entry.cpus
+      : 2;
+  const memoryMb =
+    typeof entry.memoryMb === 'number' &&
+    Number.isInteger(entry.memoryMb) &&
+    entry.memoryMb >= 512 &&
+    entry.memoryMb <= 65536
+      ? entry.memoryMb
+      : 2048;
+  const cleanOpt = (val: unknown, maxLen = 400): string | undefined => {
+    if (typeof val !== 'string') return undefined;
+    const trimmed = val.trim();
+    if (!trimmed || trimmed.length > maxLen || /[\r\n\0]/.test(trimmed)) return undefined;
+    return trimmed;
+  };
+  const workspaceHostPath = parseContainerWorkspaceHostPath(entry.workspaceHostPath);
+  const rawWorkspaceVolume = typeof entry.workspaceVolume === 'string' ? entry.workspaceVolume.trim() : '';
+  const workspaceVolume =
+    !workspaceHostPath && CONTAINER_WORKSPACE_VOLUME_RE.test(rawWorkspaceVolume)
+      ? rawWorkspaceVolume
+      : undefined;
+  const kilnVersion = cleanOpt(entry.kilnVersion, 80);
+  const rawPass =
+    entry.passthrough && typeof entry.passthrough === 'object' && !Array.isArray(entry.passthrough)
+      ? (entry.passthrough as Record<string, unknown>)
+      : null;
+  const parsedPassthrough: ContainerCredentialPassthrough | undefined = rawPass
+    ? {
+        ...(typeof rawPass.providers === 'boolean' ? { providers: rawPass.providers } : {}),
+        ...(typeof rawPass.gitIdentity === 'boolean' ? { gitIdentity: rawPass.gitIdentity } : {}),
+        ...(typeof rawPass.ghToken === 'boolean' ? { ghToken: rawPass.ghToken } : {}),
+      }
+    : undefined;
+  const passthrough =
+    parsedPassthrough && Object.keys(parsedPassthrough).length > 0 ? parsedPassthrough : undefined;
+  return {
+    runtime,
+    containerName,
+    image,
+    preset,
+    hostPort,
+    dataVolume,
+    ...(workspaceVolume ? { workspaceVolume } : {}),
+    ...(workspaceHostPath ? { workspaceHostPath } : {}),
+    ...(workspaceHostPath && entry.workspaceReadOnly === true ? { workspaceReadOnly: true } : {}),
+    cpus,
+    memoryMb,
+    lifetime,
+    ...(kilnVersion ? { kilnVersion } : {}),
+    ...(passthrough ? { passthrough } : {}),
   };
 };
 
@@ -386,6 +657,7 @@ export const parsePiEndpoints = (value: unknown, limit = 20): PiEndpoint[] => {
       !/[\r\n]/.test(rawAccess.clientId + rawAccess.clientSecret)
       ? { clientId: rawAccess.clientId, clientSecret: rawAccess.clientSecret } : undefined;
     const ssh = parseSshEndpointConfig(raw.ssh);
+    const container = parseContainerEndpointConfig(raw.container);
     out.push({
       id,
       label,
@@ -394,6 +666,7 @@ export const parsePiEndpoints = (value: unknown, limit = 20): PiEndpoint[] => {
       ...(access ? { access } : {}),
       ...((raw.hasAccessSecret === true || (raw.access !== undefined && !access)) ? { hasAccessSecret: true } : {}),
       ...(ssh ? { ssh } : {}),
+      ...(container ? { container } : {}),
     });
     if (out.length >= limit) break;
   }
@@ -1048,7 +1321,7 @@ export type RemoteAccessState = {
  * and turned a shared 8-character secret into permanent full authority over every Hearth. The
  * remote surface gets the shape of an endpoint and whether a token exists, never the token.
  */
-export const redactRemoteSettings = <T extends { piEndpoints?: Array<{ id: string; label: string; url: string; token: string; ssh?: SshEndpointConfig }>; composerDrafts?: unknown; composerDraftChanges?: unknown; automaticUpdateChecks?: unknown; updateCheckConsent?: unknown; shareRelayUrl?: unknown }>(
+export const redactRemoteSettings = <T extends { piEndpoints?: Array<{ id: string; label: string; url: string; token: string; ssh?: SshEndpointConfig; container?: ContainerEndpointConfig }>; composerDrafts?: unknown; composerDraftChanges?: unknown; automaticUpdateChecks?: unknown; updateCheckConsent?: unknown; shareRelayUrl?: unknown }>(
   settings: T
 ): Omit<T, 'piEndpoints' | 'composerDrafts' | 'composerDraftChanges' | 'automaticUpdateChecks' | 'updateCheckConsent' | 'shareRelayUrl'> & {
   piEndpoints: Array<{ id: string; label: string; url: string; token: string; hasToken: boolean; ssh?: SshEndpointConfig }>;

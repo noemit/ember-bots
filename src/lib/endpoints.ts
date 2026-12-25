@@ -27,6 +27,7 @@ export type EndpointDraft = {
   hasAccessSecret?: boolean;
   access?: { clientId: string; clientSecret: string };
   ssh?: PiEndpoint['ssh'];
+  container?: PiEndpoint['container'];
 };
 
 const slug = (value: string): string =>
@@ -112,6 +113,7 @@ export const upsertEndpoint = (
         }
       : {}),
     ...(draft.ssh ? { ssh: draft.ssh } : {}),
+    ...(draft.container ? { container: draft.container } : {}),
   };
   const index = endpoints.findIndex((endpoint) => endpoint.id === id);
   if (index === -1) return [...endpoints, next];

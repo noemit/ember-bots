@@ -38,6 +38,7 @@ type Props = {
   onRefresh: () => void;
   onOpenSettings: () => void;
   onOpenInstanceSettings: () => void;
+  onOpenUpdateSettings?: () => void;
 
   /** Back to the workspace (rail + columns); opens the most recent session if none is open. */
   onShowSessions: () => void;
@@ -141,6 +142,7 @@ export default function InstanceBar({
   onRefresh,
   onOpenSettings,
   onOpenInstanceSettings,
+  onOpenUpdateSettings,
   onShowSessions,
   onShowUsage,
   usageActive,
@@ -305,7 +307,7 @@ export default function InstanceBar({
               <DropdownMenuLabel className="text-[11px] text-muted-foreground">
                 Connected instances show their sessions; untick one to hide it. Forget removes one
                 you no longer have, whether or not it still answers.
-                {updateNotice ? ' For update steps, see Kiln updates in Instance settings.' : ''}
+                {updateNotice ? ' For update steps, see Kiln updates in Settings → Updates.' : ''}
               </DropdownMenuLabel>
               {instances.map((instance) => {
                 const row = instanceMenuState(instance, hidden);
@@ -342,7 +344,7 @@ export default function InstanceBar({
                             type="button"
                             onClick={(event) => {
                               event.stopPropagation();
-                              onOpenInstanceSettings();
+                              (onOpenUpdateSettings ?? onOpenInstanceSettings)();
                             }}
                             className="flex items-center gap-1 self-start text-[11px] font-medium text-highlight hover:underline"
                           >
