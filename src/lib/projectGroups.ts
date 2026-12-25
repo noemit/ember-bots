@@ -85,6 +85,48 @@ export const buildRailEntries = (
   return entries;
 };
 
+export type VisibleRailFilter = {
+  /** Known instance ids (keeps removed endpoints out). Omit to accept all instances. */
+  knownInstanceIds?: ReadonlySet<string>;
+  /** Instance ids hidden via the Instances menu. */
+  hiddenInstanceIds?: ReadonlySet<string>;
+  /** Snoozed session keys (tucked in the Snoozed section, not in the main rail). */
+  snoozedKeys?: ReadonlySet<string>;
+  /** Recency window in hours; 0 means all time. */
+  sessionWindowHours: number;
+  /** Reference epoch ms for the recency cutoff (defaults to Date.now()). */
+  now?: number;
+};
+
+/**
+ * Filter a raw per-instance session map down to the sessions actually visible in the main rail
+ * right now (excluding archived rows, crew workers, hidden/removed instances, snoozed sessions,
+ * and sessions older than `sessionWindowHours`). Keeps `archivedKeys` so `nextSessionAfterArchive`
+ * can still find the hidden session's rail position before rotating forward.
+ */
+export const visibleRailSessionsForArchive = (
+  sessionsByInstance: Readonly<Record<string, readonly Session[]>>,
+  filter: VisibleRailFilter,
+  archivedKeys: ReadonlySet<string> = new Set()
+): Session[] => {
+  const now = filter.now ?? Date.now();
+  const cutoff = filter.sessionWindowHours > 0 ? now - filter.sessionWindowHours * 3_600_000 : 0;
+  return Object.entries(sessionsByInstance)
+    .filter(
+      ([instanceId]) =>
+        (!filter.knownInstanceIds || filter.knownInstanceIds.has(instanceId)) &&
+        !filter.hiddenInstanceIds?.has(instanceId)
+    )
+    .flatMap(([, list]) => list)
+    .filter((session) => {
+      if (session.archived || isWorker(session)) return false;
+      const key = sessionKey(session);
+      if (archivedKeys.has(key)) return true;
+      if (filter.snoozedKeys?.has(key)) return false;
+      return !cutoff || (session.updated ?? 0) >= cutoff;
+    });
+};
+
 /**
  * The session to show after archiving one: "next, please" rather than an exit to Home.
  *

@@ -12,6 +12,7 @@ import {
   type ConversationHandle,
   type Cursor,
   type EntryId,
+  type PromptInput,
   type ToolExecutionApi,
   type ToolExecutionResult,
   type Tx,
@@ -570,7 +571,7 @@ export const rearmWorker = async (
  */
 export const submitCrewMessage = async (
   api: ToolExecutionApi, handle: ConversationHandle, key: string, entry: CrewEntry,
-  message: string, followUp: boolean, context: Context, expectedTask?: string
+  message: string, followUp: boolean, context: Context, expectedTask?: string, subscribe = false
 ): Promise<boolean> => {
   const requestId = crewMessageRequestId(api.conversationId, key, entry.spawnedAt, api.taskId);
   return api.commit(async (tx) => {
@@ -586,6 +587,10 @@ export const submitCrewMessage = async (
     const wasBusy = liveBefore.run !== undefined;
     const wasFailed = Boolean(liveBefore.runFailure);
     await rearmWorker(tx, owner.conversationId, owner.key, entry.conversationId, Date.now());
+    if (subscribe && current.delivery === "thread") {
+      current.resumeTask = threadTask(current);
+      current.continuationId = api.conversationId;
+    }
     const direction = current.taskLifecycle === "explicit" ? message + "\n\nTask assignment version: " + threadTask(current) + ". Complete or report only this version; use session status without a name to review it." : message;
     const submissionId = await handle.admit(tx, { type: "input", content: direction,
       whenBusy: followUp ? "followUp" : "steer", requestId });
@@ -651,9 +656,15 @@ export const contextAdvisoryIsCurrent = async (tx: Tx, entry: CrewEntry): Promis
 
 export const crewEntryText = (key: string, entry: CrewEntry): string => {
   const header = `${key} (${entry.kind}/${explicitSettled(entry) ? entry.completion?.outcome ?? "done" : entry.state}): ${entry.title}`;
-  if (entry.report) return `${header}\n${entry.report.text.slice(0, REPORT_CAP)}\n` +
-    `Result: ${entry.report.requestId}; task: ${threadTask(entry)}; evidence: [${entry.title.replace(/[\[\]]/g, '')}](/threads/${entry.conversationId})` +
-    (entry.report.entryId === undefined ? '' : ` (entry ${entry.report.entryId})`);
+  if (entry.report) {
+    const retrievalStatus = resultRetrieved(entry)
+      ? "previously retrieved"
+      : "UNREAD (unverified worker claim — verify live URLs/checks yourself before reporting as fact)";
+    return `${header}\n${entry.report.text.slice(0, REPORT_CAP)}\n` +
+      `Status: ${retrievalStatus}\n` +
+      `Result: ${entry.report.requestId}; task: ${threadTask(entry)}; evidence: [${entry.title.replace(/[\[\]]/g, '')}](/threads/${entry.conversationId})` +
+      (entry.report.entryId === undefined ? '' : ` (entry ${entry.report.entryId})`);
+  }
   // A silent success — `delivery: "on-failure"` and the worker succeeded. The leader asked not to be
   // interrupted by it, but it asked; say so plainly rather than leaving it looking unanswered.
   if (entry.silentReport) return `${header}\n${entry.silentReport.text.slice(0, REPORT_CAP)}`;
@@ -673,7 +684,14 @@ export const crewReportText = (
 ): string => {
   const entries = Object.entries(items)
     .filter(([, entry]) => generation === undefined || entry.generation === generation)
-    .sort((a, b) => b[1].spawnedAt - a[1].spawnedAt);
+    .sort((a, b) => {
+      const aUnread = a[1].report !== undefined && !resultRetrieved(a[1]) ? 1 : 0;
+      const bUnread = b[1].report !== undefined && !resultRetrieved(b[1]) ? 1 : 0;
+      if (bUnread !== aUnread) return bUnread - aUnread;
+      const aTime = a[1].report?.at ?? a[1].taskAt ?? a[1].spawnedAt;
+      const bTime = b[1].report?.at ?? b[1].taskAt ?? b[1].spawnedAt;
+      return bTime - aTime || b[1].spawnedAt - a[1].spawnedAt;
+    });
   if (entries.length === 0) return "No crew.";
   return entries.map(([key, entry]) => crewEntryText(key, entry)).join("\n\n");
 };
@@ -754,6 +772,7 @@ export const SessionTool = defineTool({
     ),
     since: opt(str({ description: "read: newest entry id already seen; return only newer evidence, oldest first. Combine next cursor to finish a delta." })),
     cursor: opt(str({ description: "read: opaque next cursor returned by the previous page; omit for the newest page." })),
+    unread: opt(bool({ description: "results: true returns only unread thread outcomes that have not been retrieved yet." })),
     message: opt(str({ description: "message/reopen: direction to send. reopen requires a correction (up to 16,000 characters), not unrelated work." })),
     followUp: opt(
       bool({
@@ -765,7 +784,7 @@ export const SessionTool = defineTool({
   // a requestId, so a crash rerun reuses the entry (or reacquires the same submission).
   replay: "safe",
   execute: async (args, api: ToolExecutionApi, context: Context): Promise<ToolExecutionResult> => {
-    const { action, name, brief, kind, role, title, cwd, model, message, followUp, report, cursor, since } = args;
+    const { action, name, brief, kind, role, title, cwd, model, message, followUp, report, cursor, since, unread } = args;
     const reply = (text: string, conversationId?: ConversationId): ToolExecutionResult => ({
       output: [{ type: "text" as const, text }],
       // A UI can attach to the spawned session through the call's details (like the examples).
@@ -893,17 +912,42 @@ export const SessionTool = defineTool({
     if (action === "results") {
       const target = name === undefined ? undefined : findCrewTarget(state.items, name);
       if (name !== undefined && !target) return reply(`No thread named ${name}. Use list to see your threads.`);
-      const allItems = target ? { [target.key]: target.entry } : state.items;
-      const items = Object.fromEntries(Object.entries(allItems).slice(-3));
+      const candidateEntries = target
+        ? [[target.key, target.entry] as const]
+        : Object.entries(state.items).filter(([, entry]) =>
+            unread === true ? entry.report !== undefined && !resultRetrieved(entry) : true
+          );
+      if (unread === true && candidateEntries.length === 0) {
+        return reply("No unread thread outcomes.");
+      }
+      const sorted = [...candidateEntries].sort((a, b) => {
+        const aUnread = a[1].report !== undefined && !resultRetrieved(a[1]) ? 1 : 0;
+        const bUnread = b[1].report !== undefined && !resultRetrieved(b[1]) ? 1 : 0;
+        if (bUnread !== aUnread) return bUnread - aUnread;
+        const aTime = a[1].report?.at ?? a[1].taskAt ?? a[1].spawnedAt;
+        const bTime = b[1].report?.at ?? b[1].taskAt ?? b[1].spawnedAt;
+        return bTime - aTime || b[1].spawnedAt - a[1].spawnedAt;
+      });
+      const selectedEntries = target ? sorted : sorted.slice(0, 5);
+      const items = Object.fromEntries(selectedEntries);
+      // Format BEFORE marking retrieved so freshly read outcomes clearly show UNREAD (unverified).
+      const formatted = crewReportText(items);
       const versions = new Map(Object.entries(items).flatMap(([key, entry]) =>
         entry.report ? [[key, entry.report.requestId] as const] : []));
-      await api.commit(async (tx) => {
-        for (const [key, version] of versions) {
-          const owner = items[key].taskOwner ?? { conversationId: spawner, key };
-          recordRetrieved(await tx.doc(SessionsDoc, owner.conversationId), new Map([[owner.key, version]]));
-        }
-      }, context);
-      return reply(crewReportText(items) + (Object.keys(allItems).length > 3 ? "\nMore threads available. Use list, then results with a name for another outcome." : ""));
+      if (versions.size > 0) {
+        await api.commit(async (tx) => {
+          for (const [key, version] of versions) {
+            const owner = items[key].taskOwner ?? { conversationId: spawner, key };
+            recordRetrieved(await tx.doc(SessionsDoc, owner.conversationId), new Map([[owner.key, version]]));
+          }
+        }, context);
+      }
+      return reply(
+        formatted +
+          (!target && sorted.length > 5
+            ? "\nMore threads available. Use list, then results with a name for another outcome."
+            : "")
+      );
     }
 
     if (action === "wait" && Object.values(state.items).some((entry) => entry.delivery === "thread")) {
@@ -1017,9 +1061,17 @@ export const SessionTool = defineTool({
       if (args.task !== undefined && args.task !== threadTask(found!)) return reply("Kiln found a newer assignment. Read status before reopening it.");
       const handle = await api.conversation(found!.conversationId, context);
       if (!handle) return reply("Kiln cannot find that worker. Use list to choose an available task.");
-      const admitted = await submitCrewMessage(api, handle, target!.key, found!, message, Boolean(followUp), context, args.task ?? threadTask(found!));
-      return reply(admitted ? "Kiln reopened the task with your direction. The prior result remains in its history." :
-        "Kiln did not assign the direction again: this call was already handled or the assignment changed. Use status to review the current task.");
+      const admitted = await submitCrewMessage(api, handle, target!.key, found!, message, Boolean(followUp), context, args.task ?? threadTask(found!), true);
+      if (!admitted) {
+        return reply("Kiln did not assign the direction again: this call was already handled or the assignment changed. Use status to review the current task.");
+      }
+      const owner = found!.taskOwner ?? { conversationId: spawner, key: target!.key };
+      const updated = (await api.snapshot(SessionsDoc, owner.conversationId, context))?.items[owner.key];
+      const nextTask = updated ? threadTask(updated) : threadTask(found!);
+      return reply(
+        `Kiln reopened the task (new task version ${nextTask}) with your direction and registered your completion wake. ` +
+          `The prior result remains in its history; call session results("${target!.key}") once the new task finishes.`
+      );
     }
 
     if (action === "status") {
@@ -1077,7 +1129,7 @@ export const SessionTool = defineTool({
       const key = target?.key ?? name;
       const handle = await api.conversation(entry.conversationId, context);
       if (!handle) return reply(`Session ${name} is gone.`, entry.conversationId);
-      await submitCrewMessage(api, handle, key, entry, message, followUp === true, context);
+      await submitCrewMessage(api, handle, key, entry, message, followUp === true, context, undefined, entry.delivery === "thread");
       return reply(`${followUp === true ? "Queued for" : "Sent to"} ${name}.`, entry.conversationId);
     }
 
@@ -1316,7 +1368,20 @@ export const SessionTool = defineTool({
         briefRequestId,
         // Recorded on the entry, not read from the call later: the supervisor judges a report many
         // ticks after this tool returned, and `rearmWorker` (a follow-up) must keep the same policy.
-        ...(spawnKind === "worker" ? { delivery: report ?? "thread", ...((report ?? "thread") === "thread" ? { taskLifecycle: "explicit" as const } : {}) } : {}),
+        // Auto-subscribe the spawner on thread workers so a completed helper wakes its coordinator
+        // even if the coordinator replied to the human without calling `wait`.
+        ...(spawnKind === "worker"
+          ? {
+              delivery: report ?? "thread",
+              ...((report ?? "thread") === "thread"
+                ? {
+                    taskLifecycle: "explicit" as const,
+                    resumeTask: `${conversation.id}:${spawnedAt}`,
+                    continuationId: spawner,
+                  }
+                : {}),
+            }
+          : {}),
       };
       if (spawnKind === "worker" && supervisor !== spawner) {
         const membership = await tx.doc(SessionsDoc, supervisor);
@@ -1399,5 +1464,72 @@ const crewSection = section(
   { tag: false }
 );
 
+/**
+ * Format actionable delegated threads (unread outcomes and running workers) for injection into
+ * the coordinator's prompt on each turn. Returns `undefined` when nothing is active or unread so
+ * normal chats incur zero extra tokens or prompt-cache churn.
+ */
+export const formatActiveThreadsPrompt = (
+  items: Readonly<Record<string, CrewEntry>>,
+  leaderId: ConversationId
+): string | undefined => {
+  const unreadLines: string[] = [];
+  const runningLines: string[] = [];
+
+  const entries = Object.entries(items).sort((a, b) => {
+    const aTime = a[1].report?.at ?? a[1].taskAt ?? a[1].spawnedAt;
+    const bTime = b[1].report?.at ?? b[1].taskAt ?? b[1].spawnedAt;
+    return bTime - aTime;
+  });
+
+  for (const [key, entry] of entries) {
+    if (entry.kind !== "worker" || entry.delivery !== "thread") continue;
+    const task = threadTask(entry);
+    if (entry.report && !resultRetrieved(entry)) {
+      const outcomeLabel = explicitSettled(entry) ? entry.completion?.outcome ?? "done" : entry.state;
+      unreadLines.push(
+        `- ${key} (${outcomeLabel}, UNREAD RESULT, task ${task}): call session results("${key}") before answering the human about this task. Worker claims and URLs are unverified until you check them yourself.`
+      );
+      continue;
+    }
+    if (isActiveWorker(entry)) {
+      const subscribed = entry.resumeTask === task && (entry.continuationId ?? leaderId) === leaderId;
+      runningLines.push(
+        `- ${key} (${entry.state}, task ${task}${subscribed ? ", completion wake active" : ""}): "${entry.title}"`
+      );
+    }
+  }
+
+  if (unreadLines.length === 0 && runningLines.length === 0) return undefined;
+
+  const parts: string[] = ["Current delegated threads for this conversation:"];
+  if (unreadLines.length > 0) {
+    parts.push("Unread outcomes (read with session results before answering about them):");
+    parts.push(...unreadLines.slice(0, 12));
+  }
+  if (runningLines.length > 0) {
+    parts.push("In-progress threads:");
+    parts.push(...runningLines.slice(0, 12));
+  }
+  parts.push(
+    "If the human asks about a deliverable owned by a thread above, read its unread outcome first or tell the human it is still in progress — do not answer from stale context or repeat unverified worker claims/URLs as fact."
+  );
+  return parts.join("\n");
+};
+
+const activeThreadsSection = section(
+  "active_threads",
+  async (input: PromptInput, context: Context) => {
+    const state = await crewState(
+      (id) => input.read.snapshot(SessionsDoc, id, context),
+      input.conversationId,
+      (id) => input.read.snapshot(MetaDoc, id, context)
+    );
+    if (!state) return undefined;
+    return formatActiveThreadsPrompt(state.items, input.conversationId);
+  },
+  { tag: true }
+);
+
 /** The `session` tool as its own extension, so a conversation can deselect it. */
-export const Sessions = { name: "sessions", tools: [SessionTool], sections: [crewSection] } as const;
+export const Sessions = { name: "sessions", tools: [SessionTool], sections: [crewSection, activeThreadsSection] } as const;

@@ -7,7 +7,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { fauxAssistantMessage, fauxText, fauxProvider } from '@earendil-works/pi-ai/providers/faux';
 import { configure, createRegistry, Harness, MemoryStorage, type Storage, type ConversationId, type ToolExecutionApi } from '@earendil-works/pi-durable';
-import { SessionsDoc, SessionTool, type CrewEntry } from '../src/sessions';
+import { formatActiveThreadsPrompt, SessionsDoc, SessionTool, type CrewEntry } from '../src/sessions';
 import { QuestionsDoc } from '../src/ask';
 import { recordRetrieved, threadCompletionDue, threadTask } from '../src/threadResults';
 import { tick } from '../src/crew';
@@ -257,5 +257,58 @@ describe('background thread coordination', () => {
     expect(threadCompletionDue(entry)).toBe(false);
     entry.resumeTask = threadTask(entry);
     expect(threadCompletionDue(entry)).toBe(true);
+  });
+
+  test('reopen re-subscribes the coordinator, returns the new task version, and wakes when the reopened worker finishes', async () => {
+    const f = await setup();
+    try {
+      await tick(f.harness, f.storage, context);
+      const firstResult = await f.call({ action: 'results', name: 'login' });
+      const firstText = (firstResult.output![0] as { text: string }).text;
+      expect(firstText).toContain('UNREAD (unverified worker claim');
+
+      // Second read shows it as previously retrieved.
+      const secondResult = await f.call({ action: 'results', name: 'login' });
+      expect((secondResult.output![0] as { text: string }).text).toContain('previously retrieved');
+
+      // Reopen without calling wait: Kiln must auto-subscribe the coordinator and return the new task version.
+      const reopenRes = await f.call({ action: 'reopen', name: 'login', message: 'Verify the server is reachable' });
+      const reopenText = (reopenRes.output![0] as { text: string }).text;
+      const entryAfterReopen = (await f.state())!.items.login!;
+      const nextTask = threadTask(entryAfterReopen);
+      expect(reopenText).toContain(nextTask);
+      expect(entryAfterReopen.resumeTask).toBe(nextTask);
+      expect(entryAfterReopen.continuationId).toBe(f.leader.id);
+
+      // Worker produces a new reply and settles: coordinator gets woken up automatically even without `wait`.
+      await f.harness.commit(async (tx) => {
+        await tx.appendEntry(f.worker.id, {
+          kind: 'pi.assistant',
+          model: [fauxAssistantMessage([fauxText('Server bound to 0.0.0.0:3000')])],
+        });
+      }, context);
+      await tick(f.harness, f.storage, context);
+      const notices = (await f.entries()).filter((entry) => entry.kind === 'hearth.thread-notice');
+      expect(notices).toHaveLength(1);
+      expect(JSON.stringify(notices[0]?.model)).toContain('Unread worker outcomes require your review');
+
+      // Dynamic active_threads prompt surfaces the unread outcome until results(unread: true) reads it.
+      const beforeReadPrompt = formatActiveThreadsPrompt((await f.state())!.items, f.leader.id);
+      expect(beforeReadPrompt).toContain('UNREAD RESULT');
+      expect(beforeReadPrompt).toContain('login');
+
+      const unreadOnly = await f.call({ action: 'results', unread: true });
+      const unreadText = (unreadOnly.output![0] as { text: string }).text;
+      expect(unreadText).toContain('Server bound to 0.0.0.0:3000');
+      expect(unreadText).toContain('UNREAD (unverified worker claim');
+
+      const afterReadPrompt = formatActiveThreadsPrompt((await f.state())!.items, f.leader.id);
+      expect(afterReadPrompt).toBeUndefined();
+
+      const emptyUnread = await f.call({ action: 'results', unread: true });
+      expect((emptyUnread.output![0] as { text: string }).text).toBe('No unread thread outcomes.');
+    } finally {
+      await f.harness.close(context);
+    }
   });
 });

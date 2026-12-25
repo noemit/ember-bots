@@ -3,6 +3,7 @@ import {
   blobStripLayout,
   buildRailEntries,
   nextSessionAfterArchive,
+  visibleRailSessionsForArchive,
   notesKeyForSession,
 } from '../src/lib/projectGroups';
 import { sessionKey } from '../src/types';
@@ -162,5 +163,61 @@ describe('the session to show after archiving one', () => {
   test('returns null when the rail has nothing left, so Home is the honest answer', () => {
     const a = at('a', '/work/habit', 900);
     expect(nextSessionAfterArchive(a, [a], projects)).toBeNull();
+  });
+
+  test('never surfaces sessions outside the recency window, snoozed, or on hidden/removed instances', () => {
+    const now = 100 * 3_600_000;
+    const recent = at('recent', '/work/habit', now - 1 * 3_600_000);
+    const oldOutOfWindow = at('old', '/work/habit', now - 72 * 3_600_000);
+    const snoozed = at('snoozed', '/work/habit', now - 2 * 3_600_000);
+    const hiddenHost: Session = {
+      id: 'hidden-host',
+      instanceId: 'other',
+      title: 'hidden-host',
+      directory: '/work/habit',
+      updated: now - 30 * 60_000,
+    };
+    const removedHost: Session = {
+      id: 'removed-host',
+      instanceId: 'gone',
+      title: 'removed-host',
+      directory: '/work/habit',
+      updated: now - 15 * 60_000,
+    };
+
+    const byInstance = {
+      local: [recent, oldOutOfWindow, snoozed],
+      other: [hiddenHost],
+      gone: [removedHost],
+    };
+
+    const visible = visibleRailSessionsForArchive(
+      byInstance,
+      {
+        knownInstanceIds: new Set(['local', 'other']),
+        hiddenInstanceIds: new Set(['other']),
+        snoozedKeys: new Set(['local::snoozed']),
+        sessionWindowHours: 48,
+        now,
+      },
+      new Set(['local::recent'])
+    );
+
+    expect(nextSessionAfterArchive(recent, visible, projects)).toBeNull();
+
+    // When another in-window, unsnoozed session exists, it advances only to that one.
+    const recent2 = at('recent2', '/work/ember', now - 3 * 3_600_000);
+    const visibleWithSecond = visibleRailSessionsForArchive(
+      { ...byInstance, local: [recent, oldOutOfWindow, snoozed, recent2] },
+      {
+        knownInstanceIds: new Set(['local', 'other']),
+        hiddenInstanceIds: new Set(['other']),
+        snoozedKeys: new Set(['local::snoozed']),
+        sessionWindowHours: 48,
+        now,
+      },
+      new Set(['local::recent'])
+    );
+    expect(sessionKey(nextSessionAfterArchive(recent, visibleWithSecond, projects) ?? recent)).toBe('local::recent2');
   });
 });

@@ -75,7 +75,7 @@ import {
   type PendingFirstSendOutcome,
 } from '../lib/pendingCreate';
 import { PROCESS_EXTENSION_MS, processKey } from '../lib/processExpiry';
-import { nextSessionAfterArchive } from '../lib/projectGroups';
+import { nextSessionAfterArchive, visibleRailSessionsForArchive } from '../lib/projectGroups';
 import { promoteFailureText } from '../lib/promoteFailure';
 import { createQuoteLinkId } from '../lib/quoteLinks';
 import { hasUnreadMessages } from '../lib/sessionUnread';
@@ -1518,11 +1518,21 @@ export function useSendAndLifecycle({
       }
       const wasActive = archived && activeSessionRef.current === key;
       const remainingAfterClose = openSessionsRef.current.filter((entry) => entry !== key);
+      const currentSettings = settingsRef.current;
       const nextToOpen =
         wasActive && remainingAfterClose.length === 0 && !newSessionInstanceId
           ? nextSessionAfterArchive(
               session,
-              Object.values(sessionsByInstanceRef.current).flat(),
+              visibleRailSessionsForArchive(
+                sessionsByInstanceRef.current,
+                {
+                  knownInstanceIds: new Set(instances.map((entry) => entry.id)),
+                  hiddenInstanceIds: new Set(currentSettings.hiddenInstances),
+                  snoozedKeys: new Set(currentSettings.snoozedSessions),
+                  sessionWindowHours: currentSettings.sessionWindowHours,
+                },
+                new Set([key])
+              ),
               projectsByInstanceRef.current,
               minimizedKeysRef.current
             )
@@ -1705,11 +1715,21 @@ export function useSendAndLifecycle({
         archived &&
         Boolean(activeKey && succeededKeys.has(activeKey)) &&
         openSessionsRef.current.every((entry) => succeededKeys.has(entry));
+      const currentSettings = settingsRef.current;
       const nextToOpen =
         clearsWorkspace && !newSessionInstanceId && activeKey
           ? nextSessionAfterArchive(
               succeeded.find((session) => sessionKey(session) === activeKey) ?? succeeded[0],
-              Object.values(sessionsByInstanceRef.current).flat(),
+              visibleRailSessionsForArchive(
+                sessionsByInstanceRef.current,
+                {
+                  knownInstanceIds: new Set(instances.map((entry) => entry.id)),
+                  hiddenInstanceIds: new Set(currentSettings.hiddenInstances),
+                  snoozedKeys: new Set(currentSettings.snoozedSessions),
+                  sessionWindowHours: currentSettings.sessionWindowHours,
+                },
+                succeededKeys
+              ),
               projectsByInstanceRef.current,
               minimizedKeysRef.current,
               succeededKeys
