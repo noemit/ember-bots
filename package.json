@@ -52,6 +52,7 @@
     "dist:mac:local": "bun run build && EMBER_RELEASE=0 electron-builder --mac --publish never",
     "dist:android:local": "node scripts/build-android.mjs preview",
     "dist:android": "node scripts/build-android.mjs release",
+    "release": "node scripts/release.mjs",
     "release:assets": "node scripts/release-assets.mjs"
   },
   "build": {
