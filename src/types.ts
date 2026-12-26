@@ -270,6 +270,7 @@ export type DelegatorModels = {
 };
 
 export type InstanceDefaults = {
+  instructionPreset?: 'classic' | 'delegator';
   /** User-chosen parent folder for discovering projects on this instance. */
   workspaceDirectory?: string;
   directory?: string;
@@ -611,6 +612,7 @@ export type MessagePart =
 
 /** Provider-reported token usage for an assistant turn; `cache` is prompt caching. */
 export type TokenUsage = {
+  reasoning?: number;
   input: number;
   output: number;
   cacheRead: number;
@@ -955,10 +957,9 @@ export type EmberSettings = {
   readSince?: number;
   /** Sessions whose unread messages should not raise notification indicators. */
   mutedSessions?: string[];
-  /** Plain-task policy creation seeds awaiting their first exchange. Never migrate legacy automaticTitleSeeds. */
-  taskTitleSeeds?: Record<string, string>;
-  /** Manually snoozed session keys (`instance::session`); independent of hide, mute and read state. */
-  snoozedSessions: string[];
+  /** New bot identities only. Never enroll older automaticTitleSeeds or taskTitleSeeds. */
+  botTitleSeeds?: Record<string, string>;
+  botTopics?: Record<string, string>;
   composerDrafts: Record<string, StoredComposerDraft>;
   scheduledSessionBindings: Record<string, string>;
   /** Archive finished scheduled-task runs once they're a day old. */
@@ -1197,6 +1198,7 @@ export type EmberBridge = {
   };
   listInstances(refresh?: boolean): Promise<unknown>;
   getSettings(): Promise<EmberSettings>;
+  suggestWorkspace?(): Promise<string | null>;
   setSettings(patch: EmberSettingsPatch): Promise<EmberSettings>;
   /**
    * The token this app's own harness answers to; `rotate` installs a fresh one and restarts it.

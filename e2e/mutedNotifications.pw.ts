@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 const key = 'pi:hearth::10';
 const column = (page: Page) => page.locator(`main[data-session-key="${key}"]`);
+const activeBadge = (page: Page, mobile = false) => (mobile
+  ? column(page).locator('[data-composer-identity]')
+  : page.getByTestId('session-rail').locator('button[aria-current="true"]')
+).locator('[data-badge="unread"]');
 const marks = (page: Page) => page.evaluate(() => window.ember.getSettings().then(s => s.readMarks));
 const savedMutes = (page: Page) => page.evaluate(() => window.ember.getSettings().then(s => s.mutedSessions));
 
@@ -26,10 +30,11 @@ for (const mode of ['normal', 'wide', 'mini', 'mobile'] as const) {
     if (mode === 'mini') await page.getByRole('button', { name: 'Collapse the session list', exact: true }).click();
     if (mode === 'mobile') await page.setViewportSize({ width: 390, height: 844 });
     const before = await marks(page);
-    await expect(page.locator('[data-composer-identity] [data-badge="unread"]')).toHaveCount(1);
+    const badge = activeBadge(page, mode === 'mobile');
+    await expect(badge).toHaveCount(1);
     await toggle(page, true);
     await expect.poll(() => savedMutes(page)).toHaveLength(41);
-    await expect(page.locator('[data-composer-identity] [data-badge="unread"]')).toHaveCount(0);
+    await expect(badge).toHaveCount(0);
     await expect(column(page).locator('[data-unread-navigation]')).toHaveCount(0);
     await expect(column(page).getByRole('button', { name: 'Mark this message as read', exact: true })).toHaveCount(0);
     // A completed reply and its list invalidation must not re-enable the indicator.
@@ -47,37 +52,35 @@ for (const mode of ['normal', 'wide', 'mini', 'mobile'] as const) {
     await expect(column(page).getByText('A fresh reply while notifications are muted.', { exact: true })).toBeVisible();
     await expect(column(page).locator('[data-unread-navigation]')).toHaveCount(0);
     await expect(column(page).getByRole('button', { name: 'Mark this message as read', exact: true })).toHaveCount(0);
-    await expect(page.locator('[data-composer-identity] [data-badge="unread"]')).toHaveCount(0);
+    await expect(badge).toHaveCount(0);
     expect(await marks(page)).toEqual(before);
     await page.reload();
     if (mode === 'mobile') await page.getByRole('button', { name: 'Toggle sessions sidebar', exact: true }).click();
     await page.locator('aside').getByRole('button', { name: /Habit onboarding QA/ }).click();
     await expect(column(page)).toBeVisible();
     await expect.poll(() => savedMutes(page)).toHaveLength(41);
-    await expect(page.locator('[data-composer-identity] [data-badge="unread"]')).toHaveCount(0);
+    await expect(badge).toHaveCount(0);
     expect(await marks(page)).toEqual(before);
     await expect(column(page).locator('[data-unread-navigation]')).toHaveCount(0);
     await expect(column(page).getByRole('button', { name: 'Mark this message as read', exact: true })).toHaveCount(0);
     await toggle(page, false);
     await expect(column(page).getByRole('button', { name: /New unread messages/ })).toBeVisible();
     await expect(column(page).getByRole('button', { name: 'Mark this message as read', exact: true })).toHaveCount(1);
-    await expect(page.locator('[data-composer-identity] [data-badge="unread"]')).toHaveCount(1);
+    await expect(badge).toHaveCount(1);
     expect(await marks(page)).toEqual(before);
     await page.screenshot({ path: `/tmp/ember-mute-${mode}.png` });
   });
 }
 
-test('snoozed mute hides only its unread indicator, not pending human decisions', async ({ page }) => {
+test('mute hides only the unread indicator, not pending human decisions', async ({ page }) => {
   await page.goto('/?noDock');
   await page.locator('aside').getByRole('button', { name: /Habit onboarding QA/ }).click();
   const before = await marks(page);
   await toggle(page, true);
-  await column(page).getByRole('button', { name: 'Snooze session', exact: true }).click();
   await page.locator('aside').getByRole('button', { name: /Screenshot review/ }).click();
-  const snoozed = page.getByRole('region', { name: 'Snoozed sessions' });
-  await expect(snoozed.getByRole('button', { name: /^Snoozed 1/ })).not.toHaveAccessibleName(/unread messages/);
-  await snoozed.getByRole('button', { name: /^Snoozed 1/ }).click();
-  await expect(snoozed.locator('[data-badge="unread"]')).toHaveCount(0);
+  const row = page.locator('aside').getByRole('button', { name: /Habit onboarding QA/ });
+  await expect(row).toBeVisible();
+  await expect(row.locator('[data-badge="unread"]')).toHaveCount(0);
   // A muted approval remains actionable; muting cannot stand in for allowing a command.
   await page.evaluate(async () => {
     const settings = await window.ember.getSettings();
@@ -117,7 +120,7 @@ test('a mute/unmute during queued preference writes never acknowledges output or
   await page.evaluate(() => (window as Window & { releaseMuteSave: () => void }).releaseMuteSave());
   await expect.poll(() => page.evaluate(() => (window as Window & { muteSaveCompletions: boolean[] }).muteSaveCompletions)).toEqual([true, false]);
   await expect.poll(() => savedMutes(page)).toEqual([]);
-  await expect(page.locator('[data-composer-identity] [data-badge="unread"]')).toHaveCount(1);
+  await expect(activeBadge(page)).toHaveCount(1);
   expect(await marks(page)).toEqual(before);
 });
 
@@ -147,7 +150,6 @@ test('sidebar and view menu share Mute actions, with read and decision safeguard
   await row.click();
   const before = await marks(page);
   await row.click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: 'Snooze session', exact: true })).toBeVisible();
   await page.getByRole('menuitem', { name: 'Mute session', exact: true }).click();
   await column(page).getByRole('button', { name: 'View options', exact: true }).click();
   const action = page.getByRole('menuitem', { name: /^Unmute session/ });
@@ -164,8 +166,7 @@ test('sidebar and view menu share Mute actions, with read and decision safeguard
   await page.keyboard.press('Escape');
   await row.click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Mute session', exact: true })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Snooze session', exact: true })).toBeVisible();
   await page.screenshot({ path: '/tmp/ember-mute-sidebar.png' });
   expect(await marks(page)).toEqual(before);
-  expect(await page.evaluate(() => window.ember.getSettings().then(s => s.snoozedSessions))).toEqual([]);
+  expect(await savedMutes(page)).not.toContain(key);
 });

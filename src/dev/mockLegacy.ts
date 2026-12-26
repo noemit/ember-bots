@@ -6,7 +6,7 @@
  * pi transition builds parity. New work targets the pi mock
  * (`src/dev/mockPi.ts`), which is the default.
  */
-import { parseDelegatorModels, mergeAvatarAssignments, parseSnoozedSessions } from '../../electron/transport';
+import { parseDelegatorModels, mergeAvatarAssignments } from '../../electron/transport';
 import type { ActivityEntry, ActivityPage, ActivityQuery, EmberBridge, EmberSettings, EmberSettingsPatch } from '../types';
 import type { ModelObservation } from '../lib/modelStats';
 
@@ -292,12 +292,6 @@ const storedDelegatorModels = () => {
   catch { return {}; }
 };
 
-const SNOOZED_SESSIONS_KEY = 'ember-legacy-snoozed-sessions';
-const storedSnoozedSessions = (): string[] => {
-  try { return parseSnoozedSessions(JSON.parse(localStorage.getItem(SNOOZED_SESSIONS_KEY) ?? 'null')); }
-  catch { return []; }
-};
-
 let settings: EmberSettings = {
   theme: 'stone',
   blobStyle: 'buddy',
@@ -326,7 +320,8 @@ let settings: EmberSettings = {
     local: { markerColor: 0 },
     studio: { markerColor: 7 },
   },
-  readMarks: {},
+  readMarks: new URLSearchParams(window.location.search).get('fixture') === 'read-scheduled'
+    ? { 'local::ses_a7': { through: 0, readAt: Date.now() } } : {},
   quoteLinks: [],
   readSince: 0,
   sessionNotes: {
@@ -361,7 +356,6 @@ let settings: EmberSettings = {
   openSessions: [],
   activeSession: null,
   minimizedSessions: [],
-  snoozedSessions: storedSnoozedSessions(),
   piEndpoints: [],
   remoteAccessEnabled: false,
   remotePasswordConfigured: false,
@@ -744,7 +738,6 @@ export const bridge: EmberBridge = {
       ...settings,
       ...safePatch,
       delegatorModels: patch.delegatorModels === undefined ? settings.delegatorModels : parseDelegatorModels(patch.delegatorModels),
-      snoozedSessions: patch.snoozedSessions === undefined ? settings.snoozedSessions : parseSnoozedSessions(patch.snoozedSessions),
       avatarAssignments: mergeAvatarAssignments(settings.avatarAssignments, patch.avatarAssignments),
       ...(composerDraftChanges ? { composerDrafts: drafts } : {}),
       ...(remotePassword !== undefined
@@ -752,7 +745,6 @@ export const bridge: EmberBridge = {
         : {}),
     };
     if (patch.delegatorModels !== undefined) localStorage.setItem(DELEGATOR_MODELS_KEY, JSON.stringify(settings.delegatorModels));
-    if (patch.snoozedSessions !== undefined) localStorage.setItem(SNOOZED_SESSIONS_KEY, JSON.stringify(settings.snoozedSessions));
     if (performanceFixture) sessionStorage.setItem('ember-performance-settings', JSON.stringify(settings));
     return delay(settings);
   },

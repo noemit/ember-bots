@@ -427,12 +427,12 @@ export const tick = async (
         // is something to act on rather than a shrug.
         text =
           status === "failed"
-            ? `This worker failed: ${said || message?.errorMessage || "the model returned an error"}`.slice(0, REPORT_CAP)
+            ? `This Helper failed: ${said || message?.errorMessage || "the model returned an error"}`.slice(0, REPORT_CAP)
             : said || "No answer.";
       } else if (brieflyDead) {
-        text = "This worker never started: its brief was withdrawn or its session ended first. Do not wait for it.";
+        text = "This Helper never started: its brief was withdrawn or its session ended first. Do not wait for it.";
       }
-      if (entry.taskLifecycle === "explicit" && live?.runFailure) { status = "failed"; text = "This worker's run failed. Review its transcript before explicitly reopening the task."; }
+      if (entry.taskLifecycle === "explicit" && live?.runFailure) { status = "failed"; text = "This Helper's run failed. Review its transcript before explicitly reopening the task."; }
       if (entry.taskLifecycle === "explicit" && status === "ok") continue;
       // Explicit idle tasks wait for complete; only genuine failure may settle without it.
       if (entry.taskLifecycle === "explicit" && !live?.runFailure && !brieflyDead && !answered) continue;

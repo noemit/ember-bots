@@ -156,7 +156,7 @@ describe('starting (or adopting) the local harness', () => {
     expect(notice).toMatch(/missing|did not ship/);
     expect(notice).not.toMatch(/\bagent\b/i);
     // It points at the recovery that is on screen.
-    expect(notice).toContain('Settings → Machines/Containers');
+    expect(notice).toContain('Settings → Computers');
   });
 
   test('turned off in settings means nothing is started', async () => {
@@ -673,7 +673,7 @@ test('an occupied port with the wrong credentials is explained without spawning 
   const notice = localHarnessNotice(result.state);
   expect(notice).toContain('Kiln');
   expect(notice).toContain('3002');
-  expect(notice).toMatch(/Settings.*Machines\/Containers/);
+  expect(notice).toMatch(/Settings.*Computers/);
   expect(notice).toContain('Retry');
 });
 

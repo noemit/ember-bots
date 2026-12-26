@@ -76,9 +76,9 @@ remains unverified, not a known failure or a passed test. An updater-enabled old
 can exercise it against the public release now. A newer release needs its own test or explicit
 deferral; it must not inherit a previous release's waiver. See the [release record](releases/1.24.0.md).
 
-## Signing is mandatory for release
+## Signing and manual distribution
 
-Use `bun run dist:mac` and `bun run dist:win` for release candidates. Both request
+Use `bun run dist:mac` and `bun run dist:win` for signed desktop builds. Both request
 `forceCodeSigning=true`; missing signing credentials must fail the build. macOS also sets
 `EMBER_RELEASE=1`, making the existing notarization hook reject missing notarization credentials.
 All three release distribution scripts also inject `emberUpdateChannel=stable`; verify that marker
@@ -87,16 +87,21 @@ Do not remove these flags, disable signature checks, use ad-hoc signing, or adve
 unsigned build as an automatic-update release. Owner-approved unsigned Windows manual distribution
 is a separate path: disclose it, omit latest.yml and the stable updater marker, and keep signature
 verification enabled. `dist`, `dist:mac:local` and direct builder invocations are development
-paths, not release signing gates. The existing Windows native-test workflow is intentionally
-unchanged: its unsigned test artifacts are not release-ready and its upload list is not the updater
-publication checklist.
+paths, not release signing gates.
+
+For **1.28.0**, Windows is unsigned and manual-only. Use the [Windows workflow](../.github/workflows/windows.yml)
+on the release commit, not `dist:win`. Verify its fresh-profile launch and packaged tests pass,
+then audit the staged `ember-windows-x64` files with the `manual` policy. An unsigned Windows
+release does not change the signing requirements for macOS or Android.
 
 ### macOS prerequisites and verification
 
 Build on macOS with the owner's real **Developer ID Application** certificate and private key
-available to electron-builder (keychain or its supported private credential mechanism). The existing
-notarization hook requires `APPLE_ID`, `APPLE_PASSWORD` (app-specific password), and `APPLE_TEAM_ID`
-in the release shell. Credentials and identity values belong in private configuration, never here.
+available to electron-builder (keychain or its supported private credential mechanism). Ember's
+release hook prefers `APPLE_KEYCHAIN_PROFILE` or `NOTARY_KEYCHAIN_PROFILE`. Alternatively set
+`APPLE_ID`, `APPLE_PASSWORD` (or `APPLE_APP_SPECIFIC_PASSWORD`) and `APPLE_TEAM_ID` privately.
+Electron Builder's automatic submission is disabled. The hook requires Apple's `Accepted` response
+before stapling; if the response is missing, check the submission history before trying again.
 Keep the existing entitlements, hardened runtime, signing, notarization and stapling flow.
 
 After packaging, mount the DMG and verify the **app inside it**, not the unsigned DMG container:
@@ -153,6 +158,7 @@ Stage these files, keeping their generated filenames and bytes:
 | macOS | Contract DMG and ZIP, every generated `.blockmap`, `latest-mac.yml`, Tinder, `SHA256SUMS-macos.txt` |
 | Windows | Contract setup EXE and portable ZIP, every generated `.blockmap`, Tinder, `SHA256SUMS-windows.txt`; `latest.yml` **only for signed updater releases** |
 | Linux | Contract AppImage and tar.gz, `latest-linux.yml`, Tinder, `SHA256SUMS-linux.txt` |
+| Android (from 1.28.0) | [Signed APK](android.md#sign-an-authorized-release) and `SHA256SUMS-android.txt`; no updater metadata |
 
 Exact filenames and permanent URLs live in [RELEASES.md](../RELEASES.md).
 
@@ -229,20 +235,19 @@ Before publishing a release:
 
 ## Next-contract macOS commands
 
-After the owner authorizes and tags the next release (example `v1.27.0`), with the signing and
-notarization prerequisites above (`APPLE_ID`, `APPLE_PASSWORD` or `APPLE_APP_SPECIFIC_PASSWORD`,
-and `APPLE_TEAM_ID`) already configured privately:
+After the owner authorizes and tags the next release (example `v1.28.0`), with the signing and
+notarization prerequisites above already configured privately:
 
 ```sh
 # From your existing repository; leave its branch and working files untouched.
-git fetch origin tag v1.27.0
+git fetch origin tag v1.28.0
 mkdir -p "$HOME/.ember-worktrees"
-git worktree add --detach "$HOME/.ember-worktrees/ember-release-1.27.0" v1.27.0
-cd "$HOME/.ember-worktrees/ember-release-1.27.0"
+git worktree add --detach "$HOME/.ember-worktrees/ember-release-1.28.0" v1.28.0
+cd "$HOME/.ember-worktrees/ember-release-1.28.0"
 test "$(uname -m)" = arm64
 bun install --frozen-lockfile
 (cd packages/kiln && bun install --frozen-lockfile)
-bun run dist:mac --arm64 --config.mac.notarize=false
+bun run dist:mac --arm64
 bun run dist:cli
 hdiutil attach release/Ember-macos-arm64.dmg -mountpoint /tmp/ember-release-mount
 codesign --verify --deep --strict /tmp/ember-release-mount/Ember.app
@@ -258,7 +263,7 @@ xcrun stapler validate "$ZIP_CHECK/Ember.app"
 file "$ZIP_CHECK/Ember.app/Contents/Resources/kiln"
 EMBER_PACKAGED_EXECUTABLE="$ZIP_CHECK/Ember.app/Contents/MacOS/Ember" \
   bunx --no-install playwright test --config playwright.packaged.config.ts
-node scripts/release-assets.mjs checksums release macos 1.27.0 manual
+node scripts/release-assets.mjs checksums release macos 1.28.0 manual
 ```
 
 Confirm both `file` results are Mach-O arm64 and the packaged stable marker is present. Upload only

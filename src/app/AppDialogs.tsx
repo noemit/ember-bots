@@ -238,6 +238,7 @@ export function AppDialogs({
           instances={instances}
           projectsByInstance={projectsByInstance}
           sessionNotes={settings.sessionNotes}
+          botTopics={settings.botTopics}
           onOpenChange={setCommandPaletteOpen}
           onSelectSession={(session) => {
             if (session.archived) void handleRestoreAndOpen(session);
@@ -293,7 +294,7 @@ export function AppDialogs({
               </DialogDescription>
             </div>
             {inspectedThread ? (
-              <SessionColumn columnKey={threadModalKey} modal {...columnSharedProps} />
+              <SessionColumn key={threadModalKey} columnKey={threadModalKey} modal {...columnSharedProps} />
             ) : (
               <p className="p-4 text-sm text-muted-foreground">
                 This host no longer lists the thread. Close this window and refresh its leader’s conversation to check again.
@@ -381,12 +382,20 @@ export function AppDialogs({
             updateCheckConsent={settings.updateCheckConsent}
             state={onboardingState}
             projectUsageByInstance={projectUsageByInstance}
-            models={modelsByInstance[onboardingState.targetInstanceId ?? '']?.models ?? []}
+            modelsByInstance={modelsByInstance}
             onRefreshModels={(id, options) => void refreshModels(id, { upstream: true, ...options })}
             localProblem={onboardingProblem}
             instances={instances}
             endpoints={settings.piEndpoints}
-            onDismiss={dismissOnboarding}
+            onDismiss={remoteId => {
+              if (!remoteId) return dismissOnboarding();
+              const latest = allSessions
+                .filter(session => session.instanceId === remoteId && !session.archived)
+                .sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))[0];
+              void handleSettings({ onboardingDismissedAt: Date.now() }, { preserveActionError: true });
+              if (latest) openSession({ instanceId: remoteId, sessionId: latest.id }, latest);
+              else beginNewAgent(remoteId);
+            }}
             onRetryLocal={async () => {
               try {
                 await window.ember.retryLocalHarness?.();
@@ -397,13 +406,15 @@ export function AppDialogs({
                 showActionError('Ember could not retry Kiln. Reopen the setup guide and select Retry again.');
               }
             }}
-            onRefreshInstances={() => void refreshInstances()}
+            onRefreshInstances={id => {
+              void refreshInstances();
+              if (id) void refreshSessions([id]);
+            }}
             onChange={handleSettings}
             onStartAgent={({ instanceId, directory }) => {
               void handleSettings({ onboardingDismissedAt: Date.now() }, { preserveActionError: true });
               beginNewAgent(instanceId, directory ?? undefined);
             }}
-            {...(window.ember.localHarnessToken ? { loadToken: window.ember.localHarnessToken } : {})}
           />
         </React.Suspense>
       ) : null}

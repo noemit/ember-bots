@@ -19,6 +19,8 @@ import { defineDoc } from "@earendil-works/pi-durable";
  *   carries the name, while the worker stays as hidden history.
  */
 export type HearthMeta = {
+  /** Outlives the socket: a guest turn can resume after a host restart. */
+  guestRestricted?: boolean;
   /** Actual spawn requester; does not grant rights to arbitrary siblings. */
   creatorId?: number;
   /** Explicit human stop, unlike ordinary idleness. Async answers never restart it. */

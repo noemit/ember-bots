@@ -95,7 +95,8 @@ function PickerContent({ instance, projects, recentDirectories = [], projectUsag
   onClose: () => void;
   escapeRef: React.RefObject<(() => void) | null>;
 }) {
-  const [mode, setMode] = React.useState<'search' | 'browse' | 'workspace'>(workspaceOnly ? 'workspace' : 'search');
+  const hasHistory = projectUsage ? projectUsage.some(p => p.lastUsed > 0 || p.count > 0) : projects.length || recentDirectories.length;
+  const [mode, setMode] = React.useState<'search' | 'browse' | 'workspace'>(workspaceOnly ? 'workspace' : hasHistory ? 'search' : 'browse');
   const [path, setPath] = React.useState(workspace ?? '');
   const [query, setQuery] = React.useState('');
   const [moreFrequent, setMoreFrequent] = React.useState(false);
@@ -205,7 +206,6 @@ function PickerContent({ instance, projects, recentDirectories = [], projectUsag
   </button>;
   const group = (title: string, rows: typeof frequent, expanded: boolean, toggle: () => void) => <section aria-label={`${title} projects`} className="min-w-0">
     <h3 className="border-b pb-2 text-xs font-medium">{title}<span className="mt-1 block text-[11px] font-normal text-muted-foreground">{projectUsage ? (title === 'Frequent' ? 'Most chats started · 30 days' : 'Last chat started') : 'Known locations · usage not available'}</span></h3>
-    {!rows.length ? <p className="py-4 text-xs leading-relaxed text-muted-foreground">{title === 'Frequent' ? 'No chat starts recorded in the last 30 days.' : 'No chat start times recorded for these projects.'} Older hosts may not supply chat start times. Search known projects above or browse below.</p> : null}
     {(expanded ? rows : rows.slice(0, 5)).map((item) => row(item.path, directoryName(item.path), title === 'Frequent' ? item.count : undefined))}
     {rows.length > 5 ? <Button variant="ghost" size="sm" className="mt-1 text-xs" aria-label={`${expanded ? 'Show less' : 'Show more'} ${title.toLowerCase()} projects`} aria-expanded={expanded} onClick={toggle}>{expanded ? 'Show less' : `Show more (${rows.length - 5})`}</Button> : null}
   </section>;
@@ -225,7 +225,10 @@ function PickerContent({ instance, projects, recentDirectories = [], projectUsag
         <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" /><Input ref={searchInput} id={`project-search-${instance.id}`} type="search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Project name or full path…" className="min-h-11 pl-9" /></div>
         {query.trim() ? <section aria-label="Project search results" className="mt-5"><h3 className="mb-1 text-xs text-muted-foreground">{results.length} projects · all known locations</h3>{results.map((item) => row(item.path))}
           {!results.length ? <p className="py-5 text-xs leading-relaxed text-muted-foreground">No known projects match. Try another name or full path, or browse folders below.</p> : null}</section>
-          : known.size ? <><div className="mt-5 grid grid-cols-1 gap-5 min-[560px]:grid-cols-2">{group('Frequent', frequent, moreFrequent, () => setMoreFrequent(!moreFrequent))}{group('Recent', recent, moreRecent, () => setMoreRecent(!moreRecent))}</div><p className="mt-3 text-[11px] text-muted-foreground">Projects may appear in both lists. Opening folders does not change these rankings.</p></>
+          : frequent.length || recent.length ? <div className="mt-5 grid grid-cols-1 gap-5 min-[560px]:grid-cols-2">
+            {frequent.length ? group('Frequent', frequent, moreFrequent, () => setMoreFrequent(!moreFrequent)) : null}
+            {recent.length ? group('Recent', recent, moreRecent, () => setMoreRecent(!moreRecent)) : null}
+          </div>
           : <p className="py-6 text-xs leading-relaxed text-muted-foreground">No known projects on {instance.label} yet. Browse to the folder where you want to work.</p>}
         <Button variant="outline" className="mt-4 min-h-11 w-full justify-between border-dashed text-xs" onClick={() => setMode('browse')}>Browse folders on this host<ChevronRight className="size-4" /></Button>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span className="min-w-0 [overflow-wrap:anywhere]">{workspace ? `Workspace · ${workspace}` : 'No workspace chosen'}</span><Button size="sm" variant="ghost" onClick={() => { navigate(workspace ?? ''); setMode('workspace'); }}>Change workspace</Button></div>

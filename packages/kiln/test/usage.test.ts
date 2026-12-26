@@ -4,6 +4,20 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { computeHostUsage } from '../src/usage';
 
 describe('Kiln authoritative host usage', () => {
+  test('distinguishes calls without token reports from explicit zeroes', async () => {
+    const entry = (model: string, usage?: unknown) => ({ model: [{ role: 'assistant', provider: 'fixture', model, usage }] });
+    const storage = {
+      scanConversations: async () => ({ items: [{ id: 1 }] }),
+      scanEntries: async () => ({ items: [
+        entry('missing'), entry('missing', { cost: { total: 0.1 } }),
+        entry('partial'), entry('partial', { input: 0, output: 0 }),
+      ] }),
+    } as unknown as Storage;
+    const { models } = await computeHostUsage({} as Harness, storage, BACKGROUND_CONTEXT);
+    expect(models.find(row => row.modelID === 'missing')).toMatchObject({ calls: 2, tokenCalls: 0 });
+    expect(models.find(row => row.modelID === 'partial')).toMatchObject({ calls: 2, tokenCalls: 1, inputTokens: 0, outputTokens: 0 });
+  });
+
   test('counts toolUse turns, background workers, and ?sinceMs filtering', async () => {
     const now = Date.now();
     const oldTs = now - 10 * 86_400_000;

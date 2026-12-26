@@ -30,24 +30,29 @@ test('the rail hides crew workers; the leader shows its crew strip', async ({ pa
   await expect(column).toBeVisible();
   await expect(column.getByRole('button', { name: 'Parse config', exact: true })).toBeVisible();
   await expect(column.getByRole('button', { name: 'Migrate schema', exact: true })).toBeVisible();
-  // Avatar-free threads retain their title, action and status signal.
-  await expect(column.locator('[data-crew-brick] .blob')).toHaveCount(0);
+  const helpers = column.getByRole('tab', { name: /^Helpers/ });
+  await expect(column.getByRole('button', { name: 'Parse config', exact: true }).locator('.blob[data-mood="busy"]')).toBeVisible();
+  await expect(column.getByRole('button', { name: 'Migrate schema', exact: true }).locator('.blob[data-mood="question"]')).toBeVisible();
+  await expect(helpers.locator('.blob')).toHaveCount(0);
   await expect(column.getByRole('button', { name: 'Parse config', exact: true })).toHaveAttribute('title', /working/);
-  await expect(column.getByRole('log', { name: 'Conversation' }).locator('.blob')).toHaveCount(0);
-  await expect(page.locator('[data-composer-identity] .blob')).not.toHaveCount(0);
+  await expect(column.locator('[data-message-id] .blob')).toHaveCount(0);
+  await expect(column.locator('[data-bot-anchor] .blob')).toBeVisible();
+  await expect(column.locator('header[data-active=true] .blob')).toBeVisible();
   // The parked worker's need shows as a badge in the strip.
   await expect(column.getByText('needs input')).toBeVisible();
+  await helpers.click();
+  await expect(helpers.locator('.blob[data-mood="busy"]')).toHaveCount(1);
 });
 
-test('an available leader is tackling tasks with a green dot; an idle chat says nothing', async ({ page }, testInfo) => {
+test('one green chip explains background work and availability', async ({ page }, testInfo) => {
   await page.getByRole('button', { name: /Crew: auth refactor/ }).first().click();
   const leader = page.locator('main[data-session-key="pi:hearth::16"]');
-  const status = leader.locator('[data-session-status]');
+  const status = leader.locator('[data-bot-anchor]');
   // Idle here, busy below: the one state that used to look finished but was not.
-  await expect(status).toHaveText('Tackling 2 tasks.');
-  await expect(status).toHaveAttribute('aria-live', 'polite');
-  await expect(status.locator('span').first()).toHaveClass(/bg-success/);
-  await expect(status.locator('span').first()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(status.getByRole('status')).toHaveText(/working in the background.*available for more work/i);
+  await expect(leader.locator('[data-session-status]')).toHaveCount(0);
+  await expect(status).not.toContainText('Waiting for next steps');
+  await expect(status.locator('.bg-success')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.screenshot({ path: testInfo.outputPath('tackling-tasks-green-status.png') });
   // The status never takes the composer away: another thought can be sent at any time.
   await expect(leader.locator('textarea')).toBeEnabled();
@@ -95,7 +100,7 @@ test('a worker dialog leaves the main workspace and draft intact through Close a
     await expect(leader).toHaveAttribute('data-modal-retention-probe', 'original');
     await expect(leader.locator('textarea')).toHaveValue('Keep this leader draft');
     await expect.poll(() => persistedWorkspace(page)).toEqual(workspace);
-    await expect(page.locator('[data-active-chat]')).toContainText('Crew: auth refactor');
+    await expect(leader.locator('header[data-active=true]')).toContainText('Crew: auth refactor');
 
     if (dismissal === 'escape') await page.keyboard.press('Escape');
     else await dialog.getByRole('button', { name: 'Close', exact: true }).click();
@@ -179,7 +184,7 @@ test('an already promoted thread links to its persistent bot, which shows in the
   await expect(rail.getByRole('button', { name: /^Harness audit/ })).toHaveCount(0);
   await expect(leader.getByRole('button', { name: 'Harness audit', exact: true })).toBeVisible();
   await expect(leader.getByRole('button', { name: 'Harness audit', exact: true }).locator('.blob')).toHaveCount(1);
-  await expect(leader.getByRole('button', { name: 'Parse config', exact: true }).locator('.blob')).toHaveCount(0);
+  await expect(leader.getByRole('button', { name: 'Parse config', exact: true }).locator('.blob[data-mood="busy"]')).toBeVisible();
   // The row links to the persistent bot, not a live worker: it carries the `bot` badge instead of
   // a status word.
   await expect(leader.getByText('bot', { exact: true })).toBeVisible();
@@ -187,8 +192,9 @@ test('an already promoted thread links to its persistent bot, which shows in the
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const peer = page.locator('main[data-session-key="pi:hearth::20"]');
   await expect(peer).toBeVisible();
-  await expect(peer.getByRole('log', { name: 'Conversation' }).locator('.blob')).toHaveCount(0);
-  await expect(page.locator('[data-composer-identity] .blob')).not.toHaveCount(0);
+  await expect(peer.locator('[data-message-id] .blob')).toHaveCount(0);
+  await expect(peer.locator('[data-bot-anchor] .blob')).toBeVisible();
+  await expect(peer.locator('header[data-active=true] .blob')).toBeVisible();
   await expect.poll(async () => (await persistedWorkspace(page)).activeSession).toBe('pi:hearth::20');
 });
 
@@ -266,7 +272,7 @@ test('promoting an idle thread from its header opens it as a persistent bot in t
   await expect(rail.getByRole('button', { name: /^Migrate schema/ })).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('main[data-session-key="pi:hearth::18"]')).toHaveCount(0);
-  await expect(page.locator('[data-active-chat]')).toContainText('Schema guardian');
+  await expect(page.locator('main header[data-active=true]')).toContainText('Schema guardian');
 });
 
 test('a worker running at "off" reasoning is not reported as an unavailable level', async ({ page }) => {

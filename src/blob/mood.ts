@@ -34,7 +34,7 @@ export const dockIconMood = (mood: BallMood): Exclude<BallMood, 'thinking'> =>
   mood === 'thinking' ? 'busy' : mood;
 
 /** True when the latest assistant turn is still streaming and no tool is running (so: reasoning). */
-export const isThinkingMessages = (messages: ChatMessage[]): boolean => {
+export const isThinkingMessages = (messages: readonly ChatMessage[]): boolean => {
   const last = messages[messages.length - 1];
   if (!last || last.role !== 'assistant' || last.completed) return false;
   const running = last.parts.some(

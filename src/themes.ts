@@ -2,7 +2,8 @@
  * Palettes are neutral first: surfaces, text and borders are grays/beiges, and the one
  * main accent (`highlight`) is reserved for indicators — activity dots, focus rings,
  * selection ticks and the wordmark. Questions and approvals share a stronger, hue-shifted
- * secondary accent (`attention`); errors keep their own red. User bubbles stay softer.
+ * secondary accent (`attention`); errors keep their own red. User bubbles use a deep
+ * theme color when there is no active bot color.
  */
 import { contrastTextForHex, identityPaletteFor, instanceMarkerPaletteFor } from './blob/contrast';
 
@@ -73,8 +74,8 @@ export const THEMES: Theme[] = [
       diffAdd: '#065f46',
       diffDel: '#991b1b',
       warning: '#713700',
-      userBubble: '#c1cee0',
-      userBubbleText: '#232322',
+      userBubble: '#364c68',
+      userBubbleText: '#ffffff',
       danger: '#9e2f2f',
       dangerText: '#ffffff',
     },
@@ -100,7 +101,7 @@ export const THEMES: Theme[] = [
       diffDel: '#fca5a5',
       warning: '#f0b36b',
       userBubble: '#604d3d',
-      userBubbleText: '#f1ebe2',
+      userBubbleText: '#ffffff',
       // Rose-red separates errors from the warm orange highlight and mint attention badges.
       danger: '#ff94a8',
       dangerText: '#111111',
@@ -127,7 +128,7 @@ export const THEMES: Theme[] = [
       diffDel: '#fca5a5',
       warning: '#f0b36b',
       userBubble: '#30434f',
-      userBubbleText: '#e6e9ed',
+      userBubbleText: '#ffffff',
       danger: '#ff6b6b',
       dangerText: '#111111',
     },

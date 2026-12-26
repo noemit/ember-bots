@@ -187,7 +187,7 @@ describe('the three empty states are three different sentences', () => {
     expect(text).toMatch(/2 Kiln connections/);
     // The control by its label, not by where it sits: every outage row can be dismissed, so this
     // sentence has to hold with no Retry button anywhere on screen.
-    expect(text).toMatch(/Reprobe instances/i);
+    expect(text).toMatch(/Refresh connections/i);
     // Never claims the endpoint is missing, and never claims anything was deleted.
     expect(text.toLowerCase()).not.toMatch(/deleted|removed|no instances connected/);
   });
@@ -200,7 +200,7 @@ describe('the three empty states are three different sentences', () => {
   test('a search that finds nothing on a silent host does not claim there is nothing to find', () => {
     const searching = railEmptyCopy({ state: 'no-answers', endpointCount: 1, query: 'habit' });
     expect(searching).toMatch(/1 Kiln connection /);
-    expect(searching).toMatch(/reprobe/i);
+    expect(searching).toMatch(/refresh connections/i);
     // The connected case still answers the query it was given.
     expect(railEmptyCopy({ state: 'connected', endpointCount: 1, query: 'habit' })).toContain('habit');
   });

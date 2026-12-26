@@ -267,9 +267,9 @@ describe('crewCostsByKey batch derivation and O(N) scaling', () => {
     expect(elapsedMs).toBeLessThan(250);
   });
 
-  test('useSessionSelectors derives crewCostByKey via crewCostsByKey rather than per-session crewCostOf', () => {
+  test('the session list does not aggregate costs it no longer shows', () => {
     const selectorsSource = fs.readFileSync(path.join(import.meta.dir, '../src/app/useSessionSelectors.ts'), 'utf8');
-    expect(selectorsSource).toContain('crewCostsByKey(');
+    expect(selectorsSource).not.toContain('crewCostsByKey(');
     expect(selectorsSource).not.toContain('crewCostOf(');
     const appSource = fs.readFileSync(path.join(import.meta.dir, '../src/App.tsx'), 'utf8');
     expect(appSource).not.toContain('crewCostOf(');

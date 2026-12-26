@@ -11,12 +11,13 @@ const render = (change: Partial<Session>) =>
 test('progress, no-op and failures never report a successful compaction', () => {
   expect(render({})).toBe('');
   const pending = render({ compacting: true });
-  expect(pending).toContain('Tower');
-  expect(pending).not.toContain('Context compacted');
-  const failed = render({ compactionFailure: { error: 'provider refused', trigger: 'threshold' } });
+  expect(pending).toMatch(/summarizing/i);
+  expect(pending).not.toContain('Summary saved');
+  expect(render({ compactionFailure: { error: 'provider refused', trigger: 'threshold' } })).toBe('');
+  const failed = render({ compactionFailure: { error: 'provider refused', trigger: 'overflow' } });
   expect(failed).toContain('Tower');
-  expect(failed).toContain('Try compacting again');
-  expect(failed).not.toContain('Context compacted');
+  expect(failed).toMatch(/retry/i);
+  expect(failed).not.toMatch(/provider refused|Summary saved/);
 });
 
 test('an existing historical summary is not announced as a newly completed attempt', () => {
@@ -35,7 +36,7 @@ test('a session with undefined epoch/tokens on initial mount displays its very f
         onCompact={() => {}}
       />
     );
-    expect(text()).toContain('Tower is compacting context');
+    expect(text()).toContain('Summarizing earlier messages');
 
     await renderLive(
       <ContextCompactionStatus
@@ -48,7 +49,7 @@ test('a session with undefined epoch/tokens on initial mount displays its very f
         onCompact={() => {}}
       />
     );
-    expect(text()).toContain('Context compacted automatically. Older messages remain in the transcript.');
+    expect(text()).toContain('Summary saved');
   });
 
   // Fast compaction finishing between polls (no intermediate compacting: true observed).
@@ -67,7 +68,7 @@ test('a session with undefined epoch/tokens on initial mount displays its very f
         onCompact={() => {}}
       />
     );
-    expect(text()).toContain('Context compacted. Older messages remain in the transcript.');
+    expect(text()).toContain('Summary saved');
     expect(text()).not.toContain('automatically');
   });
 });
@@ -107,7 +108,7 @@ test('a historical compaction present on initial mount stays suppressed across c
         onCompact={() => {}}
       />
     );
-    expect(text()).toContain('Context compacted. Older messages remain in the transcript.');
+    expect(text()).toContain('Summary saved');
 
     await renderLive(
       <ContextCompactionStatus

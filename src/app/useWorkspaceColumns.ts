@@ -83,6 +83,7 @@ export function useWorkspaceColumns({
 }: Options) {
   // Width of the column area, measured with a ResizeObserver; how many columns fit depends on it.
   const [workspaceWidth, setWorkspaceWidth] = React.useState(0);
+  const [scheduleExample, setScheduleExample] = React.useState<string>();
   const workspaceRef = React.useRef<HTMLDivElement | null>(null);
   const workspaceHydratedRef = React.useRef(false);
   // Per-project workspace memory: leaving a project saves its columns/tabs/active so returning
@@ -481,8 +482,9 @@ export function useWorkspaceColumns({
     setOpenSessions,
   ]);
 
-  const performBeginNewAgent = React.useCallback((instanceId: string, directory?: string) => {
+  const performBeginNewAgent = React.useCallback((instanceId: string, directory?: string, example?: string) => {
     showActionError(null);
+    setScheduleExample(example);
     setDraftAppearance(null);
     // Keep the open columns; the draft simply takes the active pane (no session key yet). A
     // project's `+` passes its directory so the draft starts there instead of the instance default.
@@ -505,8 +507,8 @@ export function useWorkspaceColumns({
     showActionError,
   ]);
 
-  const beginNewAgent = useStableCallback((instanceId: string, directory?: string) =>
-    navigateWithAnnotations(() => performBeginNewAgent(instanceId, directory))
+  const beginNewAgent = useStableCallback((instanceId: string, directory?: string, example?: string) =>
+    navigateWithAnnotations(() => performBeginNewAgent(instanceId, directory, example))
   );
 
   /**
@@ -566,6 +568,7 @@ export function useWorkspaceColumns({
     watchedSessionKeys,
     columnKeySet,
     beginNewAgent,
+    scheduleExample,
     showSessions,
   };
 }

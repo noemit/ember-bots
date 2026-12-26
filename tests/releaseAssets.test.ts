@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 // @ts-expect-error -- shared Node release CLI is deliberately JavaScript.
-import { required, checksums, audit, promote, validateVersion } from '../scripts/release-assets.mjs';
+import { required, checksums, audit, promote, validateVersion, platformFiles } from '../scripts/release-assets.mjs';
+// @ts-expect-error -- the Node APK verifier is shared by local builds and the release audit.
+import { requiresAndroid } from '../scripts/android-apk.mjs';
 // @ts-expect-error -- shared Node build helper is deliberately JavaScript.
 import { binaryName } from '../scripts/artifact-names.mjs';
 // @ts-expect-error -- builder hook is JavaScript.
@@ -17,6 +19,7 @@ const digest = (bytes: Buffer) => createHash('sha512').update(bytes).digest('bas
 function fixture(version = '1.23.1', windows = 'manual') {
   const dir = mkdtempSync(join(tmpdir(), 'ember-release-test-'));
   for (const [platform, names] of Object.entries(required) as [string, string[]][]) {
+    if (platform === 'android') continue; // This fixture intentionally contains only desktop assets.
     for (const name of names) writeFileSync(join(dir, name), version + name);
     if (platform !== 'linux') writeFileSync(join(dir, names[0] + '.blockmap'), 'map');
     if (platform === 'macos') writeFileSync(join(dir, names[1] + '.blockmap'), 'zip-map');
@@ -31,6 +34,25 @@ function fixture(version = '1.23.1', windows = 'manual') {
   }
   return dir;
 }
+
+test('the first Android release requires the APK, without rewriting old releases or advertising an updater', () => {
+  const old = fixture('1.27.0');
+  const next = fixture('1.28.0');
+  try {
+    audit(old, '1.27.0', 'manual');
+    expect(requiresAndroid('1.27.99')).toBe(false);
+    expect(requiresAndroid('1.28.0')).toBe(true);
+    expect(requiresAndroid('2.0.0')).toBe(true);
+    writeFileSync(join(next, 'Ember-android-preview.apk'), 'not a release');
+    expect(() => audit(next, '1.28.0', 'manual')).toThrow(/Missing required Android download Ember-android\.apk/);
+    writeFileSync(join(next, 'Ember-android.apk'), 'not a release');
+    expect(platformFiles(next, 'android')).toEqual(['Ember-android.apk']);
+    expect(() => checksums(old, 'android', '1.27.0')).toThrow(/historical/);
+  } finally {
+    rmSync(old, { recursive: true, force: true });
+    rmSync(next, { recursive: true, force: true });
+  }
+});
 
 test('builder chooses final platform/target names and preserves trust gates', () => {
   expect(pkg.build.mac.artifactName).toBe('Ember-macos-${arch}.${ext}');

@@ -52,8 +52,49 @@ unencrypted; use it only on a network you trust.
 
 An API key is optional. Choose **Discover models** to read `<base URL>/models`, or enter the exact
 model IDs your server accepts, one per line. Manual IDs work even when discovery is unavailable.
-Models use standard OpenAI chat completions, with conservative 8k context / 4k output defaults and
-text input. No environment variables or configuration-file edits are needed.
+Models use standard OpenAI chat completions. Discovery reads positive whole-number
+context limits from `max_model_len` (oMLX/vLLM), `context_length`, or `context_window`, and output
+limits from `max_output_tokens` or `max_completion_tokens`. A context limit is never treated as an
+output limit. Missing or invalid metadata keeps the conservative 8k context / 4k output defaults.
+
+Use **Model to configure** to choose which model’s **Context window** and **Maximum output tokens**
+to edit. Adjust these for your server's configured limits, including manually entered models. Existing values take precedence
+when rediscovering; clear a field to use its default. Save after discovery or editing to apply the
+limits, including for existing providers. Limits persist on that Kiln across restarts. The context
+window includes input and output; the SDK also reserves a safety margin and clamps output to the
+remaining room. No environment variables or configuration-file edits are needed.
+
+If you don't see **Model settings** after entering a base URL and model ID, update Kiln on the
+selected computer and reopen **Providers**. Older hosts can still save model IDs. Changing the
+server or API path starts with fresh model settings; adding a trailing slash keeps them.
+
+For image attachments, choose the model under **Model to configure** and check **Image input**.
+**Automatic** enables images for models oMLX lists as `model_type: "vlm"` and uses text only when
+discovery finds no vision capability. Choose **Allow images** for a vision model your server does
+not identify, or **Text only** to disable images for a discovered vision model. Rediscovery updates
+automatic detection and preserves manual choices. For an existing provider, choose **Edit → Discover
+models → Save** to detect vision. Select the model in a chat, then attach an image with the composer’s
+paperclip. Kiln sends images to your server as standard OpenAI `image_url` content parts with data URLs.
+
+Open **Model settings → Advanced settings** for the selected model if your server needs a different
+request format. You can change its name in the picker without changing the model ID sent to the
+server. If the section is missing, update Kiln on the selected computer and reopen **Providers**.
+
+- If the server rejects `max_tokens`, change **Output token field** to `max_completion_tokens`.
+  This changes the field name, not the limit.
+- If it rejects `stream_options`, turn off **Request token usage while streaming**. If a complete
+  reply arrives without `finish_reason`, turn off **Require a finish reason**. This also makes
+  interrupted replies harder to distinguish from complete ones.
+- For thinking models, choose the **Thinking format** your server accepts. For example, **OpenAI**
+  sends `reasoning_effort`, while **Chat template** sends `chat_template_kwargs.enable_thinking`.
+  Choose whether to use thinking in the chat. The default leaves thinking up to the server.
+- Under **Streaming and tool calls**, adjust how Kiln sends tool definitions, results and previous
+  messages. **Sampling** overrides server defaults only for fields you fill in. **Token prices**
+  affect cost estimates, not what the server charges.
+
+Choose **Save custom provider** to apply the changes. **Reset advanced settings** clears only
+the selected model's advanced overrides when you save. It keeps the model ID, token limits,
+image settings, other models and saved key. You don't need to edit `custom-providers.json`.
 
 Saving makes the models available in the model picker and offers **Keep current default** or
 **Choose default model**. Existing model choices never change automatically. Edit or remove the
@@ -140,6 +181,30 @@ Remote access exposes the agent API with a bearer token; it does not serve a web
 Browser access instead serves the desktop workspace on port **57821**, uses its own password,
 and ends when Ember quits. Keep that computer awake. On macOS, closing its window is not quitting.
 
+### Android APK
+
+The APK connects to an Ember desktop, not directly to a standalone Kiln. In **Settings → Remote
+access** on the computer, set a **Remote access password** and enable browser access. Choose one
+address:
+
+- **No certificate needed:** connect both devices to [Tailscale](#direct-tailscale-http-no-proxy-required)
+  and enter the `http://<tailscale-ip>:57821` address shown beside **Listening**. Use the numeric
+  Tailscale IPv4 address, not a hostname or Wi-Fi address. Keep Tailscale connected on both devices:
+  it encrypts the connection, not HTTP. This requires the 1.29.0 APK or newer.
+  On 1.28.0, open the HTTP address in your browser instead.
+- **Private HTTPS:** use the [configured proxy address](#private-https-with-an-explicit-reverse-proxy).
+  Android must trust its certificate. To switch to HTTP, choose **Return to Tailscale HTTP** on
+  the desktop and use the new listening address. Switching signs out connected clients. Changing
+  just `https` to `http` on the proxy address will not work.
+
+Tap **Connect** and sign in with the remote access password. Do not paste a provider key or
+**Share this Kiln** token.
+
+The app remembers the computer. Use **Phone app → Sign out** to end the remote session.
+Use Android Back to minimize the app or change computers. Changing computers clears the local
+sign-in and closes the old page. Copy unsent drafts before leaving. The APK needs the computer
+and a network connection; it does not run bots on the phone. Updates are manual.
+
 ### Direct Tailscale HTTP (no proxy required)
 
 1. Connect Tailscale on the desktop and the device you want to use, with a tailnet policy that
@@ -151,13 +216,13 @@ and ends when Ember quits. Keep that computer awake. On macOS, closing its windo
 5. Sign in with the Ember password. Bookmark the address and keep Ember running.
 
 This binds only the detected Tailscale IPv4 address, never all interfaces. Tailscale encrypts the
-network connection, but the browser still sees an HTTP website: installation and service-worker
-features require HTTPS. Direct HTTP remains supported for ordinary browser use. Do not forward this
+network connection, but the browser still sees an HTTP website: installing the web app from a
+browser and using service workers require HTTPS. Do not forward this
 port from a public router. Two Ember profiles cannot use port 57821 simultaneously.
 
 ### Private HTTPS with an explicit reverse proxy
 
-For an installable phone/tablet app, first provide a valid HTTPS origin that the device can reach.
+To install the web app from a browser, first provide a valid HTTPS origin that the device can reach.
 Ember does **not** create certificates, change DNS, run Serve commands or alter network settings for
 you. Configure a proxy **on the Ember computer**, then save its exact external HTTPS origin in the
 desktop's browser-access settings. For example: `https://ember-host.your-tailnet.ts.net:8443`.
@@ -292,11 +357,11 @@ explicitly. A missing, ambiguous or different configuration is blocked; sharing 
 replace provider definitions. Anyone able to use a destination Kiln can use the accounts shared
 there.
 
-**Codex and Antigravity sign-in sharing is experimental and requires a separate acknowledgement.**
+**Codex sign-in sharing is experimental and requires a separate acknowledgement.**
 Each host refreshes its own stored copy; there is no cross-host refresh coordination. Refreshing on
 one computer may invalidate another computer's copy and require signing in again. The implementation
-preserves Codex account information and Antigravity project/account metadata, but offline tests do
-not establish the providers' live refresh-token reuse policies. Other OAuth providers are not shared.
+preserves Codex account information, but offline tests do not establish the provider's live
+refresh-token reuse policy. Other OAuth providers are not shared.
 Signing in separately on each host remains the safer option.
 
 For a cautious live test, start with one nonessential destination that has no credential for the

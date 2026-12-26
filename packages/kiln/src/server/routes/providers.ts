@@ -60,7 +60,9 @@ export const handleProviderRoutes = async (ctx: RouteContext): Promise<Response 
     const custom = deps.customProviders;
     if (!custom) return badRequest("This Kiln cannot manage custom providers yet. Update Kiln, then try again.");
     try {
-      if (path === "/custom-providers" && request.method === "GET") return json({ providers: await custom.list() });
+      if (path === "/custom-providers" && request.method === "GET") {
+        return json({ providers: await custom.list(), supportsModelSettings: true, supportsAdvancedModelSettings: true });
+      }
       if (path === "/custom-providers/discover" && request.method === "POST") {
         const body = await readBody(request);
         return json(await custom.discover(body.baseUrl, body.apiKey, body.id));
@@ -111,6 +113,8 @@ export const handleProviderRoutes = async (ctx: RouteContext): Promise<Response 
     return await availableModelsResponse();
   }
   if (request.method === "GET" && path === "/usage") {
+    // Existing clients read the model and tool maps. Only scan entries for the opt-in report.
+    if (ctx.url.searchParams.get("report") !== "models") return json(await harness.usage(context));
     const rawSince = ctx.url.searchParams.get("since");
     const sinceMs = rawSince ? Number(rawSince) : undefined;
     return json(await computeHostUsage(deps.harness, deps.storage, context, { sinceMs }));

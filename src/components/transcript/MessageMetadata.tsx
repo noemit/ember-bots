@@ -68,19 +68,13 @@ export const isAssistantTurnEnd = (
   return index < messages.length - 1 || !turnPending;
 };
 
-export const CopyAsMarkdown = ({ message }: { message: ChatMessage }) => (
-  <CopyButton text={() => messageMarkdown(message)} done="Copied as Markdown" />
-);
-
 export const MessageFooter = ({
   message,
   showMetadata,
-  showCost = true,
   onReply,
 }: {
   message: ChatMessage;
   showMetadata: boolean;
-  showCost?: boolean;
   onReply?: (message: ChatMessage) => void;
 }) => {
   const duration =
@@ -92,13 +86,17 @@ export const MessageFooter = ({
       : null;
   const model = showMetadata ? modelLabel(message.model) : null;
   const cache = showMetadata ? cacheSummary(message.tokens) : null;
-  const tokens = message.tokens;
+  const tokens = showMetadata ? message.tokens : undefined;
   const tps = showMetadata ? tokensPerSecond(message) : null;
-  const cost = showMetadata && showCost && message.cost !== undefined ? message.cost : null;
   const rawReceived = showMetadata ? message.completedAt ?? message.createdAt : undefined;
   const received = rawReceived !== undefined && rawReceived > 0 ? rawReceived : undefined;
-  if (!model && !duration && !cache && tps === null && cost === null && received === undefined) {
-    return null;
+  const copyable = hasMarkdownToCopy(message);
+  if (!model && !duration && !tokens && tps === null && received === undefined) {
+    // User bubbles and replies with details hidden have no metadata line.
+    return copyable ? (
+      <CopyButton className="absolute bottom-0 right-0" text={() => messageMarkdown(message)}
+        label="Copy message" done="Copied as Markdown" />
+    ) : null;
   }
 
   return (
@@ -115,6 +113,12 @@ export const MessageFooter = ({
         </span>
       ) : null}
       {duration ? <span className="flex-none">· {duration}</span> : null}
+      {tokens ? (
+        <span className="tabular-nums" title="Input includes cached tokens. Reasoning is reported separately, not added to output.">
+          · {formatTokens(tokens.input + tokens.cacheRead + tokens.cacheWrite)} in · {formatTokens(tokens.output)} out
+          {tokens.reasoning ? ` · ${formatTokens(tokens.reasoning)} reasoning` : ''}
+        </span>
+      ) : null}
       {cache && tokens ? (
         <span
           className="flex flex-none items-center gap-0.5"
@@ -129,9 +133,8 @@ export const MessageFooter = ({
           · {tps >= 10 ? Math.round(tps) : tps.toFixed(1)} tok/s
         </span>
       ) : null}
-      {cost !== null ? <span className="flex-none">{`· ${formatCost(cost)}`}</span> : null}
       {received !== undefined ? <ReceivedTime timestamp={received} /> : null}
-      {hasMarkdownToCopy(message) ? (
+      {copyable ? (
         <span
           data-footer-actions=""
           className="inline-flex flex-none items-center gap-0.5 opacity-0 transition-opacity group-hover/footer:opacity-100 group-focus-within/footer:opacity-100 [@media(hover:none)]:opacity-100"

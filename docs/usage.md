@@ -2,10 +2,22 @@
 
 [Back to the README](../README.md)
 
+## Setting up another computer
+
+Choose **Connect to Ember on another computer or container** to use bots that already run
+elsewhere. On the host, go to **Settings → Remote access → Share this Kiln** and copy its
+URL and bearer token. For a container, use its Kiln URL and token. Keep the token private.
+After connecting, Ember opens the most recent visible chat on that host, or a new draft if
+there are no chats. The host keeps the conversations, models and files. You do not need a
+second provider key, local model or workspace. Keep the host running while you use it.
+
+Choose **Set Ember up on this computer** to run bots here instead. Connect a provider or
+local model server, select a default model, then confirm the workspace for new chats.
+
 ## Chats and drafts
 
-Choose a project or chat in the rail. The current chat sits beside the composer; other chats remain
-in the rail. Enable Split view to show more than one conversation. Minimize closes a column without
+Choose a project or chat in the rail. The current bot stays in the list and appears in the chat
+header. Enable Split view to show more than one conversation. Minimize closes a column without
 hiding the chat. **Hide session** (the crossed-out eye) puts the chat away and offers **Undo**;
 a working, queued or input-blocked chat asks for confirmation first. Ember does not send a stop
 command, but hiding a leader also hides its workers and stops any working workers. Open
@@ -14,16 +26,8 @@ command, but hiding a leader also hides its workers and stops any working worker
 If you used manual groups in an earlier version, open those chats individually from the rail or
 from their project cards. Their conversation histories stay with the chats.
 
-The current bot beside the composer keeps both actions: hover it or tab to **Hide session** and
-**New bot in this folder**. New bot opens a draft on that bot’s instance in the same folder; nothing
-is created until you send. These actions also work in the mini rail and beside an undocked composer.
-
-**Snooze session** moves one chat into **Snoozed**, directly below rail search. The section starts
-collapsed and still shows its count, unread messages and requests needing you. Expand it or search
-to open a snoozed chat; opening it does not unsnooze it. **Unsnooze session** returns it to the main list.
-There is no timer or automatic wake-up: work, queues, drafts and notifications continue unchanged,
-and nothing is marked read. Hide is separate; hiding a snoozed chat keeps its snooze preference when
-you unhide it. Snoozing never applies to a whole project or to the **For later** notes tray.
+Use the plus on a chat row to start a bot on the same computer in the same folder.
+The new bot starts as a draft; nothing is created until you send.
 
 Draft text and model choices persist across launches. Attachments and reply context stay in memory.
 An unavailable model or reasoning level keeps your draft and choice visible: refresh the catalogue
@@ -66,11 +70,18 @@ source in both directions, without marking either read. Selections that cannot b
 are refused rather than attached to the wrong passage. Internal thread-result retrieval does not
 change your read marks.
 
-## Tasks
+## Helpers
 
-The **Tasks** shelf shows the root chat’s assigned work in one flat list. Open a row to read its source conversation, answer a question or follow its evidence without leaving the main chat. Completed tasks fold under **Done**; older crews remain readable too.
+The **Helpers** tab above the composer shows who is working on your bot’s behalf. Open a helper to
+read its conversation, answer a question or review its evidence without leaving the main chat.
 
-Done means the worker explicitly reported its assigned purpose complete, with an outcome, evidence and remaining limitations. It does not mean the coordinator verified that claim. Ending a reply, going idle or retrieving a result never completes a new task. A correction can reopen the same assignment; a different purpose belongs in a new task. An answer to an older question does not silently reopen a completed assignment.
+Right-click or long-press **Helpers** and choose **Show inactive helpers** to see completed
+assignments and older, idle chats together. With the keyboard, focus **Helpers** and press **Shift+F10**.
+**Completed** means the helper explicitly reported finishing, not that the lead bot verified the work.
+Open the helper’s chat for the summary, evidence and remaining limitations. **Inactive** means an
+older chat is quiet without a completion record. Ending a reply, going idle or retrieving a result
+never completes a new task. A correction can reopen the same assignment; a different purpose belongs
+in a new task. An answer to an older question does not silently reopen a completed assignment.
 
 Task retrieval and navigation never acknowledge messages on your behalf.
 
@@ -128,9 +139,9 @@ reopening nor compaction repeats the notice. No replacement worker is started au
 Notifications do not impose a spawn cooldown; independent burst-rate and hourly-budget safeguards remain.
 
 A worker can report **Blocked**, **Incomplete**, or **Handoff needed** instead of claiming completion.
-These outcomes pause the assignment without marking it Done. They remain visible in Tasks, outside
-Completed, with evidence and next steps under **Outcome details**. Open the source chat to review the
-work before deciding whether to continue it or assign a fresh worker. An unanswered question alone
+These outcomes pause the assignment without marking it complete. They remain visible in **Helpers**,
+outside **Inactive Helpers**. Open the helper’s chat to review the evidence and next steps
+before deciding whether to continue the work or assign a fresh helper. An unanswered question alone
 still follows the normal Questions flow; an unfinished outcome never silently resumes work when a
 previous question receives an answer.
 
@@ -144,6 +155,10 @@ previous outcome in the thread’s history.
 
 With YOLO off, choose **Allow once**, **Allow similar…**, or **Deny**. Allow similar previews an exact command rule before saving; the header's **Rules** control lists and revokes remembered rules. Rules stay in one conversation and resolved working directory, never shared across a project or inherited by workers. Initial support is intentionally narrow and Linux-only; other commands retain one-time approvals. See [remembered command permissions](permission-rules.md) for the contract and exclusions.
 
+[Sharing a chat with a guest](session-sharing.md) pauses remembered rules and turns off YOLO.
+Review each file or shell action yourself. A guest can ask the bot about earlier messages even
+though the browser only shows new ones.
+
 ## Providers
 
 Open **Settings → Providers**, choose the Kiln instance, and paste a key. Credentials stay on that
@@ -152,8 +167,18 @@ the credential type beside its name, and **Remove credential** forgets it. Ember
 provider's models in the composer picker once the key is saved and the instance's catalogue refresh
 completes — usually within a second, in the background.
 
-Sign-in is offered only where the flow can finish. Everything else, including both providers below,
+Sign-in is offered only where the flow can finish. Everything else, including the providers below,
 is an API key.
+
+### Vercel AI Gateway and Token Pass
+
+Add **Vercel AI Gateway** once with an AI Gateway or Token Pass key. The model picker shows
+**Vercel Token Pass** for a short list of featured models and **Vercel AI Gateway** for the full
+catalog. Both use the same key. Choose **Refresh** if a featured model is missing from your computer.
+
+The shortlist filters models, not spending. A standard key can fall back to paid Gateway credits.
+To stay within your pass, select **Restrict to Token Pass only** when you
+[create the key in Vercel](https://vercel.com/docs/ai-gateway/token-pass/getting-started).
 
 ### OpenRouter
 

@@ -7,6 +7,7 @@ import {
   type ApprovalDecision,
 } from "../../approvals";
 import { QuestionsDoc, replyQuestion } from "../../ask";
+import { MetaDoc } from "../../meta";
 import {
   answerQuestion,
   appendQuestionContext,
@@ -62,6 +63,9 @@ export const handlePromptRoutes = async (ctx: RouteContext): Promise<Response | 
     const conversationId = idOf<ConversationId>(decodeSegment(approvalReply[1]));
     if (!conversationId) return badRequest("invalid conversation id");
     const key = decodeSegment(approvalReply[2]);
+    if (decision === "always" && (await harness.snapshot(MetaDoc, conversationId, context))?.guestRestricted) {
+      return json({ error: "Kiln paused YOLO for this shared chat. Choose Allow once or Deny." }, 409);
+    }
     let found: boolean;
     if (decision === "similar") {
       if (body.command !== undefined && typeof body.command !== "string") {

@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import CrewStrip, { BRICK_CLASS } from '../src/components/CrewStrip';
+import { helperTray, BRICK_CLASS } from '../src/components/CrewStrip';
 import type { AvatarIdentity, BallState, Session } from '../src/types';
 
 /**
@@ -56,19 +55,22 @@ const ungroupedLeader: AvatarIdentity = {
   motionSeed: 'lead-motion',
 };
 
-const render = (props: React.ComponentProps<typeof CrewStrip>) =>
-  renderToStaticMarkup(<CrewStrip onOpenWorker={() => {}} blobStyle="buddy" {...props} rows={props.rows ?? (props.workers ?? []).map((worker) => ({ worker, depth: 1, group: worker }))} />);
+const tray = ({ workers = [], ...props }: Partial<Parameters<typeof helperTray>[0]> & { workers?: Session[] }) =>
+  helperTray({
+    onOpenWorker: () => {}, blobStyle: 'buddy', ...props,
+    rows: props.rows ?? workers.map(worker => ({ worker, depth: 1, group: worker })),
+  });
+const render = (props: Parameters<typeof tray>[0]) => renderToStaticMarkup(tray(props).content);
 
 /** How many bricks the markup draws. One per worker, plus one per extra blocked worker. */
 const bricks = (html: string) => html.split('data-crew-brick=""').length - 1;
 
-describe('the crew strip is a compact readable grid', () => {
+describe('the crew strip is a compact list of helpers', () => {
   const crew = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => worker(id));
 
   test('one row per worker, separated by fine rules', () => {
     const html = render({ workers: crew, stateFor: () => 'active' });
     expect(bricks(html)).toBe(7);
-    expect(html).toContain('crew-task-grid');
     expect(html).toContain('<ul');
     // One list item per worker and nothing else: the minimiser lives on the shelf's Crew tab now,
     // so the strip cannot grow a chip of its own chrome.
@@ -86,10 +88,10 @@ describe('the crew strip is a compact readable grid', () => {
     expect(html).not.toContain('data-slot="card"');
     // It is still one named group, so the strip keeps a boundary a screen reader can announce.
     expect(html).toContain('role="group"');
-    expect(html).toMatch(/role="group"[^>]+aria-label="[^"]*[Tt]asks[^"]*"/);
+    expect(html).toMatch(/role="group"[^>]+aria-label="Helpers"/);
   });
 
-  test('a large crew is bounded without losing nested questions, Previous or keyboard controls', () => {
+  test('a large crew is bounded without losing nested questions, inactive helpers or keyboard controls', () => {
     const many = Array.from({ length: 20 }, (_, index) => worker('live-' + index));
     const html = render({
       workers: [...many, worker('finished')],
@@ -100,25 +102,24 @@ describe('the crew strip is a compact readable grid', () => {
     expect(bricks(html)).toBe(21);
     expect(html).toContain('max-h-48');
     expect(html).toContain('overflow-y-auto');
-    // The scrollable list is keyboard reachable and names the task source chats it opens.
-    expect(html).toMatch(/<ul[^>]+tabindex="0"[^>]+aria-label="[^"]*[Tt]ask[^"]*(?:chats|conversations)[^"]*"/);
+    // The scrollable list is keyboard reachable and names the helper chats it opens.
+    expect(html).toMatch(/<ul[^>]+tabindex="0"[^>]+aria-label="Helper chats[^"]*"/);
     expect(html).toContain('focus-visible:ring-inset');
     for (const session of many) {
       expect(html).toContain('aria-label="' + session.title + '"');
       expect(html).toContain('aria-label="Turn on YOLO mode for ' + session.title + '"');
     }
-    expect(html).toContain('+1 previous');
-    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('Worker finished');
+    expect(html).not.toContain('Inactive Helpers');
     expect(html).toContain('aria-label="Deep question"');
     expect(html).not.toContain('overflow-hidden');
   });
 
-  test('the worker chip stays compact without allocating an avatar', () => {
+  test('the working helper keeps a compact title beside its busy blob', () => {
     const html = render({ workers: [worker('a')], stateFor: () => 'active' });
     expect(html).toContain('line-clamp-2');
     expect(html).toContain('data-tray-preview');
-    expect(html).not.toMatch(/class="blob(?: |")/);
-    expect(html).not.toContain('width:16px;height:16px');
+    expect(html).toContain('data-mood="busy"');
   });
 
   test('each brick is a real button that opens its worker', () => {
@@ -141,18 +142,29 @@ describe('the crew strip is a compact readable grid', () => {
   });
 });
 
-describe('only promoted bot links retain an avatar', () => {
-  for (const state of ['active', 'needs-input', 'error', 'unknown'] as const) {
-    test(`an unpromoted ${state} worker has no avatar DOM`, () => {
+describe('every helper has a status blob', () => {
+  for (const [state, mood] of [['needs-input', 'input'], ['error', 'error'], ['unknown', 'unknown']] as const) {
+    test(`an unpromoted ${state} worker shows its ${mood} mood`, () => {
       const html = render({ workers: [worker('a')], stateFor: () => state });
-      expect(html).not.toMatch(/class="blob(?: |")/);
+      expect(html).toContain(`data-mood="${mood}"`);
       expect(bricks(html)).toBe(1);
     });
   }
 
+  test('specific workspace moods distinguish questions, approvals and reasoning', () => {
+    for (const mood of ['question', 'input', 'thinking'] as const) {
+      const html = render({
+        workers: [worker('a', { needsInput: mood !== 'thinking' })],
+        stateFor: () => mood === 'thinking' ? 'active' : 'needs-input',
+        moodFor: () => mood,
+      });
+      expect(html).toContain(`data-mood="${mood}"`);
+    }
+  });
+
   test('crew membership is enough when the host omits kind', () => {
     const html = render({ workers: [worker('a', { kind: undefined })], stateFor: () => 'active' });
-    expect(html).not.toMatch(/class="blob(?: |")/);
+    expect(html).toContain('data-mood="busy"');
     expect(html).toContain('aria-label="Worker a"');
   });
 
@@ -163,7 +175,7 @@ describe('only promoted bot links retain an avatar', () => {
   });
 });
 
-describe('readable status beneath each preview', () => {
+describe('readable status beside each preview', () => {
   /**
    * One live brick of `a` in the requested state, with a busy worker beside it: a crew whose every
    * worker is idle starts collapsed, and these assertions are about the brick, not the pill.
@@ -174,14 +186,11 @@ describe('readable status beneath each preview', () => {
       stateFor: (session) => (session.id === 'a' ? state : 'active'),
     });
 
-  test('a quiet bot keeps its status beneath the title', () => {
-    // A quiet worker only reaches the brick list as a standing relationship: `splitCrew` files an
-    // idle one-shot worker under "+N previous". This is the one brick that shows the quiet tone.
+  test('a promoted bot keeps its identity and idle status', () => {
     const html = one('idle', { promotedTo: 'peer-1' });
     expect(html).toContain('aria-label="Worker a"');
     expect(html).toContain('title="Open the persistent bot for Worker a — idle"');
-    // A 6px dot carries it on the brick; the word is only in the tooltip and the description.
-    expect(html).toContain('size-1.5 flex-none rounded-full bg-muted-foreground/40');
+    expect(html).toContain('>idle</span>');
     expect(html).not.toContain('bg-highlight px-1');
   });
 
@@ -198,27 +207,30 @@ describe('readable status beneath each preview', () => {
   test('"failed" keeps a destructive status, not a neutral word', () => {
     const failed = one('error');
     expect(failed).toContain('text-destructive');
-    expect(failed).toContain('size-1.5 flex-none rounded-full bg-destructive');
+    expect(failed).toContain('data-mood="error"');
     expect(failed).toContain('title="Open Worker a — failed"');
     expect(failed).toContain('>failed</span>');
-    // Nothing quiet wears it: a failed worker must not read as an idle one with a different dot.
     const working = one('active');
-    expect(working).not.toContain('bg-destructive');
+    expect(working).not.toContain('data-mood="error"');
   });
 
-  test('an unanswered host keeps its dashed edge and says "status unknown"', () => {
+  test('an unanswered host shows a neutral blob and says "status unknown"', () => {
     // No answer is not a verdict — the reasoning the old status badge carried.
     const html = one('unknown');
-    expect(html).toContain('border-dashed');
+    expect(html).toContain('data-mood="unknown"');
     expect(html).toContain('title="Open Worker a — status unknown"');
     expect(html).toContain('>status unknown</span>');
     expect(html).not.toContain('bg-highlight px-1');
   });
 
-  test('a working brick is the one that carries the accent dot', () => {
-    const html = one('active');
-    expect(html).toContain('size-1.5 flex-none rounded-full bg-highlight');
-    expect(html).toContain('title="Open Worker a — working"');
+  test('the task verdict, not a stale host poll, determines whether a helper looks busy', () => {
+    const task = { id: 't1', title: 'Check config', status: 'working' } as const;
+    const row = (state: BallState, extra: Partial<Session>) =>
+      render({ workers: [worker('a', extra)], stateFor: () => state });
+    expect(row('idle', { task })).toContain('data-mood="busy"');
+    expect(row('active', { task: { ...task, status: 'waiting' } })).toContain('data-mood="idle"');
+    expect(row('active', { task: { ...task, status: 'blocked' } })).toContain('data-mood="input"');
+    expect(row('active', { task, needsInput: true })).toContain('data-mood="question"');
   });
 });
 
@@ -227,18 +239,18 @@ describe('neutral rows preserve the leader relationship without tinted cards', (
     for (const identity of [leader, ungroupedLeader]) {
       const html = render({ workers: [worker('a')], leaderIdentity: identity, stateFor: () => 'active' });
       expect(html).not.toContain('color-mix');
-      expect(html).not.toMatch(/class="blob(?: |")/);
+      expect(html).toContain('data-mood="busy"');
       expect(html).toContain('data-tray-meta');
     }
   });
 
   test('the group still names its leader', () => {
     expect(render({ workers: [worker('a')], leaderTitle: 'Lead agent', stateFor: () => 'active' }))
-      .toMatch(/role="group"[^>]+aria-label="[^"]*[Tt]asks[^"]*Lead agent[^"]*"/);
+      .toMatch(/role="group"[^>]+aria-label="Helpers for Lead agent"/);
   });
 });
 
-describe('previous worker chats are a chip in the same wrap', () => {
+describe('inactive helpers', () => {
   const crew = [
     worker('busy', { title: 'Busy' }),
     worker('done1', { title: 'Done one' }),
@@ -246,26 +258,27 @@ describe('previous worker chats are a chip in the same wrap', () => {
   ];
   const stateFor = (session: Session): BallState => (session.id === 'busy' ? 'active' : 'idle');
 
-  test('previous workers collapse behind +N previous, not into the brick list', () => {
+  test('older idle chats start folded without implying completion', () => {
     const html = render({ workers: crew, stateFor });
-    expect(html).toContain('+2 previous');
+    const history = tray({ workers: crew, stateFor }).inactiveHelpers;
+    expect(history?.count).toBe(2);
+    expect(bricks(renderToStaticMarkup(history?.content))).toBe(3);
     expect(bricks(html)).toBe(1);
-    expect(html).toContain('aria-expanded="false"');
-    // A chip, not a full-width text link: the visible count *is* its name.
-    expect(html).toContain('title="2 previous worker chats"');
-    expect(html).not.toContain('border-dashed px-1.5');
+    expect(html).not.toContain('Inactive Helpers');
+    expect(html).not.toContain('Completed');
+    expect(html).not.toContain('disclosure-mark');
   });
 
-  test('the chip is exactly the count of previous workers, and absent when there are none', () => {
-    expect(render({ workers: crew.slice(0, 2), stateFor })).toContain('+1 previous');
-    expect(render({ workers: crew.slice(0, 1), stateFor })).not.toContain('previous');
+  test('the count excludes active and promoted helpers and disappears at zero', () => {
+    expect(tray({ workers: crew.slice(0, 2), stateFor }).inactiveHelpers?.count).toBe(1);
+    expect(tray({ workers: crew.slice(0, 1), stateFor }).inactiveHelpers).toBeUndefined();
     // A promoted worker is a standing relationship: it stays a brick however quiet it is.
-    const promoted = render({
+    const promoted = tray({
       workers: [worker('busy', { title: 'Busy' }), worker('done1', { title: 'Done one', promotedTo: 'peer-1' })],
       stateFor,
     });
-    expect(promoted).not.toContain('previous');
-    expect(promoted).toContain('>bot<');
+    expect(promoted.inactiveHelpers).toBeUndefined();
+    expect(renderToStaticMarkup(promoted.content)).toContain('>bot<');
   });
 });
 
@@ -278,9 +291,9 @@ describe('the parts that must survive the layout change', () => {
       workers: [worker('a'), worker('b')],
       stateFor: (session) => (session.id === 'a' ? 'active' : 'idle'),
     });
-    // The working one is a chip; the finished one is behind "+1 previous", which is not folding.
+    // Only the idle helper folds away; the shelf stays open.
     expect(bricks(html)).toBe(1);
-    expect(html).toContain('+1 previous');
+    expect(html).not.toContain('Worker b');
     expect(html).not.toContain('resting');
   });
 
@@ -345,7 +358,7 @@ describe('the parts that must survive the layout change', () => {
     expect(html).toContain('Under Worker a, level 2.');
     expect(html).not.toContain('pl-6 border-l-2');
     expect(html).toContain('· via Worker a');
-    expect(html).not.toContain('previous');
+    expect(html).not.toContain('Inactive Helpers');
   });
 
   test('a crew with nobody in it renders nothing at all', () => {
@@ -355,36 +368,34 @@ describe('the parts that must survive the layout change', () => {
 
 
 describe('explicit completion remains host-owned', () => {
-  test('only a matching completion receipt enters Completed history', () => {
+  test('an explicit assignment only folds when the completion matches', () => {
     const task = { id: 'task-a', title: 'Assigned purpose', status: 'done' as const };
     const completion = { task: task.id, summary: 'Reported outcome', evidence: 'Source evidence', remaining: 'Nothing reported', requestId: 'r', at: 1 };
-    const matching = render({ workers: [worker('a', { task: { ...task, completion } })] });
-    expect(matching).toContain('Completed 1');
-    expect(matching).toContain('aria-controls=');
-    expect(matching).toContain('aria-label="Completed tasks"');
-    expect(bricks(matching)).toBe(0); // history starts folded
+    const matching = tray({ workers: [worker('a', { task: { ...task, completion } })] });
+    expect(matching.inactiveHelpers?.count).toBe(1);
+    expect(renderToStaticMarkup(matching.inactiveHelpers?.content)).toContain('aria-label="Inactive Helpers"');
+    expect(bricks(renderToStaticMarkup(matching.content))).toBe(0);
     for (const extra of [
       { task },
       { task: { ...task, completion: { ...completion, task: 'old-task' } } },
-      {},
     ]) {
       const html = render({ workers: [worker('a', extra)], stateFor: () => 'idle' });
+      expect(bricks(html)).toBe(1);
+      expect(html).not.toContain('Inactive Helpers');
       expect(html).not.toContain('Completed');
     }
   });
 });
 
 for (const outcome of ['blocked', 'incomplete', 'handoff-needed'] as const) {
-  test(`unfinished ${outcome} stays visible with recovery and evidence outside Completed`, () => {
+  test(`unfinished ${outcome} stays directly openable without an inline report`, () => {
     const task = worker('unfinished', { task: { id: 'unfinished:1', title: 'Fix navigation', status: outcome,
       completion: { outcome, task: 'unfinished:1', requestId: 'report', at: 1, summary: 'Not delivered', evidence: 'Regression still failing', remaining: 'Review source and fix the guard' } } });
     const html = render({ rows: [{ worker: task, group: task, depth: 1 }], stateFor: () => 'idle' });
-    expect(html).not.toContain('Completed tasks');
-    expect(html).toContain('Outcome details');
-    expect(html).toContain('Next steps');
-    expect(html).toContain('Regression still failing');
-    expect(html).toContain('Open its source chat');
-    expect(html).toContain('worker paused');
+    expect(html).not.toContain('Inactive Helpers');
+    expect(html).toContain('Open source chat for Fix navigation');
+    expect(html).not.toContain('<details');
+    expect(html).not.toContain('Regression still failing');
     expect(html).not.toContain('undefined');
   });
 }

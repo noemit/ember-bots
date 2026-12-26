@@ -97,9 +97,14 @@ export function shareMessageReferences(
   previous: readonly ChatMessage[],
   next: readonly ChatMessage[]
 ): ChatMessage[] {
-  if (previous.length === 0) return next as ChatMessage[];
-  const byId = new Map(previous.map((message) => [message.id, message]));
-  const shared = next.map((message) => {
+  if (previous === next || previous.length === 0) return next as ChatMessage[];
+  let byId: Map<string, ChatMessage> | undefined;
+  const shared = next.map((message, index) => {
+    const samePosition = previous[index];
+    if (samePosition?.id === message.id) return equalMessage(samePosition, message) ? samePosition : message;
+    // Only a reorder needs an index. An ordinary append leaves the whole prefix in place.
+    if (!samePosition && !byId) return message;
+    byId ??= new Map(previous.map((entry) => [entry.id, entry]));
     const old = byId.get(message.id);
     return old && equalMessage(old, message) ? old : message;
   });
@@ -125,13 +130,13 @@ const reconcileOptimistic = (
   fetched: readonly ChatMessage[],
   pendingIds: ReadonlySet<string>
 ): OptimisticReconciliation => {
+  if (!pendingIds.size) return { unmatched: [], reconciledIds: [] };
   const pending = current.filter((message) => pendingIds.has(message.id));
   if (pending.length === 0) return { unmatched: [], reconciledIds: [] };
 
   const fetchedIds = new Set(fetched.map((message) => message.id));
-  const knownIds = new Set(
-    current.filter((message) => !pendingIds.has(message.id)).map((message) => message.id)
-  );
+  // A direct id match is reserved for that send, not a second echo for an identical prompt.
+  const knownIds = new Set(current.map((message) => message.id));
   const candidates = fetched.filter((message) => !knownIds.has(message.id));
   const consumed = new Set<number>();
   const unmatched: ChatMessage[] = [];
@@ -194,6 +199,25 @@ export function reconcileFullTranscript(
   };
 }
 
+// Kiln snapshots are immutable. Prove once that every row is settled and ordered before
+// using just the suffix; optimistic ids, live slots, rewrites and other wires use the general path.
+const orderedEnds = new WeakMap<readonly ChatMessage[], number | null>();
+const orderedEnd = (messages: readonly ChatMessage[]): number | null => {
+  const cached = orderedEnds.get(messages);
+  if (cached !== undefined) return cached;
+  let end: number | null = -1;
+  for (const message of messages) {
+    const id = Number(message.id.slice(1));
+    if (message.live || message.id[0] !== 'e' || !Number.isSafeInteger(id) || id <= end || `e${id}` !== message.id) {
+      end = null;
+      break;
+    }
+    end = id;
+  }
+  orderedEnds.set(messages, end);
+  return end;
+};
+
 /**
  * A bounded tail is not authoritative. Preserve the current prefix up to the earliest overlapping
  * message, replace the suffix with the fetched tail, and keep unmatched sends. With no overlap the
@@ -213,6 +237,12 @@ export function reconcileTranscriptTail(
   fetchedTail: readonly ChatMessage[],
   pendingIds: ReadonlySet<string>
 ): TranscriptReconciliation {
+  const start = current.length - fetchedTail.length;
+  if (!pendingIds.size && start >= 0 && fetchedTail.length > 0 &&
+      current[start].id === fetchedTail[0].id && orderedEnd(current) !== null &&
+      fetchedTail.every((message, i) => equalMessage(current[start + i], message))) {
+    return { messages: current as ChatMessage[], reconciledOptimisticIds: [], needsFullFetch: false };
+  }
   const live = current.filter((message) => message.live === true);
   const settled = live.length > 0 ? current.filter((message) => message.live !== true) : current;
   // A tail that fetched `pi.live` carries the newest generation state itself; anything it brought
@@ -223,13 +253,9 @@ export function reconcileTranscriptTail(
   const { unmatched, reconciledIds } = reconcileOptimistic(settled, fetchedSettled, pendingIds);
 
   if (settled.length === 0) {
-    // Nothing held: the tail is the transcript. Keep the fetched array's identity when there is
-    // nothing to add, so a first read doesn't churn every message reference.
-    const parts = [...fetchedSettled, ...fetchedLive, ...unmatched];
-    const final =
-      parts.length === fetchedTail.length && parts.every((message, at) => message === fetchedTail[at])
-        ? fetchedTail
-        : (parts as ChatMessage[]);
+    // There may already be a streaming reply before the first settled row lands.
+    const carried = fetchedLive.length ? [] : survivingLive(live, fetchedSettled);
+    const final = carried.length ? [...fetchedTail, ...carried] : fetchedTail;
     return {
       messages: shareMessageReferences(current, final),
       reconciledOptimisticIds: reconciledIds,
@@ -237,9 +263,11 @@ export function reconcileTranscriptTail(
     };
   }
 
-  const currentIds = new Set(settled.map((message) => message.id));
-  const overlapIndex = fetchedSettled.findIndex((message) => currentIds.has(message.id));
-  const afterWindow = overlapIndex < 0 && tailIsPastHeld(settled, fetchedSettled);
+  // Index only the bounded page. A stale or short page may overlap but omit settled rows.
+  // Keep those rows and any optimistic sends until an authoritative read resolves the gap.
+  const fetchedIds = new Set(fetchedSettled.map(message => message.id));
+  const currentOverlap = settled.findIndex(message => fetchedIds.has(message.id));
+  const afterWindow = currentOverlap < 0 && tailIsPastHeld(settled, fetchedSettled);
   // No overlap is *usually* a rewrite, and that is why this used to ask for a full read every time.
   // But it is also what a turn looks like when it grew past the window Ember held: a long run, a
   // busy poll that was turned away, a quiet session that woke up — the fetched tail is simply newer
@@ -247,20 +275,26 @@ export function reconcileTranscriptTail(
   // one response, which a real long session exceeds the 32 MB response cap with, so it could never
   // succeed and was asked for again on every trigger. A gluing `afterWindow` is the cheap answer and
   // the true one; genuinely unreconcilable history still asks for the full read below.
-  if (overlapIndex < 0 && !afterWindow) {
+  const prefixLength = afterWindow ? settled.length : currentOverlap;
+  let needsRepair = prefixLength < 0;
+  for (let i = prefixLength; !needsRepair && i < settled.length; i++) {
+    const { id } = settled[i];
+    needsRepair = !pendingIds.has(id) && !fetchedIds.has(id);
+  }
+  if (needsRepair) {
     return {
       messages: current as ChatMessage[],
-      reconciledOptimisticIds: reconciledIds,
+      reconciledOptimisticIds: [],
       needsFullFetch: true,
     };
   }
   // `afterWindow` keeps everything held: the tail does not touch it, it only follows it.
-  const overlapId = afterWindow ? undefined : fetchedSettled[overlapIndex].id;
-  const currentOverlap = settled.findIndex((message) => message.id === overlapId);
-  const prefix = afterWindow ? settled : settled.slice(0, currentOverlap);
-  const base = [...prefix, ...fetchedSettled];
-  const baseIds = new Set(base.map((message) => message.id));
-  const appended = unmatched.filter((message) => !baseIds.has(message.id));
+  const prefix = afterWindow ? settled : settled.slice(0, prefixLength);
+  // A queued steer can precede the overlap. Remove its local copy only after the echo is safe.
+  const confirmed = reconciledIds.length ? new Set(reconciledIds) : undefined;
+  const base = [...(confirmed ? prefix.filter(message => !confirmed.has(message.id)) : prefix), ...fetchedSettled];
+  const baseIds = unmatched.length ? new Set(base.map((message) => message.id)) : undefined;
+  const appended = unmatched.filter((message) => !baseIds?.has(message.id));
   // Keep a held live message only when this tail brought none.
   const carried = fetchedLive.length > 0 ? fetchedLive : survivingLive(live, base);
   const kept = [...base, ...appended, ...carried];
@@ -355,6 +389,18 @@ export function reconcileTranscriptAppend(
   fetched: readonly ChatMessage[],
   pendingIds: ReadonlySet<string>
 ): TranscriptReconciliation {
+  if (!pendingIds.size) {
+    const end = orderedEnd(current);
+    if (end !== null) {
+      if (!fetched.length) return { messages: current as ChatMessage[], reconciledOptimisticIds: [], needsFullFetch: false };
+      const nextEnd = orderedEnd(fetched);
+      if (nextEnd !== null && Number(fetched[0].id.slice(1)) > end) {
+        const messages = current.concat(fetched);
+        orderedEnds.set(messages, nextEnd);
+        return { messages, reconciledOptimisticIds: [], needsFullFetch: false };
+      }
+    }
+  }
   const settled = current.filter((message) => message.live !== true);
   const heldLive = current.filter((message) => message.live === true);
   const fetchedLive = fetched.filter((message) => message.live === true);

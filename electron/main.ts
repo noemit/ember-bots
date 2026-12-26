@@ -25,7 +25,6 @@ import {
   parseAvatarAssignments,
   mergeAvatarAssignments,
   parseMutedSessions,
-  parseSnoozedSessions,
   parseColorAssignments,
   parseComposerDrafts,
   parseInstanceDefaults,
@@ -468,10 +467,10 @@ const parseStaticEmberSettings = (root: Record<string, unknown>): StaticEmberSet
     quoteLinks: parseQuoteLinks(root.quoteLinks),
     readMarks: stripLegacyQuietFromReadMarks(parseReadMarks(root.readMarks)),
     mutedSessions: parseMutedSessions(root.mutedSessions, root.readMarks),
-    snoozedSessions: parseSnoozedSessions(root.snoozedSessions),
     readSince: typeof root.readSince === 'number' && Number.isFinite(root.readSince) && root.readSince > 0 ? root.readSince : undefined,
     // A separate policy namespace deliberately leaves all pre-update titles untouched.
-    taskTitleSeeds: parseStringRecord(root.taskTitleSeeds),
+    botTitleSeeds: parseStringRecord(root.botTitleSeeds),
+    botTopics: parseStringRecord(root.botTopics),
     composerDrafts: parseComposerDrafts(root.composerDrafts),
     scheduledSessionBindings: parseStringRecord(root.scheduledSessionBindings),
     autoArchiveScheduledRuns: root.autoArchiveScheduledRuns !== false,
@@ -1106,6 +1105,23 @@ ipcMain.handle('ember:settings:get', (event) => {
   return maskEndpointSecrets(readEmberSettings());
 });
 
+ipcMain.handle('ember:workspace:suggest', async (event) => {
+  assertTrustedSender(event);
+  const home = app.getPath('home');
+  const candidates = [process.env.HEARTH_WORKSPACE, process.env.EMBER_WORKSPACE];
+  try { candidates.push(app.getPath('documents')); } catch { /* No desktop Documents path. */ }
+  candidates.push(path.join(home, 'Projects'), path.join(home, 'workspace'));
+  for (const folder of candidates) {
+    if (!folder || !path.isAbsolute(folder) || path.resolve(folder) === home || path.parse(folder).root === folder) continue;
+    try {
+      if (!(await fs.promises.stat(folder)).isDirectory()) continue;
+      await fs.promises.access(folder, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
+      return folder;
+    } catch { /* Missing or restricted. Never create or enumerate folders to guess a path. */ }
+  }
+  return null;
+});
+
 ipcMain.handle('ember:models:stats', (event) => { assertTrustedSender(event); return modelStats.list(); });
 ipcMain.handle('ember:models:observe', (event, values: unknown) => { assertTrustedSender(event); return modelStats.observe(values); });
 ipcMain.handle('ember:models:clear', (event) => { assertTrustedSender(event); return modelStats.clear(); });
@@ -1175,12 +1191,12 @@ const applySettingsPatch = async (patch: unknown, localChoice?: UpdateCheckConse
   if (value.sessionNotes !== undefined) settings.sessionNotes = parseSessionNotes(value.sessionNotes);
   if (value.quoteLinks !== undefined) settings.quoteLinks = parseQuoteLinks(value.quoteLinks);
   if (value.mutedSessions !== undefined) settings.mutedSessions = parseMutedSessions(value.mutedSessions, undefined);
-  if (value.snoozedSessions !== undefined) settings.snoozedSessions = parseSnoozedSessions(value.snoozedSessions);
   if (value.readMarks !== undefined) settings.readMarks = parseReadMarks(value.readMarks);
   if (typeof value.readSince === 'number' && Number.isFinite(value.readSince) && value.readSince > 0) {
     settings.readSince = value.readSince;
   }
-  if (value.taskTitleSeeds !== undefined) settings.taskTitleSeeds = parseStringRecord(value.taskTitleSeeds);
+  if (value.botTitleSeeds !== undefined) settings.botTitleSeeds = parseStringRecord(value.botTitleSeeds);
+  if (value.botTopics !== undefined) settings.botTopics = parseStringRecord(value.botTopics);
   if (value.composerDrafts !== undefined) settings.composerDrafts = parseComposerDrafts(value.composerDrafts);
   if (value.composerDraftChanges && typeof value.composerDraftChanges === 'object') {
     const changes = value.composerDraftChanges as Record<string, unknown>;
@@ -1908,7 +1924,7 @@ if (primaryInstance) app.whenReady().then(async () => {
         localHarnessStop = result.stop;
         broadcast({ instanceId: '*', type: 'ember:instances-updated' });
       }).catch(() => {
-        localHarnessState = { kind: 'failed', reason: 'Ember could not restart its bundled Kiln after the update failed. Use Retry in Settings → Machines/Containers.' };
+        localHarnessState = { kind: 'failed', reason: 'Ember could not restart its bundled Kiln after the update failed. Use Retry in Settings → Computers.' };
         broadcast({ instanceId: '*', type: 'ember:instances-updated' });
       });
     }

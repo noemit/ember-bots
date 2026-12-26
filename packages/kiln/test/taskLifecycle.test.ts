@@ -7,12 +7,13 @@ import { Harness, MemoryStorage, createRegistry, configure, InboxDoc, LiveDoc, t
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { fauxAssistantMessage, fauxText, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
-import { Sessions, SessionsDoc, SessionTool, TaskCallsDoc, WORKER_INSTRUCTIONS, WORKER_DELEGATION_INSTRUCTIONS, explicitDone, explicitSettled, rearmWorker } from '../src/sessions';
+import { Sessions, SessionsDoc, SessionTool, TaskCallsDoc, WORKER_INSTRUCTIONS, WORKER_DELEGATION_INSTRUCTIONS, explicitDone, explicitSettled, isSpawnedWorkerInstructions, rearmWorker } from '../src/sessions';
 import { MetaDoc } from '../src/meta';
 import { tick } from '../src/crew';
 import { threadTask } from '../src/threadResults';
 import { QuestionsDoc } from '../src/ask';
 import { answerQuestion, authorizeQuestionResume, createQuestion, resumeQuestions } from '../src/questions';
+import savedHandoffs from './fixtures/savedWorkerInstructions.json';
 
 const setup = async (storage: Storage = new MemoryStorage()) => {
   const models = createModels(); const registry = createRegistry(); registry.install(Sessions);
@@ -42,8 +43,9 @@ describe('explicit worker task lifecycle', () => {
     expect(Sessions.tools.map(tool => tool.name)).toEqual(['session']);
     const prompt = Sessions.sections[0].render({} as never, context) as string;
     for (const text of [SessionTool.description, prompt]) {
-      expect(text).toMatch(/Tasks in Ember/);
-      expect(text).toMatch(/task runs in a worker conversation/);
+      expect(text).toMatch(/Helpers in Ember/);
+      expect(text).toMatch(/Helper.*owns.*task.*conversation/);
+      expect(text).not.toMatch(/\bworkers?\b/i);
       expect(text).toMatch(/reopen.*correction/i);
       expect(text).toMatch(/spawn for unrelated work/);
       expect(text).toMatch(/complete\(task,summary,evidence,remaining\)/);
@@ -59,7 +61,18 @@ describe('explicit worker task lifecycle', () => {
     expect(WORKER_INSTRUCTIONS).toMatch(/blocker is not completion/i);
     expect(WORKER_INSTRUCTIONS).toMatch(/Do not complete while corrections or commands are pending/);
     expect(WORKER_DELEGATION_INSTRUCTIONS).toMatch(/sibling directly under that root/);
+    expect(WORKER_INSTRUCTIONS + WORKER_DELEGATION_INSTRUCTIONS).not.toMatch(/\bworkers?\b/i);
   });
+
+  for (const [revision, { basic, delegating }] of Object.entries(savedHandoffs)) {
+    test(`promotion recognizes both handoffs from ${revision} but preserves edits`, () => {
+      for (const prompt of [basic, delegating]) {
+        expect(isSpawnedWorkerInstructions(prompt)).toBe(true);
+        expect(isSpawnedWorkerInstructions(prompt.trim())).toBe(true);
+        expect(isSpawnedWorkerInstructions(prompt + ' Custom guidance')).toBe(false);
+      }
+    });
+  }
 
   for (const outcome of ['blocked', 'incomplete', 'handoff-needed'] as const) {
     test(`${outcome} pauses without Done, notifies once, and requires explicit reopening`, async () => {

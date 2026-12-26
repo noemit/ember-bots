@@ -1,0 +1,17 @@
+:root { color: #302a25; background: radial-gradient(ellipse at top left,#ffe2c8,transparent 60%),#faf8f3; font: 17px/1.55 "Avenir Next", "Trebuchet MS", sans-serif }
+body { margin: 0 }
+main { margin:auto; max-width: 42rem; height: 100dvh; display:flex; flex-direction:column; padding: 1rem; box-sizing:border-box }
+header { display:flex; align-items:center; gap:.55rem; padding:.35rem 0 1rem; border-bottom:1px solid #302a2520 }
+span { width:2rem; height:1.8rem; border-radius:60% 45% 50% 40%; background: radial-gradient(circle at 40% 47%,#392413 6%,transparent 7%),radial-gradient(circle at 70% 47%,#392413 6%,transparent 7%), coral; animation:breathe 4s infinite alternate }
+@keyframes breathe { to { transform:rotate(8deg) scaleY(.92) } }
+@media(prefers-reduced-motion:reduce){ span { animation:none } }
+section { flex:1; overflow:auto }
+article { white-space:pre-wrap; overflow-wrap:anywhere; margin:1rem 0 }
+article.user { margin-left:auto; width:fit-content; max-width:80%; padding:.7rem 1rem; background:#ffe7d7; border-radius:1rem }
+small { display:block; font-weight:bold }
+p { font-size:.85rem; color:#6b5344 }
+form:not([hidden]) { display:flex; gap:.5rem }
+input, textarea, button { font:inherit; border-radius:.9rem; border:1px solid #d6cabe; padding:.7rem }
+input, textarea { flex:1; min-width:0; resize:none }
+button { background:#372c24; color:white; padding-inline:1.2rem; cursor:pointer }
+button:disabled { opacity:.5 }

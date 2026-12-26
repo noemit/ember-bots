@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import type { PiEndpoint } from './transport';
 import { fileShareOwnerStore, parseShareOwner } from './kilnSharingOwner';
 import { checkSharedKilnAuth } from './sharedKilnAuth';
+import { CONVERSATION_PROBE } from './piConnection';
 import { isIP } from 'node:net';
 export { isTailnetAddress } from './tailscaleLocalApi';
 import { createLocalServeApi, LocalApiError, type AtomicServeApi, type ServeConfig, type ServeSnapshot } from './tailscaleLocalApi';
@@ -199,7 +200,7 @@ export function createKilnSharing(options: KilnSharingOptions, injected: Partial
     command: injected.run ? args => injected.run!([...args]) : runTailscale,
     api: injected.api ?? createLocalServeApi, owner, publicPort: options.publicPort,
     check: injected.request ? async endpoint => {
-      const url = endpoint.url.replace(/\/+$/, '') + '/conversations?limit=1';
+      const url = endpoint.url.replace(/\/+$/, '') + CONVERSATION_PROBE;
       const denied = await injected.request!(url);
       return { ok: (denied === 401 || denied === 403) && await injected.request!(url, endpoint.token) === 200 };
     } : checkSharedKilnAuth,

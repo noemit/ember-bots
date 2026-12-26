@@ -73,7 +73,7 @@ async function installNamingHost(page: Page, answer: 'substantive' | 'ack' = 'su
                 await request('pi:hearth', '/conversations/17/abort', { method: 'POST' });
                 await request('pi:hearth', '/conversations/17/submit', { method: 'POST', body: { content: vagueRequest } });
                 await new Promise(resolve => setTimeout(resolve, 650));
-                await setSettings({ taskTitleSeeds: { 'pi:hearth::17': 'Parse config' } });
+                await setSettings({ botTitleSeeds: { 'pi:hearth::17': 'Parse config' } });
               }
               return;
             }
@@ -97,7 +97,7 @@ async function installNamingHost(page: Page, answer: 'substantive' | 'ack' = 'su
         };
         bridge.setSettings = async patch => {
           const result = await setSettings(patch);
-          sessionStorage.setItem(SETTINGS, JSON.stringify({ taskTitleSeeds: result.taskTitleSeeds }));
+          sessionStorage.setItem(SETTINGS, JSON.stringify({ botTitleSeeds: result.botTitleSeeds }));
           return result;
         };
         bridge.piRequest = async <T = unknown>(instance: string, path: string, init?: { method?: string; body?: unknown }) => {
@@ -142,14 +142,14 @@ async function createVagueChat(page: Page) {
   const column = page.locator('main[data-session-key]');
   await expect(column).toBeVisible();
   const key = (await column.getAttribute('data-session-key'))!;
-  const seed = await page.evaluate(async key => (await window.ember.getSettings()).taskTitleSeeds?.[key], key);
+  const seed = await page.evaluate(async key => (await window.ember.getSettings()).botTitleSeeds?.[key], key);
   expect(seed, 'create must explicitly enrol the automatic title').toBeTruthy();
   return { column, key, seed: seed! };
 }
 
 const advanceTurn = (page: Page, through: number) => page.evaluate(through => window.dispatchEvent(new CustomEvent('title-refinement-advance', { detail: through })), through);
 const writes = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('title-refinement-writes') ?? '[]') as string[]);
-const eligibility = (page: Page, key: string) => page.evaluate(async key => (await window.ember.getSettings()).taskTitleSeeds?.[key], key);
+const eligibility = (page: Page, key: string) => page.evaluate(async key => (await window.ember.getSettings()).botTitleSeeds?.[key], key);
 
 // No exact generated character/placeholder requirement: the improvement must name the real topic.
 test('a vague new chat gains the completed answer’s topic, never its live preview', async ({ page }, testInfo) => {
@@ -197,7 +197,7 @@ test('a human rename during the pending answer survives settlement and restart',
   await installNamingHost(page, 'substantive', false, true);
   const { column, key, seed } = await createVagueChat(page);
   await expect(column.getByRole('button', { name: /Stop/ })).toBeVisible();
-  await page.locator('[data-active-chat]').getByText(seed, { exact: true }).dblclick();
+  await column.locator('header').getByText(seed, { exact: true }).dblclick();
   const rename = page.getByRole('textbox', { name: 'Rename session' });
   await rename.fill(HUMAN_TITLE);
   await rename.press('Enter');
@@ -218,7 +218,8 @@ test('even a mistakenly persisted seed cannot rename a worker with a useful answ
   await page.goto('/?noDock');
   await page.getByRole('button', { name: /Crew: auth refactor/ }).first().click();
   const leader = page.locator('main[data-session-key="pi:hearth::16"]');
-  await leader.getByRole('button', { name: '+1 previous', exact: true }).click();
+  await leader.getByRole('tab', { name: /^Helpers/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show inactive helpers (1)' }).click();
   await leader.getByRole('button', { name: 'Parse config', exact: true }).click();
   const worker = page.getByRole('dialog').locator('main[data-session-key="pi:hearth::17"]');
   await expect(worker.getByRole('log', { name: 'Conversation' })).toContainText(ANSWER);

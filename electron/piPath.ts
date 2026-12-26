@@ -106,6 +106,9 @@ export const canonicalizePiPath = (rawPath: unknown): CanonicalPiPath | null => 
 
 const matchDesktopOnlyPathname = (pathname: string): string | null => {
   const normalized = trimTrailingSlash(pathname.replace(/\/+/g, '/'));
+  if (normalized === '/session-shares' || normalized.startsWith('/session-shares/')) {
+    return 'Manage shared chats in the Ember desktop app.';
+  }
   if (normalized === '/alignment' || normalized.startsWith('/alignment/')) {
     return ALIGNMENT_DESKTOP_ERROR;
   }

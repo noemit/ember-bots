@@ -67,7 +67,8 @@ describe('EndpointsSettings UX safeguards', () => {
     expect(canRemoveEndpoint(remoteEndpoint)).toBe(true);
 
     const html = renderSettings({ endpoints: [localEndpoint, remoteEndpoint] });
-    expect(html).toContain('Edit This computer');
+    expect(html).toContain('aria-label="This computer"');
+    expect(html).not.toContain('Edit This computer');
     expect(html).not.toContain('Remove This computer');
     expect(html).toContain('Remove Studio Mac');
 

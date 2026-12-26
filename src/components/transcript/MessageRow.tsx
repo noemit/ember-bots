@@ -24,7 +24,7 @@ import { formatElapsed, visibleBlocks, type Block, type ToolBlock } from './bloc
 import { DeliveryRow } from './DeliveryStatus';
 import { Markdown, MarkdownFallback, spring } from './expansion';
 import AskRecord from '../AskRecord';
-import { CopyAsMarkdown, MessageFooter, QuoteBacklinks, SideQuestionCard } from './MessageMetadata';
+import { MessageFooter, QuoteBacklinks, SideQuestionCard } from './MessageMetadata';
 import { FileBlock, MessageError, ReasoningRow } from './MessageParts';
 import { ToolGroupRow, ToolImages, ToolRollup } from './ToolBlocks';
 
@@ -35,7 +35,6 @@ const renderBlock = (
   expandToolCalls: boolean,
   hideToolCalls: boolean,
   streaming?: boolean,
-  overlay?: React.ReactNode,
   onReasoningToggle?: (element: HTMLElement | null) => void,
   onOpenImage?: (image: ViewerImage) => void,
   unreadBadge?: React.ReactNode,
@@ -47,8 +46,8 @@ const renderBlock = (
   if (block.type === 'text') {
     const crewReport = mine ? parseCrewReport(block.text) : null;
     if (crewReport) {
-      // Legacy `[crew] Crew report` wakes are hidden from transcripts; worker outcomes live in
-      // Tasks and result links. Only live side-question summaries render a card.
+      // Legacy crew notifications stay hidden; the report lives in the helper chat.
+      // Only live side-question summaries render a card.
       if (crewReport.kind !== 'side-question') return null;
       return (
         <motion.div
@@ -60,7 +59,6 @@ const renderBlock = (
           className="relative self-center"
         >
           <SideQuestionCard summary={crewReport.summary} />
-          {overlay}
         </motion.div>
       );
     }
@@ -94,7 +92,6 @@ const renderBlock = (
           )}
         </span>
         {unreadBadge}
-        {overlay}
         <QuoteBacklinks links={quoteLinks} onNavigate={onNavigateQuote} quoteFocus={quoteFocus} message={message} />
       </motion.div>
     );
@@ -162,9 +159,8 @@ export type MessageRowProps = {
   showQuestions: boolean;
   expandToolCalls: boolean;
   toolDisplay: ToolDisplay;
-  showCost: boolean;
   unread?: boolean;
-  onMarkRead?: (message: ChatMessage) => void;
+  onMarkRead?: (message: ChatMessage, action?: 'read' | 'delay' | 'cancel') => void;
   onMarkUnread?: (message: ChatMessage) => void;
   onReply?: (message: ChatMessage) => void;
   showMessageDetails: boolean;
@@ -192,7 +188,6 @@ export const MessageRow = React.memo(function MessageRow({
   showQuestions,
   expandToolCalls,
   toolDisplay,
-  showCost,
   unread = false,
   onMarkRead,
   onMarkUnread,
@@ -235,8 +230,6 @@ export const MessageRow = React.memo(function MessageRow({
     menuAllowed.current = allowed;
     setMenuRefresh((n) => n + 1);
   }, []);
-  const readClickTimer = React.useRef<number | undefined>(undefined);
-  React.useEffect(() => () => window.clearTimeout(readClickTimer.current), [onMarkRead]);
   const isInteractive = (target: EventTarget | null, row: HTMLElement) => {
     const control =
       target instanceof Element
@@ -267,13 +260,6 @@ export const MessageRow = React.memo(function MessageRow({
     message.role === 'assistant' && onMarkRead ? (
       <MessageReadButton unread={unread} onRead={() => onMarkRead(message)} />
     ) : undefined;
-
-  const renderGutter = (horizontalClass: string) =>
-    copyable ? (
-      <div className={cn('absolute top-2 z-20 flex flex-col gap-1', horizontalClass)}>
-        <CopyAsMarkdown message={message} />
-      </div>
-    ) : null;
 
   const menuEnabled = message.role === 'assistant' && Boolean(onMarkUnread);
   const menuContent = (
@@ -316,7 +302,7 @@ export const MessageRow = React.memo(function MessageRow({
       style={readConfirmed ? { backgroundColor: 'color-mix(in srgb, var(--highlight) 10%, transparent)' } : undefined}
       data-highlighted={highlighted ? 'true' : undefined}
       onPointerDown={(event) => {
-        window.clearTimeout(readClickTimer.current);
+        onMarkRead?.(message, 'cancel');
         readGesture.current =
           event.button === 0 && !isInteractive(event.target, event.currentTarget)
             ? { x: event.clientX, y: event.clientY, dragged: false }
@@ -356,11 +342,9 @@ export const MessageRow = React.memo(function MessageRow({
           !window.getSelection()?.isCollapsed
         )
           return;
-        readClickTimer.current = window.setTimeout(() => {
-          if (window.getSelection()?.isCollapsed) onMarkRead?.(message);
-        }, 300);
+        onMarkRead?.(message, 'delay');
       }}
-      onDoubleClick={() => window.clearTimeout(readClickTimer.current)}
+      onDoubleClick={() => onMarkRead?.(message, 'cancel')}
       className={cn(
         'group/message relative isolate mx-auto flex w-full flex-col gap-1.5 rounded-xl pl-9 pr-5 sm:pl-10 sm:pr-7'
       )}
@@ -381,7 +365,6 @@ export const MessageRow = React.memo(function MessageRow({
             expandToolCalls,
             hideToolCalls,
             streaming,
-            index === textBlockIndex ? renderGutter('-left-5') : undefined,
             onReasoningToggle,
             viewer ? openImage : undefined,
             index === textBlockIndex ? unreadBadge : undefined,
@@ -410,17 +393,11 @@ export const MessageRow = React.memo(function MessageRow({
         <MessageFooter
           message={message}
           showMetadata={showMetadata && showMessageDetails}
-          showCost={showCost}
           onReply={onReply}
         />
       </div>
-      {textBlockIndex < 0 ? (
-        <>
-          {renderGutter('left-4')}
-          {message.role === 'assistant' && onMarkRead ? (
-            <MessageReadButton unread={unread} onRead={() => onMarkRead(message)} className="left-0.5 -top-1 sm:left-0.5" />
-          ) : null}
-        </>
+      {textBlockIndex < 0 && message.role === 'assistant' && onMarkRead ? (
+        <MessageReadButton unread={unread} onRead={() => onMarkRead(message)} className="left-0.5 -top-1 sm:left-0.5" />
       ) : null}
     </motion.div>
   );

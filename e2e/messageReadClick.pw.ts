@@ -54,17 +54,17 @@ test('native drag and double-click selection do not acknowledge a reply', async 
   await expect(message.locator('[data-unread-dot]')).toHaveCount(0);
 });
 
-test('top Copy sits before the first line; copy, reply and reasoning controls remain independent of reading', async ({ page, context }, testInfo) => {
+test('the read target is unobstructed; footer and reasoning controls do not mark the reply', async ({ page, context }, testInfo) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const column = await openHabit(page);
   const message = column.locator('[data-message-id="e2"]');
   const before = await marks(page);
-  const copy = message.getByRole('button', { name: 'Copy', exact: true });
-  await page.mouse.move(5, 5);
-  await expect(copy).toHaveCSS('opacity', '0');
   await message.locator('p').hover();
-  await expect(copy).toHaveCSS('opacity', '1');
-  const button = await copy.boundingBox();
+  const read = message.getByRole('button', { name: 'Mark this message as read' });
+  expect(await read.evaluate(button => {
+    const { left, right, top, height } = button.getBoundingClientRect();
+    return [left + 2, right - 2].every(x => button.contains(document.elementFromPoint(x, top + height / 2)));
+  })).toBe(true);
   const firstWord = await message.locator('p').evaluate(el => {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const node = walker.nextNode()!;
@@ -74,18 +74,14 @@ test('top Copy sits before the first line; copy, reply and reasoning controls re
     const rect = range.getBoundingClientRect();
     return { x: rect.x, y: rect.y, height: rect.height };
   });
-  expect(button!.x + button!.width).toBeLessThanOrEqual(firstWord.x);
-  expect(firstWord.x - (button!.x + button!.width)).toBeLessThanOrEqual(12);
-  expect(Math.abs(button!.y + button!.height / 2 - (firstWord.y + firstWord.height / 2))).toBeLessThan(8);
   const unreadDot = await message.locator('[data-unread-dot]').boundingBox();
   expect(unreadDot).not.toBeNull();
-  expect(unreadDot!.x + unreadDot!.width).toBeLessThanOrEqual(button!.x);
+  expect(unreadDot!.x + unreadDot!.width).toBeLessThanOrEqual(firstWord.x);
   expect(Math.abs(unreadDot!.y + unreadDot!.height / 2 - (firstWord.y + firstWord.height / 2))).toBeLessThan(8);
   await page.screenshot({ path: testInfo.outputPath('ember-message-read-placement.png') });
-  await copy.click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Found a regression: the step counter shows **3/2** on the last step.');
   const footer = message.locator('[data-message-footer]');
   await footer.getByRole('button', { name: 'Copy message', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Found a regression: the step counter shows **3/2** on the last step.');
   await footer.getByRole('button', { name: 'Reply to this message' }).click();
   await expect(column.getByText('Replying with context', { exact: true })).toBeVisible();
   await message.getByRole('button', { name: /Thinking/ }).click();

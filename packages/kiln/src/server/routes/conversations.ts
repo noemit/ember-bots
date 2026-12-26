@@ -50,6 +50,12 @@ export const handleConversationRoutes = async (ctx: RouteContext): Promise<Respo
 
   if (path === "/conversations") {
     if (request.method === "GET") {
+      // Connection checks need an authenticated storage read, not process discovery and
+      // every bot's documents. This projection makes no claim about recency.
+      if (url.searchParams.get("probe") === "1" && url.searchParams.get("limit") === "1") {
+        const page = await storage.scanConversations({}, 1, undefined, context);
+        return json({ probe: true, conversations: page.items.map(({ id }) => ({ id })) });
+      }
       const records = await allConversations(storage);
       const leftovers = scan().byConversation;
       const summaries = await Promise.all(

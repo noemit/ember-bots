@@ -23,27 +23,32 @@ async function expectPreviewSize(page: Page, size: number) {
 
 async function expectPointerTracking(page: Page) {
   const blob = primary(page);
-  await blob.hover({ trial: true });
-  const box = (await blob.boundingBox())!;
-  await page.mouse.move(Math.round(box.x + box.width / 2 + 22), Math.round(box.y + box.height / 2 - 14));
+  await blob.hover();
   await expect(blob).toHaveAttribute('data-pupil-tracking', 'true');
-  await expect.poll(() => blob.locator('.blob-pupil').evaluateAll(nodes => nodes.length === 2 && nodes.every(node => {
-    const matrix = (node as SVGGElement).transform.baseVal.consolidate()?.matrix;
-    return matrix && matrix.e > 0 && matrix.f < 0;
-  }))).toBe(true);
+  // Keep moving while the portal settles. Gaze samples the cached bounds on mousemove.
+  let step = 0;
+  await expect.poll(async () => {
+    const box = (await blob.boundingBox())!;
+    await page.mouse.move(Math.round(box.x + box.width / 2 + 22 + step++ % 2), Math.round(box.y + box.height / 2 - 14));
+    return blob.locator('.blob-pupil').evaluateAll(nodes => nodes.length === 2 && nodes.every(node => {
+      const matrix = (node as SVGGElement).transform.baseVal.consolidate()?.matrix;
+      return matrix && matrix.e > 0 && matrix.f < 0;
+    }));
+  }).toBe(true);
 }
 
 test('appearance preview uses each configured rail size while shape thumbnails stay compact', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?noDock');
+  await page.goto('/');
   await page.getByRole('button', { name: /Habit onboarding QA/ }).first().click();
   for (const [label, size] of [['Standard', 55], ['Large', 69], ['Extra large', 83]] as const) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Appearance' }).click();
     await page.getByRole('button', { name: `${label} avatars`, exact: true }).click();
     await page.keyboard.press('Escape');
-    const dock = page.locator('[data-active-chat]');
-    await expect(dock.locator('.blob').first()).toHaveCSS('width', `${size}px`);
-    await dock.click({ button: 'right' });
+    const row = page.locator('aside').getByRole('button', { name: /Habit onboarding QA/ });
+    await expect(row.locator('.blob').first()).toHaveCSS('width', `${size}px`);
+    await row.click({ button: 'right' });
     await page.getByRole('menuitem', { name: /Customize appearance/ }).click();
     await expectPreviewSize(page, size);
     if (size !== 83) await page.keyboard.press('Escape');

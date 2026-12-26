@@ -10,7 +10,7 @@ test('root groups all workers; requester links only to its own sibling', async (
   await expect(rows.nth(1)).toHaveAttribute('data-thread-depth', '2');
   await expect(rows.nth(1)).toHaveAttribute('data-thread-group', 'Parse config');
   await expect(rows.nth(2)).toHaveAttribute('data-thread-depth', '1');
-  await expect(root.getByRole('button', { name: /\+1 previous/ })).toBeVisible();
+  await expect(root.getByRole('button', { name: /inactive helpers/i })).toHaveCount(0);
   await root.getByRole('button', { name: 'Parse config', exact: true }).click();
   const requester = page.getByTestId('thread-session-modal').locator('main[data-session-key="pi:hearth::17"]');
   const log = requester.getByRole('log', { name: 'Conversation' });
@@ -22,16 +22,18 @@ test('root groups all workers; requester links only to its own sibling', async (
   await expect(sibling.getByRole('log', { name: 'Conversation' })).toContainText('Audit complete');
   await page.keyboard.press('Escape');
   await expect(root).toBeVisible();
-  await root.getByRole('button', { name: /\+1 previous/ }).click();
+  await root.getByRole('tab', { name: /^Helpers/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show inactive helpers (1)' }).click();
+  await expect(root.getByRole('button', { name: 'Audit migration', exact: true })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('two-level-threads-desktop.png') });
   const bounds = await rows.evaluateAll((nodes) => nodes.map((node) => {
     const r = node.getBoundingClientRect();
-    return { left: r.left, width: r.width, height: r.height };
+    return { left: r.left, width: r.width, top: r.top, bottom: r.bottom };
   }));
-  expect(bounds[1].left).toBeGreaterThanOrEqual(bounds[0].left);
-  expect(bounds[1].width).toBeGreaterThan(120);
-  const textOffsets = await rows.evaluateAll((nodes) => nodes.map((node) => node.querySelector('button')?.getBoundingClientRect().left ?? 0));
-  expect(textOffsets[1]).toBeGreaterThan(textOffsets[0]);
+  expect(bounds[1].left).toBe(bounds[0].left);
+  expect(bounds[1].width).toBe(bounds[0].width);
+  expect(bounds[1].top).toBeGreaterThanOrEqual(bounds[0].bottom);
+  await expect(rows.nth(1)).toContainText('via Parse config');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(root.getByRole('button', { name: 'Inspect migration', exact: true })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('two-level-threads-mobile.png') });

@@ -1,0 +1,5 @@
+<network-security-config>
+    <!-- Android cannot express an IP range here. EmberAddress restricts HTTP to the
+         selected desktop for both navigation and WebView resource requests. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

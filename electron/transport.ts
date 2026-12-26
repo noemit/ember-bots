@@ -280,17 +280,6 @@ export const parseStringArray = (value: unknown, limit = 40, maxLength = 500): s
   return out;
 };
 
-/** Manual snoozes have no legacy source: missing fields migrate to an empty list. */
-export const parseSnoozedSessions = (value: unknown): string[] => {
-  if (!Array.isArray(value)) return [];
-  return parseStringArray(value.filter((entry): entry is string => {
-    if (typeof entry !== 'string' || /\s/.test(entry)) return false;
-    if ([...entry].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) return false;
-    const parts = entry.split('::');
-    return parts.length === 2 && parts.every((part) => part.length > 0);
-  }), 10_000);
-};
-
 export type SshLifetime = 'service' | 'ephemeral';
 
 export type SshEndpointConfig = {
@@ -1089,6 +1078,7 @@ export type DelegatorModels = {
 };
 
 export type InstanceDefaults = {
+  instructionPreset?: 'classic' | 'delegator';
   /** User-chosen parent folder for discovering projects on this instance. */
   workspaceDirectory?: string;
   directory?: string;
@@ -1164,6 +1154,8 @@ export const parseInstanceDefaults = (value: unknown): Record<string, InstanceDe
       ? entry.preferredProvider
       : undefined;
     defaults[instanceId] = {
+      ...(entry.instructionPreset === 'classic' || entry.instructionPreset === 'delegator'
+        ? { instructionPreset: entry.instructionPreset } : {}),
       ...(typeof entry.workspaceDirectory === 'string' && entry.workspaceDirectory.trim() && entry.workspaceDirectory.length <= 4096
         ? { workspaceDirectory: entry.workspaceDirectory.trim() } : {}),
       directory: typeof entry.directory === 'string' && entry.directory ? entry.directory : undefined,
@@ -1235,10 +1227,9 @@ export type EmberSettings = {
   readSince?: number;
   /** Sessions whose unread messages should not raise notification indicators. */
   mutedSessions?: string[];
-  /** Plain-task policy creation seeds awaiting their first exchange. Never migrate legacy automaticTitleSeeds. */
-  taskTitleSeeds?: Record<string, string>;
-  /** Manually snoozed session keys (`instance::session`); independent of hide, mute and read state. */
-  snoozedSessions: string[];
+  /** New bot identities only. Never enroll older automaticTitleSeeds or taskTitleSeeds. */
+  botTitleSeeds?: Record<string, string>;
+  botTopics?: Record<string, string>;
   composerDrafts: Record<string, StoredComposerDraft>;
   scheduledSessionBindings: Record<string, string>;
   /** Archive finished scheduled-task runs once they're a day old. */

@@ -17,7 +17,7 @@ const start = async (page: Page, query = '', blobStyle: 'buddy' | 'crystal' | 'm
   await page.addInitScript(({ key, override, style }) => localStorage.setItem('ember-pi-read-state', JSON.stringify({
     blobStyle: style, avatarOverrides: { [key]: override },
   })), { key: projectKey, override: projectOverride, style: blobStyle });
-  await page.goto(`/?noDock${query}`);
+  await page.goto(`/?${query}`);
   await page.getByRole('button', { name: 'New bot', exact: true }).first().click();
   await expect(center(page)).toBeVisible();
   return snapshot(page);
@@ -58,12 +58,11 @@ const assertCreated = async (page: Page, before: Awaited<ReturnType<typeof snaps
   for (const [key, value] of Object.entries(before.overrides ?? {})) expect(after.overrides?.[key]).toEqual(value);
   expect(Object.keys(after.overrides ?? {})).toHaveLength(Object.keys(before.overrides ?? {}).length + 1);
   const globalStyle = (await snapshot(page)).style;
-  const identity = page.locator('[data-composer-identity]').filter({ has: page.locator(`.blob-${globalStyle}`) }).first();
-  await expect.poll(() => paints(identity.locator('.blob').first())).toEqual(colors);
-  const title = await identity.locator('span[title]').last().innerText();
-  // Leaving the chat moves the same identity from the composer dock into the rail.
+  const identity = column.locator('[data-bot-anchor] .blob').first();
+  await expect.poll(() => paints(identity)).toEqual(colors);
+  // The same identity must remain in the rail after leaving the chat.
   await page.locator('aside').getByRole('button', { name: /Screenshot review/ }).first().click();
-  const railBlob = page.locator('aside').getByRole('button', { name: new RegExp(title) }).locator(`.blob-${globalStyle}`);
+  const railBlob = page.locator(`aside [data-session-key="${key}"] .blob-${globalStyle}`);
   await expect(railBlob).toHaveCount(1);
   await expect.poll(() => paints(railBlob)).toEqual(colors);
   if (globalStyle === 'mosaic') await expect(railBlob).toHaveAttribute('data-shape', shape);
@@ -121,7 +120,7 @@ test('a slow create keeps its appearance when it completes away from the draft',
   const reading = page.locator('main[data-session-key]');
   const key = await reading.getAttribute('data-session-key');
   await page.evaluate(() => window.emberCreateFixture?.releaseCreate());
-  await expect(page.getByText(/Started “.*” on ember-harness \(mock\)\./)).toBeVisible();
+  await expect(page.getByText(/Started “.*” on ember-harness \(mock\)\./).filter({ visible: true })).toBeVisible();
   await expect(reading).toHaveAttribute('data-session-key', key!);
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   await assertCreated(page, before, colors);

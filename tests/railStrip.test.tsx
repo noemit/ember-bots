@@ -319,8 +319,6 @@ describe('wide rail dynamic strip width (U1)', () => {
             projectsByInstance={{ local: [project] }}
             instanceDefaults={{}}
             sessions={list}
-            snoozedSessions={[]}
-            onSnooze={() => undefined}
             everySession={list}
             moods={{}}
             previews={{}}

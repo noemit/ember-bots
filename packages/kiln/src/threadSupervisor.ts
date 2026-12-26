@@ -68,8 +68,8 @@ export const resumeThreads = async (
     if (advisory && advisory.task === threadTask(entry) && !entry.notifiedContextEpoch && !(await harness.snapshot(WorkerContextDoc, entry.conversationId, context))?.notifiedAt) {
       notices.push({ name, entry, token: advisory.epoch, kind: 'context',
         text: `${name}: Kiln estimates ${advisory.tokens} current-context tokens, not lifetime usage. ` +
-          `Review the handoff at [worker](/threads/${entry.conversationId}), answer entry ${advisory.answerEntryId}. ` +
-          'Wrap up the current task if practical; assign substantial new tasks to fresh agents. ' +
+          `Review the handoff at [Helper](/threads/${entry.conversationId}), answer entry ${advisory.answerEntryId}. ` +
+          'Wrap up the current task if practical; assign substantial new tasks to fresh Helpers. ' +
           'Do not automatically spawn or change models. Preserve pending directions and review progress, files, commits, tests, blockers and next steps. ' +
           'This is advisory, not a hard gate or proof the task succeeded.' });
     }

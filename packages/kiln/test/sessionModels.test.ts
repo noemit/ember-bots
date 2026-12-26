@@ -191,7 +191,7 @@ describe("session models: direct discovery and spawn", () => {
     try {
       const chosen = (await f.page({ query: "reasoner" })).models[0]!;
       const result = await f.call({ action: "spawn", name: "nested", brief: "Inspect this project.", model: chosen.model });
-      expect(result).toMatch(/started worker/i);
+      expect(result).toMatch(/started Helper/i);
       const crew = await f.harness.snapshot(SessionsDoc, f.leader.id, context);
       expect((await f.harness.snapshot(AgentDoc, crew!.items.nested!.conversationId, context))!.model).toEqual(inherited);
       expect(await f.conversations()).toHaveLength(2);
@@ -222,7 +222,7 @@ describe("session models: direct discovery and spawn", () => {
       expect(page.models).toEqual([]);
       expect(page.inheritedDefault).toEqual(inherited);
       f.models.getAvailable = async () => { throw new Error("Omitted spawn.model must not consult availability"); };
-      expect(await f.call({ action: "spawn", name: "inherited", brief: "Do work." })).toMatch(/started worker/i);
+      expect(await f.call({ action: "spawn", name: "inherited", brief: "Do work." })).toMatch(/started Helper/i);
       const crew = await f.harness.snapshot(SessionsDoc, f.leader.id, context);
       expect((await f.harness.snapshot(AgentDoc, crew!.items.inherited!.conversationId, context))!.model).toEqual(inherited);
     } finally { await f.harness.close(context); }

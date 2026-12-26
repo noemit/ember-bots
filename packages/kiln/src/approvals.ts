@@ -1,6 +1,8 @@
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import {
   AgentDoc,
+  hook,
+  ToolTask,
   defineDoc,
   defineExtension,
   wrapTool,
@@ -14,6 +16,7 @@ import {
 import { createBashTool, createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
 import { CODEMODE_TOOL_NAME } from "@earendil-works/pi-durable/codemode";
 import { createViewTool } from "./view";
+import { MetaDoc } from "./meta";
 import { withCodemodeProvenance, withFileToolProvenance } from "./documents";
 import { withAbortRace } from "./interrupt";
 import { createHash } from "node:crypto";
@@ -111,6 +114,7 @@ export const gateTool = (
       return tool.execute(args, api, context);
     }
     const key = String(api.taskId);
+    const restricted = (await api.snapshot(MetaDoc, api.conversationId, context))?.guestRestricted;
     const binding = tool.name === "bash" ? bindingForCall(args, api) : undefined;
     // A fresh read at admission, never a cached rule list. Forks/workers start with an empty doc.
     const prior = (await api.snapshot(ApprovalsDoc, api.conversationId, context))?.items[key];
@@ -126,7 +130,7 @@ export const gateTool = (
     ): ApprovalDecision | "auto" | undefined => {
       if (status === "once" || status === "always" || status === "similar") return status;
       if (status === "reject") return "reject";
-      if (forceOwnerApproval) return undefined;
+      if (forceOwnerApproval || restricted) return undefined;
       if (auto?.enabled || auto?.allowed.includes(tool.name)) return "auto";
       return undefined;
     };
@@ -138,8 +142,8 @@ export const gateTool = (
       initialForceOwner
     );
     // Existing once/always/YOLO decisions retain their original execution semantics unless
-    // an active owner-approved share requires explicit desktop owner approval.
-    if (decision === undefined && binding && !initialForceOwner) {
+    // a guest-restricted or owner-approved share requires explicit desktop owner approval.
+    if (!restricted && !initialForceOwner && decision === undefined && binding) {
       const rule = ruleFor((await api.snapshot(PermissionRulesDoc, api.conversationId, context))?.rules ?? [], binding, api.conversationId);
       if (rule) return executePermission(binding, args, api, context, rule.id);
     }
@@ -248,6 +252,16 @@ const gateByName = (name: string, requiresApproval?: (args: unknown) => boolean)
  */
 export const Approvals = defineExtension({
   name: "approvals",
+  hooks: [
+    hook(ToolTask, {
+      beforeTool: async (call, api, context) => {
+        if (["read", "view", "write", "edit", "bash"].includes(call.name)) return;
+        if ((await api.snapshot(MetaDoc, api.conversationId, context))?.guestRestricted) {
+          return { block: "Only individually approved file and shell tools are available in a shared chat." };
+        }
+      },
+    }),
+  ],
   wraps: [
     gateFileTool(createReadTool()),
     gateFileTool(createViewTool()),
@@ -311,6 +325,7 @@ export const replyApproval = async (
     const doc = await tx.doc(ApprovalsDoc, conversationId);
     const item = doc.items[key];
     if (!item || item.status !== "pending" || decision === "similar") return;
+    if (decision === "always" && (await tx.doc(MetaDoc, conversationId)).guestRestricted) return;
     found = true;
     doc.items[key] = { ...item, status: decision };
   }, context);
@@ -323,9 +338,11 @@ export const setAutoAccept = async (
   conversationId: ConversationId,
   enabled: boolean,
   context: Context = BACKGROUND_CONTEXT
-): Promise<void> => {
-  await harness.commit(async (tx) => {
+): Promise<boolean> => {
+  return harness.commit(async (tx) => {
+    if (enabled && (await tx.doc(MetaDoc, conversationId)).guestRestricted) return false;
     (await tx.doc(AutoAcceptDoc, conversationId)).enabled = enabled;
+    return true;
   }, context);
 };
 
@@ -333,6 +350,7 @@ export const setAutoAccept = async (
 export const previewPermission = async (harness: ApprovalHost, conversationId: ConversationId, key: string, command: unknown, context: Context = BACKGROUND_CONTEXT): Promise<PermissionPreview> => {
   const item = (await harness.snapshot(ApprovalsDoc, conversationId, context))?.items[key];
   const unsupported = (reason: string): PermissionPreview => ({ supported: false, reason });
+  if ((await harness.snapshot(MetaDoc, conversationId, context))?.guestRestricted) return unsupported("This chat has guest restrictions. Choose Allow once or Deny.");
   if (!item || item.status !== "pending") return unsupported("Kiln no longer has this approval waiting. Refresh the conversation.");
   const capability = permissionHostCapability(harness);
   if (!capability) return unsupported("Kiln has not enabled verified direct command execution on this host. Use Allow once.");

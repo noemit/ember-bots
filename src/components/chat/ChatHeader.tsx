@@ -1,9 +1,5 @@
 import {
-  AlarmClock,
-  AlarmClockOff,
   Box,
-  CircleDashed,
-  CircleDollarSign,
   EyeOff,
   Folder,
   MessageCircleQuestion,
@@ -18,9 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 import Blob from '../../blob/Blob';
 import { normalizeDirectory } from '../../blob/seed';
-import { crewCostLabel, crewCostTitle, type CrewCostState } from '../../lib/crewCost';
 import type { PendingCreate } from '../../lib/pendingCreate';
-import { COST_UNKNOWN_LABEL, COST_UNKNOWN_TITLE } from '../../lib/sessionCost';
 import type {
   AvatarIdentity,
   BallMood,
@@ -39,6 +33,7 @@ import ViewMenu from '../ViewMenu';
 type SessionHeaderProps = {
   session: Session;
   instance: Instance | null;
+  showComputer?: boolean;
   active: boolean;
   connected: boolean;
   editingTitle: boolean;
@@ -54,8 +49,8 @@ type SessionHeaderProps = {
   permissions: PermissionRequest[];
   questions: QuestionRequest[];
   sessionFolder?: string;
-  costShown: boolean;
-  costState: CrewCostState;
+  onCompact: () => void;
+  compactDisabled?: boolean;
   view: ViewSettings;
   onViewChange: (patch: ViewSettingsPatch) => void;
   canEditInstructions: boolean;
@@ -64,8 +59,6 @@ type SessionHeaderProps = {
   notificationsMuted: boolean;
   onQuietChange?: (quiet: boolean) => void;
   onMinimize?: () => void;
-  onSnooze?: () => void;
-  snoozed: boolean;
   onArchive?: () => void;
   botSeed?: string;
   botIdentity?: AvatarIdentity;
@@ -76,6 +69,7 @@ type SessionHeaderProps = {
 export function SessionHeader({
   session,
   instance,
+  showComputer = true,
   active,
   connected: _connected,
   editingTitle,
@@ -91,8 +85,8 @@ export function SessionHeader({
   permissions,
   questions,
   sessionFolder,
-  costShown,
-  costState,
+  onCompact,
+  compactDisabled,
   view,
   onViewChange,
   canEditInstructions,
@@ -101,8 +95,6 @@ export function SessionHeader({
   notificationsMuted,
   onQuietChange,
   onMinimize,
-  onSnooze,
-  snoozed,
   onArchive,
   botSeed,
   botIdentity,
@@ -115,7 +107,7 @@ export function SessionHeader({
       className="flex min-h-11 flex-none flex-wrap items-center gap-x-2.5 gap-y-1 border-b px-3 py-1 sm:px-4 data-[active=true]:bg-muted/25"
     >
       {botSeed && blobStyle ? (
-        <span className="flex-none" aria-hidden="true">
+        <span className="flex flex-none" aria-hidden="true">
           <Blob seed={botSeed} identity={botIdentity} style={blobStyle} mood={botMood} size={20} />
         </span>
       ) : null}
@@ -192,7 +184,7 @@ export function SessionHeader({
           {questions.length === 1 ? 'Question needed' : `${questions.length} questions`}
         </Badge>
       ) : null}
-      {instance ? (
+      {instance && showComputer ? (
         <Badge variant="secondary" className="hidden font-normal text-muted-foreground sm:inline-flex">
           <Box aria-hidden="true" />
           {instance.label}
@@ -208,39 +200,20 @@ export function SessionHeader({
           {sessionFolder}
         </Badge>
       ) : null}
-      {costState.kind === 'priced' ? (
-        <Badge
-          variant="secondary"
-          className="hidden font-normal text-muted-foreground sm:inline-flex"
-          title={crewCostTitle(costState)}
-        >
-          <CircleDollarSign aria-hidden="true" />
-          {crewCostLabel(costState)}
-        </Badge>
-      ) : costState.kind === 'unknown' ? (
-        <Badge
-          variant="secondary"
-          className="hidden font-normal text-muted-foreground sm:inline-flex"
-          title={COST_UNKNOWN_TITLE}
-        >
-          <CircleDashed aria-hidden="true" />
-          {COST_UNKNOWN_LABEL}
-        </Badge>
-      ) : null}
-      {instance?.kind === 'pi' ? (
+      {instance?.kind === 'pi' && session.kind !== 'worker' ? (
         <ShareSessionButton session={session} botIdentity={botIdentity} blobStyle={blobStyle} />
       ) : null}
       <ViewMenu
         view={view}
         onChange={onViewChange}
-        cost={costShown ? session.cost : undefined}
-        costUnknown={costShown && costState.kind === 'unknown'}
+        onCompact={onCompact}
+        compactDisabled={compactDisabled}
         instructions={canEditInstructions ? knownInstructions ?? '' : undefined}
         onEditInstructions={canEditInstructions ? onEditInstructions : undefined}
         quiet={notificationsMuted}
         onQuietChange={onQuietChange}
       />
-      {onMinimize || onArchive || onSnooze ? (
+      {onMinimize || onArchive ? (
         <div className="flex items-center gap-0.5">
           {onMinimize ? (
             <Tooltip>
@@ -250,25 +223,6 @@ export function SessionHeader({
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Close this column: the session stays in the list</TooltipContent>
-            </Tooltip>
-          ) : null}
-          {onSnooze ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={onSnooze}
-                  aria-label={snoozed ? 'Unsnooze session' : 'Snooze session'}
-                  aria-pressed={snoozed}
-                  className={snoozed ? 'text-highlight' : undefined}
-                >
-                  {snoozed ? <AlarmClockOff className="size-3.5" /> : <AlarmClock className="size-3.5" />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {snoozed ? 'Unsnooze session' : 'Snooze session — work and notifications stay on'}
-              </TooltipContent>
             </Tooltip>
           ) : null}
           {onArchive ? (

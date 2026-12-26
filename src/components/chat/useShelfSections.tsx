@@ -4,6 +4,7 @@ import type { QuoteLink } from '@/lib/quoteLinks';
 import type { ThreadRow } from '../../lib/crew';
 import type {
   AvatarIdentity,
+  BallMood,
   BallState,
   BlobStyle,
   MessageQueueSession,
@@ -14,7 +15,7 @@ import type {
   SessionNote,
 } from '../../types';
 import type { ShelfSection } from '../ComposerShelf';
-import CrewStrip from '../CrewStrip';
+import { helperTray, WorkingHelpers } from '../CrewStrip';
 import QuestionsShelf from '../QuestionsShelf';
 import SessionProcessesNotice, {
   processesNeedAttention,
@@ -50,6 +51,7 @@ type UseShelfSectionsArgs = {
   threadStatus: { summary: string; detail?: string; total: number };
   crewNeedsInput: boolean;
   workerState?: (worker: Session) => BallState;
+  workerMood?: (worker: Session) => BallMood | undefined;
   workerAutoAcceptByKey?: Readonly<Record<string, boolean>>;
   workerPeer?: (worker: Session) => Session | null;
   onOpenWorker?: (worker: Session, messageId?: string) => void;
@@ -113,6 +115,7 @@ export function useShelfSections({
   threadStatus,
   crewNeedsInput,
   workerState,
+  workerMood,
   workerAutoAcceptByKey,
   workerPeer,
   onOpenWorker,
@@ -230,30 +233,20 @@ export function useShelfSections({
         ? [
             {
               id: 'crew' as const,
-              label: 'Tasks',
+              label: 'Helpers',
+              preview: (
+                <WorkingHelpers rows={threadRows} stateFor={workerState} moodFor={workerMood} peerFor={workerPeer}
+                  blobStyle={blobStyle} identityFor={identityFor} />
+              ),
               summary: threadStatus.summary,
               summaryLabel: threadStatus.detail,
               count: threadStatus.total,
               alert: crewNeedsInput,
-              content: (
-                <>
-                  <span className="sr-only" role="status">
-                    {threadStatus.detail}
-                  </span>
-                  <CrewStrip
-                    rows={threadRows}
-                    onOpenWorker={onOpenWorker}
-                    peerFor={workerPeer}
-                    blobStyle={blobStyle}
-                    stateFor={workerState}
-                    autoAcceptByKey={workerAutoAcceptByKey}
-                    onToggleYolo={onToggleWorkerYolo}
-                    identityFor={identityFor}
-                    leaderIdentity={identity}
-                    leaderTitle={session.title?.trim() || undefined}
-                  />
-                </>
-              ),
+              ...helperTray({
+                rows: threadRows, onOpenWorker, peerFor: workerPeer, blobStyle, stateFor: workerState, moodFor: workerMood,
+                autoAcceptByKey: workerAutoAcceptByKey, onToggleYolo: onToggleWorkerYolo, identityFor,
+                leaderIdentity: identity, leaderTitle: session.title?.trim() || undefined,
+              }),
             },
           ]
         : []),
@@ -340,5 +333,6 @@ export function useShelfSections({
     workerAutoAcceptByKey,
     workerPeer,
     workerState,
+    workerMood,
   ]);
 }

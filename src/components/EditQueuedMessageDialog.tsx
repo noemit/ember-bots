@@ -96,7 +96,7 @@ export default function EditQueuedMessageDialog({
           </div>
           {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
           <ModelPicker
-            open={pickerOpen} onOpenChange={setPickerOpen}
+            open={pickerOpen} onOpenChange={setPickerOpen} collapseProviders
             instanceId={instanceId} directory={directory} models={models} recentModels={[]}
             value={selection?.modelId ?? modelRefKey(item.sendConfig)}
             variant={selection?.variant ?? item.sendConfig.variant ?? ''}

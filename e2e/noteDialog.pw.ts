@@ -30,8 +30,7 @@ const chooseModel = async (page: Page, label: string, effort?: string) => {
   await dialogFor(page).getByRole('button', { name: 'Model this note sends with', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Choose a model', exact: true });
   await expect(picker).toBeVisible();
-  // Rows live under collapsed provider headers; open the one this model's provider owns.
-  await picker.getByRole('button', { name: /^faux-hearth 2$/ }).click();
+  await picker.getByRole('searchbox', { name: 'Search models' }).fill(label);
   await picker.getByRole('button', { name: label, exact: true }).first().click();
   // Picking a row inspects it; Done applies it, exactly as the composer's picker does.
   await expect(picker.getByRole('heading', { name: label, exact: true })).toBeVisible();
@@ -46,26 +45,21 @@ const chooseModel = async (page: Page, label: string, effort?: string) => {
 /**
  * Every send the renderer made, with the model it named.
  *
- * A pi send states its model with a `/configure` call just before the `/submit` (see
- * `piConfigureForSend`): that pair is "the send config", the same thing the queue tests assert.
+ * Kiln receives the model and effort on the submission itself, including queued sends.
  */
 const captureSends = (page: Page) =>
   page.evaluate(() => {
     const bridge = window.ember as unknown as {
       piRequest: (instance: string, path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>;
     };
-    const w = window as unknown as { __sends?: Array<{ model?: unknown; thinkingLevel?: unknown; submitted: boolean }> };
+    const w = window as unknown as { __sends?: Array<{ model?: unknown; thinkingLevel?: unknown }> };
     if (w.__sends) return;
     w.__sends = [];
     const original = bridge.piRequest.bind(window.ember);
     bridge.piRequest = async (instance: string, path: string, init?: { method?: string; body?: unknown }) => {
-      if (init?.method === 'POST' && path.endsWith('/configure')) {
-        const body = init.body as { model?: unknown; thinkingLevel?: unknown } | undefined;
-        w.__sends!.push({ model: body?.model, thinkingLevel: body?.thinkingLevel, submitted: false });
-      }
       if (init?.method === 'POST' && path.endsWith('/submit')) {
-        const body = init.body as { type?: string } | undefined;
-        if (body?.type === 'input') w.__sends!.push({ submitted: true });
+        const body = init.body as { type?: string; model?: unknown; thinkingLevel?: unknown } | undefined;
+        if (body?.type === 'input') w.__sends!.push({ model: body.model, thinkingLevel: body.thinkingLevel });
       }
       return original(instance, path, init);
     };
@@ -73,9 +67,7 @@ const captureSends = (page: Page) =>
 
 const sends = (page: Page) =>
   page.evaluate(() =>
-    ((window as unknown as { __sends?: Array<{ model?: unknown; thinkingLevel?: unknown; submitted: boolean }> }).__sends ?? [])
-      // Only the pairs that actually ended in a submitted message.
-      .filter((entry) => entry.submitted || entry.model !== undefined || entry.thinkingLevel !== undefined));
+    (window as unknown as { __sends?: Array<{ model?: unknown; thinkingLevel?: unknown }> }).__sends ?? []);
 
 const screenshot = async (page: Page, info: TestInfo, name: string) => {
   const path = info.outputPath(name + '.png');
@@ -176,7 +168,7 @@ test('a note with its own model sends with it; one without sends with the compos
   // A plain note takes whatever the composer is set to at send time.
   await note(column, 'Send with the composer model');
   await column.getByRole('button', { name: 'Send note: Send with the composer model', exact: true }).click();
-  await expect.poll(async () => (await sends(page)).filter((entry) => entry.submitted).length).toBe(2);
+  await expect.poll(async () => (await sends(page)).length).toBe(2);
   // Two sends, each stating the model it meant: the note's own first, then the composer's.
   const named = (await sends(page)).filter((entry) => entry.model !== undefined);
   expect(named.map((entry) => entry.model)).toEqual([
@@ -241,7 +233,6 @@ for (const queued of [false, true]) {
       await expect(column.getByRole('button', { name: /^Queue message/ })).toBeVisible();
     }
     await column.locator('textarea').fill('Independent draft');
-    await captureSends(page);
     await captureInputs(page, true);
     await page.evaluate(() => {
       const original = window.ember.setSettings.bind(window.ember);
@@ -266,15 +257,14 @@ for (const queued of [false, true]) {
       await failed.getByRole('button', { name: 'Send again', exact: true }).click();
     }
     await expect.poll(async () => (await inputs(page)).length).toBe(2);
-    expect(await inputs(page)).toEqual([0, 1].map(() => expect.objectContaining({ content: 'Edited retry text', whenBusy: 'followUp' })));
+    expect(await inputs(page)).toEqual([0, 1].map(() => expect.objectContaining({
+      content: 'Edited retry text', whenBusy: 'followUp',
+      model: { provider: 'faux-hearth', modelId: 'deepseek-v4.1-flash' }, thinkingLevel: 'off',
+    })));
     await expect(column.getByRole('button', { name: 'Read note: Edited retry text', exact: true })).toHaveCount(0);
     if (queued) await column.getByRole('tab', { name: /^For later/ }).click();
     await expect(column.getByRole('button', { name: 'Read note: Leave this other note alone', exact: true })).toBeVisible();
     await expect(column.locator('textarea')).toHaveValue('Independent draft');
-    expect((await sends(page)).filter((entry) => entry.model !== undefined)).toEqual([0, 1].map(() => expect.objectContaining({
-      model: { provider: 'faux-hearth', modelId: 'deepseek-v4.1-flash' }, thinkingLevel: 'off',
-    })));
-
   });
 }
 
@@ -315,7 +305,7 @@ test('edited note sends its explicit effort without changing the composer', asyn
   await column.getByRole('button', { name: 'Read note: Effort note', exact: true }).click();
   await chooseModel(page, 'DeepSeek V4.1 Flash', 'high');
   await dialogFor(page).getByRole('button', { name: 'Send it now', exact: true }).click();
-  await expect.poll(async () => (await sends(page)).filter((entry) => entry.submitted).length).toBe(1);
+  await expect.poll(async () => (await sends(page)).length).toBe(1);
   expect((await sends(page)).find((entry) => entry.model !== undefined)).toMatchObject({ thinkingLevel: 'high' });
   await expect(column.getByRole('button', { name: 'Choose model', exact: true })).toContainText('GLM');
 });
@@ -330,7 +320,9 @@ test('unavailable edited note keeps its edits and never falls back to the compos
   await dialogFor(page).getByRole('textbox', { name: 'Note', exact: true }).fill('   ');
   await expect(dialogFor(page).getByRole('button', { name: 'Send it now', exact: true })).toBeDisabled();
   await dialogFor(page).getByRole('textbox', { name: 'Note', exact: true }).fill('Keep my unavailable edits');
-  await dialogFor(page).getByRole('button', { name: 'Send it now', exact: true }).click();
+  await expect(dialogFor(page).getByRole('status')).toContainText('missing/model');
+  await expect(dialogFor(page).getByRole('button', { name: 'Send it now', exact: true })).toBeDisabled();
+  await dialogFor(page).getByRole('button', { name: 'Save', exact: true }).click();
   await expect(column.getByRole('button', { name: 'Read note: Keep my unavailable edits', exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await window.ember.getSettings()).sessionNotes['pi:hearth::10']))
     .toEqual([{ id: 'missing-model-note', text: 'Keep my unavailable edits', modelId: 'missing/model', variant: 'off' }]);
@@ -348,7 +340,7 @@ test('Use the composer’s model clears a saved note choice before immediate dis
   await captureSends(page);
   await dialogFor(page).getByRole('button', { name: "Use the composer's model", exact: true }).click();
   await dialogFor(page).getByRole('button', { name: 'Send it now', exact: true }).click();
-  await expect.poll(async () => (await sends(page)).filter((entry) => entry.submitted).length).toBe(1);
+  await expect.poll(async () => (await sends(page)).length).toBe(1);
   expect((await sends(page)).find((entry) => entry.model !== undefined)).toMatchObject({
     model: { provider: 'faux-hearth', modelId: 'glm-5.3-flash' }, thinkingLevel: 'off',
   });

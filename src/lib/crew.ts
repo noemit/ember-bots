@@ -145,9 +145,8 @@ export const threadShelfStatus = (
     else if (worker.task ? worker.task.status === 'working' : stateFor?.(worker) === 'active') running += 1;
   }
   // Named in full for a tooltip and a screen reader, where a bare ratio would be cryptic.
-  const detail = needsHuman
-    ? `${running} of ${all.size} tasks running · ${needsHuman} needs you`
-    : `${running} of ${all.size} tasks running`;
+  const detail = `${running} of ${all.size} ${all.size === 1 ? 'helper' : 'helpers'} running` +
+    (needsHuman ? ` · ${needsHuman} ${needsHuman === 1 ? 'needs' : 'need'} you` : '');
   if (workers.some((worker) => worker.task)) {
     const done = [...all.values()].filter(taskIsDone).length;
     const unfinished = [...all.values()].filter(taskIsUnfinished).length;
@@ -161,7 +160,7 @@ export const threadShelfStatus = (
     return {
       total: all.size, running, needsHuman,
       summary: `${active} active`,
-      detail: `${active} active tasks · ${running} working · ${needsHuman} waiting for you · ${done} completed · ${unfinished} unfinished · ${stopped} stopped · ${failed} failed`,
+      detail: `${active} active ${active === 1 ? 'helper' : 'helpers'} · ${running} working · ${needsHuman} waiting for you · ${done} completed · ${unfinished} unfinished · ${stopped} stopped · ${failed} failed`,
     };
   }
   return { total: all.size, running, needsHuman, summary: `${running} / ${all.size}`, detail };
@@ -180,7 +179,11 @@ export const taskIsUnfinished = (worker: Session): boolean =>
 /** Waiting for a turn is not waiting for a human. Legacy rows retain their old signals. */
 export const taskStatusSignal = (worker: Session, state?: BallState): CrewBrickSignal => {
   const task = worker.task;
-  if (!task) return brickStatusSignal(workerStateLabel(worker, { state }));
+  if (!task) {
+    const status = workerStateLabel(worker, { state });
+    if (status === 'idle' && !worker.promotedTo) return { word: 'Inactive', tone: 'quiet', showWord: true };
+    return brickStatusSignal(status);
+  }
   if (taskIsDone(worker)) return { word: 'Completed', tone: 'done', showWord: true };
   if (taskIsUnfinished(worker)) {
     const outcome = task.completion?.outcome ?? task.status;

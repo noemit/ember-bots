@@ -69,7 +69,8 @@ id, the field) and what to send instead, never a stack trace.
 | `POST /conversations/:id/configure` | `{ model?, thinkingLevel?, cwd?, instructions? }` (null clears a field). |
 | `PATCH /conversations/:id` | `{ title?, archived? }` — Ember's rename/archive; null clears. |
 | `GET /models` | The merged provider catalog + `{ provider, modelId }` default. |
-| `GET /usage` | Token/cost totals across every conversation. |
+| `GET /usage` | Token and cost totals across every conversation, keyed by model and tool. |
+| `GET /usage?report=models` | Per-model call counts, tokens, costs and timing across the host. Add `&since=<Unix milliseconds>` to limit the time range. |
 | `GET /approvals` | Pending tool approvals across conversations. |
 | `POST /approvals/:conversationId/:key/reply` | `{ decision: "once" \| "always" \| "reject" }`. |
 | `PUT /conversations/:id/auto-accept` | `{ enabled: boolean }` — server-side YOLO; holds while Ember is closed. |

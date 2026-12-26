@@ -63,6 +63,11 @@ test('finger moving down disengages before native touch scrolling starts', async
   // This is not an assertion about OS kinetic scrolling or Chromium's drag threshold.
   await history.dispatchEvent('touchstart', { touches: [{ identifier: 1, clientX: 200, clientY: 300 }] });
   await history.dispatchEvent('touchmove', { touches: [{ identifier: 1, clientX: 200, clientY: 308 }] });
+  // Synthetic touches don't move the viewport. Growth should now leave the reader
+  // in place and give the jump control a real destination.
+  await expect(page.getByRole('button', { name: 'Jump to latest', exact: true })).toHaveCount(0);
+  await streamChunk(page, 'Touch escape live chunk\n\n' + 'More streamed lines.\n\n'.repeat(10));
+  await expect.poll(async () => (await metrics(history)).gap).toBeGreaterThan(0);
   await page.screenshot({ path: '/tmp/scroll-escape-mobile-touch.png' });
   await record(page, history, 'finger-down-8', before);
   await expect(page.getByRole('button', { name: 'Jump to latest', exact: true })).toBeVisible({ timeout: 500 });
@@ -92,6 +97,14 @@ test('short transcript has no upward range and needs no escape control', async (
   await history.hover();
   await page.mouse.wheel(0, -8);
   await settle(page);
+  await expect(page.getByRole('button', { name: 'Jump to latest', exact: true })).toHaveCount(0);
+  await history.getByRole('button', { name: /Thinking/ }).first().click();
+  const composer = page.locator('main[data-session-key="pi:hearth::10"] textarea');
+  await composer.fill('hi');
+  await composer.press('Enter');
+  await expect(history.getByText(/ember-harness is listening/)).toBeVisible();
+  await settle(page);
+  expect((await metrics(history)).gap).toBe(0);
   await expect(page.getByRole('button', { name: 'Jump to latest', exact: true })).toHaveCount(0);
 });
 
@@ -194,7 +207,7 @@ test('handled keys and transcript controls do not preemptively disengage followi
   await expect(page.getByRole('button', { name: 'Jump to latest', exact: true })).toHaveCount(0);
   // A bubbled control key is not a request to navigate the history. An untrusted key event
   // exercises the React target guard without triggering native scrolling.
-  const control = history.getByRole('button', { name: 'Copy', exact: true }).last();
+  const control = history.getByRole('button', { name: 'Copy message', exact: true }).last();
   await control.evaluate(el => {
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
   });
@@ -204,6 +217,7 @@ test('handled keys and transcript controls do not preemptively disengage followi
 test('inactive split history yields only to its own input, not its sibling composer', async ({ page }) => {
   await openLong(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Conversations', exact: true }).click();
   await page.getByRole('button', { name: 'Split view', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Remote access hardening/ }).first().click();
@@ -230,8 +244,8 @@ test('inactive split history yields only to its own input, not its sibling compo
   await settle(page);
   await record(page, history, 'split-sibling-composer-growth', released);
   await page.screenshot({ path: '/tmp/scroll-escape-desktop-split.png' });
-  await expect(long.getByRole('button', { name: 'Jump to latest', exact: true })).toBeVisible();
   const afterResize = await metrics(history);
+  await expect(long.getByRole('button', { name: 'Jump to latest', exact: true })).toHaveCount(afterResize.gap >= 1 ? 1 : 0);
   await streamChunk(page, 'Split history live growth\n\n' + 'More streamed lines.\n\n'.repeat(15));
   await settle(page);
   const afterGrowth = await record(page, history, 'split-released-live-growth', afterResize);

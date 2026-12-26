@@ -55,6 +55,16 @@ test('usage groups every model across instances, most used first, within the win
     .toEqual([['model', 1], ['other', 1]]);
 });
 
+test('usage keeps observed zeroes distinct from missing token totals without counting cached input twice', () => {
+  const row = parseObservation(observation())!;
+  const [model] = summarizeUsage([
+    row,
+    { ...row, id: 'zero', prompt: 0, output: 0, cacheRead: 0 },
+    { ...row, id: 'unknown', prompt: undefined, output: undefined, cacheRead: undefined },
+  ], { days: 1 });
+  expect(model).toMatchObject({ count: 3, tokenCalls: 2, promptTokens: 1000, cacheReadTokens: 800, outputTokens: 100 });
+});
+
 test('observes completed assistant metadata with the actual model variant', () => {
   const result = observationsFor('local', 'session', '/project', [{
     id: 'message', role: 'assistant', text: 'Not stored', parts: [], completed: true,

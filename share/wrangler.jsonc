@@ -1,0 +1,14 @@
+{
+  "name": "ember-session-share",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "share.getemberbots.com", "custom_domain": true }],
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "assets": { "directory": "./public" },
+  "ratelimits": [
+    { "name": "JOINS", "namespace_id": "84916", "simple": { "limit": 30, "period": 60 } }
+  ],
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

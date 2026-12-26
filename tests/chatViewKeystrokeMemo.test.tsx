@@ -399,7 +399,7 @@ describe('ChatView composer keystroke memoization', () => {
 
       await renderView(savedDrafts);
 
-      // Select Questions tab, then Tasks tab so both QuestionsShelf and CrewStrip have mounted & rendered.
+      // Select Questions, then Helpers so both QuestionsShelf and CrewStrip have mounted & rendered.
       const findTab = (label: string) =>
         findElements(
           container,
@@ -416,11 +416,11 @@ describe('ChatView composer keystroke memoization', () => {
       expect(renders.questions).toBeGreaterThan(0);
       expect(renders.transcript).toBeGreaterThan(0);
 
-      // Switch to Tasks tab so CrewStrip is actively mounted while typing, and snapshot baseline counts.
-      const tasksTab = findTab('Tasks');
-      expect(tasksTab).toBeDefined();
+      // Keep CrewStrip mounted while typing and snapshot baseline counts.
+      const helpersTab = findTab('Helpers');
+      expect(helpersTab).toBeDefined();
       await React.act(async () => {
-        (reactPropsOf(tasksTab!).onClick as () => void)();
+        (reactPropsOf(helpersTab!).onClick as () => void)();
       });
       expect(renders.crew).toBeGreaterThan(0);
 

@@ -1,32 +1,72 @@
 import { expect, test } from '@playwright/test';
 
-test('approved task-first copy preserves connection and model-choice controls', async ({ page }, testInfo) => {
+test('connect to a host from a small screen without copying its provider setup', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto('/?fixture=onboarding&noProviders&noDock');
+  const wizard = page.getByTestId('onboarding');
+  const next = wizard.getByTestId('onboarding-next');
+  await wizard.getByRole('radio', { name: /Set Ember up/ }).press('ArrowDown');
+  await expect(wizard.getByRole('radio', { name: /Connect to Ember on another/ })).toBeChecked();
+  await expect(wizard.getByRole('button', { name: /Choose an AI|Pick a workspace/ })).toHaveCount(0);
+  await next.click();
+  await expect(wizard).toContainText(/other computer.*Settings.*Share this Kiln/s);
+  await expect(next).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(wizard).toBeVisible();
+  await wizard.getByLabel('Computer or container name').fill('Tower');
+  await wizard.getByLabel('Kiln URL', { exact: true }).fill('https://tower.example');
+  await page.screenshot({ path: testInfo.outputPath('remote-connection.png') });
+  await page.evaluate(() => {
+    const accepted = window.ember.testPiEndpoint!;
+    window.ember.testPiEndpoint = async draft => {
+      window.ember.testPiEndpoint = accepted;
+      return { outcome: 'unreachable', host: draft.label, message: '' };
+    };
+  });
+  await wizard.getByLabel('Bearer token', { exact: true }).fill('synthetic-only');
+  const connect = wizard.getByRole('button', { name: 'Connect', exact: true });
+  await connect.click();
+  await expect(wizard.getByRole('status')).toContainText(/Tower.*Check.*again/);
+  await expect(next).toBeDisabled();
+  expect(await page.evaluate(async () => (await window.ember.getSettings()).piEndpoints.map(endpoint => endpoint.id))).toEqual(['pi:local']);
+  await connect.click();
+  await expect(wizard.getByRole('heading', { name: 'Connected to Tower' })).toBeVisible();
+  await wizard.getByRole('button', { name: 'Change connection' }).click();
+  await wizard.getByRole('button', { name: 'Use Tower' }).click();
+  await next.click();
+  await expect(wizard).toContainText(/conversations are stored on the computer running Kiln/);
+  await expect(next).toBeInViewport();
+  await next.click();
+  await expect(page.locator('main[data-session-key^="pi:tower::"]')).toBeVisible();
+  expect(await page.evaluate(async () => (await window.ember.getSettings()).instanceDefaults)).toEqual({});
+});
+
+test('a remote-only client can finish with an empty host; model choice belongs to the new draft', async ({ page }) => {
+  await page.route(/\/src\/dev\/mockPi\.ts(?:\?|$)/, async route => {
+    const response = await route.fetch();
+    const script = `
+      settings.piEndpoints = [{id:'pi:studio', label:'Studio', url:'https://studio.example', token:'fixture-only'}];
+      const originalRequest = bridge.piRequest;
+      bridge.piRequest = async (id, path, ...rest) => {
+        if (path === '/conversations') return { ok: true, status: 200, data: { conversations: [] } };
+        const result = await originalRequest(id, path, ...rest);
+        if (path === '/models') delete result.data.default;
+        return result;
+      };
+    `;
+    await route.fulfill({ response, body: (await response.text()) + script });
+  });
   await page.goto('/?fixture=onboarding&noDock');
   const wizard = page.getByTestId('onboarding');
-  await wizard.getByRole('button', { name: /1\. Ember and Kiln/ }).click();
-  await expect(wizard).toContainText('easy bot workspace');
-  await expect(wizard).toContainText(/requests.*review results.*scheduled/s);
-  await expect(wizard).toContainText('Pi-durable');
-  await expect(wizard).not.toContainText(/experts.*all models/s);
-  await expect(wizard).toContainText('Old PC running Omarchy');
-  await page.screenshot({ path: testInfo.outputPath('restored-welcome.png') });
-  await wizard.getByRole('button', { name: /2\. Where to run Kiln/ }).click();
-  await expect(wizard).toContainText(/recommend.*separate place/s);
-  await expect(wizard).toContainText(/stops when you quit Ember/);
-  await expect(wizard).toContainText(/Settings.*Remote access.*Share this Kiln/s);
-  await expect(wizard).toContainText(/Tinder.*independently of Ember/s);
-  await page.screenshot({ path: testInfo.outputPath('preserved-sharing.png') });
-  await wizard.getByRole('button', { name: /5\. First bot/ }).click();
-  await expect(wizard).toContainText(/access folders elsewhere/);
-  await expect(wizard).not.toContainText('Open Choose an AI and select a default model before starting your first bot.');
-  await expect(wizard).not.toContainText('Nothing is sent until you write your first message.');
-  await expect(wizard.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
-  await expect(page.getByTestId('onboarding-next')).toBeDisabled();
-  await page.screenshot({ path: testInfo.outputPath('restored-first-bot.png') });
-  await wizard.getByRole('button', { name: /6\. Yours to use/ }).click();
-  await expect(wizard).toContainText(/local records.*sent to us/s);
-  await expect(wizard).toContainText('Other than that, we track nothing.');
-  await expect(wizard).toContainText(/Choose a default model.*before finishing setup/s);
-  await expect(wizard.getByRole('button', { name: 'Finish', exact: true })).toBeDisabled();
-  await page.screenshot({ path: testInfo.outputPath('privacy-with-local-records.png') });
+  const next = wizard.getByTestId('onboarding-next');
+  await wizard.getByRole('radio', { name: /Connect to Ember on another/ }).check();
+  await next.click();
+  await wizard.getByRole('button', { name: 'Use Studio' }).click();
+  await next.click();
+  await next.click();
+  await expect(wizard).toHaveCount(0);
+  await expect(page.getByText('New bot on Studio', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /Studio.*default model/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose model', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Choose a model' })).toBeVisible();
 });

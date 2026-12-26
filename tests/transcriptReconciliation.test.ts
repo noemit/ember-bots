@@ -30,6 +30,23 @@ const assistant = (id: string, text: string, overrides: Partial<ChatMessage> = {
 const ids = (messages: readonly ChatMessage[]): string[] => messages.map((message) => message.id);
 
 describe('message equality and structural sharing', () => {
+  test('a warm ordered prefix still accepts corrections, shifted rows and a later optimistic echo', () => {
+    const pending = new Set<string>();
+    const held = [user('e1', 'hello'), assistant('e3', 'partial')];
+    const next = reconcileTranscriptAppend(held, [user('e5', 'again')], pending).messages;
+    expect(reconcileTranscriptAppend(next, [], pending).messages).toBe(next);
+    const corrected = reconcileTranscriptTail(next, [assistant('e3', 'complete'), user('e5', 'again')], pending);
+    expect(corrected.messages[1].text).toBe('complete');
+    expect(corrected.messages[2]).toBe(next[2]);
+    const rewritten = reconcileTranscriptAppend(next, [assistant('e3', 'changed')], pending);
+    expect(ids(rewritten.messages)).toEqual(['e1', 'e5', 'e3']);
+    expect(rewritten.messages[1]).toBe(next[2]);
+    expect(rewritten.messages[2].text).toBe('changed');
+    const echoed = reconcileTranscriptAppend(next, [user('e7', 'again')], new Set(['e5']));
+    expect(ids(echoed.messages)).toEqual(['e1', 'e3', 'e7']);
+    expect(echoed.reconciledOptimisticIds).toEqual(['e5']);
+  });
+
   test('identical content is equal and reuses the previous array', () => {
     const previous = [user('u1', 'hi'), assistant('a1', 'yo')];
     expect(equalMessage(previous[1], assistant('a1', 'yo'))).toBe(true);
@@ -165,6 +182,28 @@ describe('full reconciliation', () => {
 });
 
 describe('tail reconciliation', () => {
+  test('a partial overlap cannot erase a settled reply or release a send before the repair', () => {
+    const current = [user('e1', 'one'), assistant('e2', 'keep this'), user('msg_opt', 'two')];
+    const pending = new Set(['msg_opt']);
+    const short = [current[0], user('e3', 'two')];
+    const result = reconcileTranscriptTail(current, short, pending);
+    expect(result.needsFullFetch).toBe(true);
+    expect(result.messages).toBe(current);
+    expect(result.reconciledOptimisticIds).toEqual([]);
+
+    const repaired = reconcileFullTranscript(result.messages, short, pending);
+    expect(ids(repaired.messages)).toEqual(['e1', 'e3']);
+    expect(repaired.reconciledOptimisticIds).toEqual(['msg_opt']);
+  });
+
+  test('a stale overlapping tail cannot truncate a warmed transcript', () => {
+    const held = [user('e1', 'one'), assistant('e2', 'two')];
+    const warm = reconcileTranscriptAppend(held, [user('e3', 'three')], new Set()).messages;
+    const result = reconcileTranscriptTail(warm, [held[1]], new Set());
+    expect(result.messages).toBe(warm);
+    expect(result.needsFullFetch).toBe(true);
+  });
+
   test('preserves the prefix and replaces the suffix from the earliest overlap', () => {
     const current = [user('u1', 'u1'), assistant('a1', 'a1'), user('u2', 'u2'), assistant('a2', 'a2')];
     const tail = [user('u2', 'u2'), assistant('a2', 'a2 changed')];
@@ -184,6 +223,14 @@ describe('tail reconciliation', () => {
     expect(result.needsFullFetch).toBe(false);
     expect(ids(result.messages)).toEqual(['u1', 'a1', 'msg_opt']);
     expect(result.reconciledOptimisticIds).toEqual([]);
+  });
+
+  test('an echo after the overlap replaces a queued prompt in the held prefix exactly once', () => {
+    const prompt = user('msg_opt', 'steer');
+    const reply = assistant('e2', 'running');
+    const result = reconcileTranscriptTail([prompt, reply], [reply, user('e3', 'steer')], new Set([prompt.id]));
+    expect(ids(result.messages)).toEqual(['e2', 'e3']);
+    expect(result.reconciledOptimisticIds).toEqual([prompt.id]);
   });
 
   test('a tail with no overlap asks for a full repair and keeps the current transcript', () => {
@@ -275,6 +322,14 @@ describe('the in-flight generation across a bounded tail read', () => {
     completed: false,
     live: true,
     createdAt,
+  });
+
+  test('a lone live slot survives an empty tail until a settled entry arrives', () => {
+    const streaming = live(2_000, 'Just starting');
+    const held = [streaming];
+    expect(reconcileTranscriptTail(held, [], new Set()).messages).toBe(held);
+    const settled = assistant('e1', 'Done', { createdAt: 2_000 });
+    expect(reconcileTranscriptTail(held, [settled], new Set()).messages).toEqual([settled]);
   });
 
   test('a tail read keeps the streaming reasoning until its settled message lands', () => {
@@ -396,6 +451,15 @@ describe('an incremental (since) read', () => {
     const result = reconcileTranscriptAppend([optimistic], [user('client-1', 'sent twice?')], new Set(['client-1']));
     expect(ids(result.messages)).toEqual(['client-1']);
     expect(result.reconciledOptimisticIds).toEqual(['client-1']);
+  });
+
+  test('a direct echo belongs only to that send, even if an earlier pending prompt is identical', () => {
+    const earlier = user('local-a', 'same');
+    const later = user('local-b', 'same');
+    const pending = new Set([earlier.id, later.id]);
+    const result = reconcileTranscriptAppend([earlier, later], [user(later.id, 'same')], pending);
+    expect(result.reconciledOptimisticIds).toEqual([later.id]);
+    expect(result.messages).toContain(earlier);
   });
 
   test('a pending send the server has not indexed yet stays at the end', () => {

@@ -9,7 +9,15 @@ test('unread navigation is passive; message bubbles acknowledge only their own r
   const navigation = column.locator('[data-unread-navigation]');
   await expect(navigation.getByRole('button', { name: 'Mark all as read', exact: true })).toBeVisible();
   await navigation.getByRole('button', { name: /New unread messages/ }).click();
+  const first = column.locator('[data-message-id="e91"]');
+  await expect(first).toHaveAttribute('data-highlighted', 'true');
+  await expect(navigation).toContainText('Unread 1 of 2');
+  await navigation.getByRole('button', { name: 'Previous unread reply' }).click();
   const latest = column.locator('[data-message-id="e93"]');
+  await expect(latest).toHaveAttribute('data-highlighted', 'true');
+  await navigation.getByRole('button', { name: 'Next unread reply' }).click();
+  await expect(first).toHaveAttribute('data-highlighted', 'true');
+  await navigation.getByRole('button', { name: 'Unread 1 of 2' }).click();
   await expect(latest).toHaveAttribute('data-highlighted', 'true');
   await expect(latest).toBeInViewport();
   expect(await marks()).toEqual(before);

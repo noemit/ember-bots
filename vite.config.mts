@@ -28,6 +28,8 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // Renderer packages ship through Vite, not a second node_modules tree in app.asar.
+    license: { fileName: 'renderer-licenses.md' },
   },
   server: {
     // Dev-only: lets the browser exercise the renderer against a real Hearth on this host

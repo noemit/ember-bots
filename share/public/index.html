@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared chat | Ember</title>
+<link rel="stylesheet" href="/chat.css">
+<script type="module" src="/chat.mjs"></script>
+<main>
+  <header><span aria-hidden="true"></span><strong>Ember</strong> / Shared chat</header>
+  <section role="log"></section>
+  <p role="status">Only join if you trust the host. Your messages become part of their chat.</p>
+  <form id="join">
+    <input required maxlength="32" placeholder="Your name" aria-label="Your name">
+    <button>Join</button>
+  </form>
+  <form id="chat" hidden>
+    <textarea required maxlength="4000" rows="2" placeholder="Message the bot" aria-label="Message the bot"></textarea>
+    <button>Send</button>
+  </form>
+</main>
+</html>

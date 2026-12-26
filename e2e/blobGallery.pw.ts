@@ -265,11 +265,12 @@ test('Lava waits with fluid motion while approval and question badges stay ancho
 
 test('Mosaic pixels change on both sides while the body stays anchored, with a static reduced-motion pose', async ({ page }) => {
   await page.goto('/blob-gallery.html');
+  // Pause via CSS so the reduced-motion query can still remove the animations.
+  await page.getByRole('button', { name: 'Pause animations', exact: true }).click();
   const mosaic = page.locator('[data-style="mosaic"][data-state="busy"] .blob').first();
   await expect(mosaic).toBeVisible();
   const changes = await mosaic.locator('[data-mosaic-activity] rect').evaluateAll(nodes => {
     const animations = nodes.flatMap(node => node.getAnimations());
-    animations.forEach(animation => animation.pause());
     const frames = new Set<string>();
     for (const time of [0, 600, 1200, 1800]) {
       animations.forEach(animation => { animation.currentTime = time; });

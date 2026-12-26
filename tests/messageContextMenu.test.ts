@@ -1,7 +1,7 @@
 /**
  * The reply's right-click menu, and where "Mark as unread" may appear in it.
  *
- * The menu is the second home for Copy and Reply (the hover gutter keeps the first), and the only
+ * The menu is the second home for Copy and Reply (the footer keeps the first), and the only
  * home for the inverse of the read receipt. What matters here is *when* it is offered, which is a
  * question about the render tree rather than about pixels:
  *
@@ -39,12 +39,11 @@ describe('the reply context menu', () => {
     expect(transcript).toContain('{menuAllowed.current && onMarkUnread ? (');
   });
 
-  test('keeps Copy and Reply in the menu as well as in the hover gutter', () => {
+  test('keeps Copy and Reply in the menu as well as in the footer', () => {
     const menu = transcript.slice(transcript.indexOf('const menuContent = ('), transcript.indexOf('const rowBody = ('));
     expect(menu).toContain('Copy as Markdown');
     expect(menu).toContain('onSelect={() => onReply(message)}');
-    // ...and the gutter Copy is still its own control, not replaced by the menu.
-    expect(transcript).toContain('const CopyAsMarkdown = ({ message }: { message: ChatMessage }) => (');
+    expect(transcript).toContain('data-footer-actions');
   });
 
   test('a worker thread never sees the control', () => {

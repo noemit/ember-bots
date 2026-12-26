@@ -11,6 +11,7 @@ for (const style of ['Buddy', 'Crystal', 'Mosaic', 'Lava']) {
   test(`${style}: colour choices match preview, saved avatar, reopened picker and restart`, async ({ page }) => {
     await page.goto('/?noDock');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Appearance' }).click();
     await page.getByRole('button', { name: new RegExp(`^${style}`) }).click();
     await page.getByRole('button', { name: 'Graphite', exact: true }).click();
     await page.keyboard.press('Escape');
@@ -29,13 +30,23 @@ for (const style of ['Buddy', 'Crystal', 'Mosaic', 'Lava']) {
       return expected;
     };
     await row.click();
+    const banner = page.locator('main[data-session-key="pi:hearth::10"] [data-unread-navigation]');
+    const bannerPaint = () => banner.evaluate(element => {
+      const style = getComputedStyle(element);
+      return { wash: style.backgroundColor, divider: style.borderBottomColor, text: getComputedStyle(element.querySelector('button')!).color };
+    });
     await open();
     await dialog.getByLabel('Custom bot color').fill('#d25b87');
     await saveMatching();
+    const pink = await bannerPaint();
     await open();
     await expect(dialog.getByLabel('Custom bot color')).toHaveValue('#d25b87');
     await dialog.getByLabel('Custom bot color').fill('#158cba');
     await saveMatching();
+    const blue = await bannerPaint();
+    expect(blue.wash).not.toEqual(pink.wash);
+    expect(blue.divider).not.toEqual(pink.divider);
+    expect(blue.text).toEqual(pink.text);
     await open();
     const swatches = dialog.getByRole('button', { name: /^Color \d+$/ });
     const lastIndex = await swatches.count() - 1;
@@ -97,6 +108,7 @@ test('retired Scribble stays stored while settings and appearance use Buddy', as
   });
   await page.goto('/?noDock');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Appearance' }).click();
   await expect(page.getByRole('button', { name: /^Scribble/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Buddy/ })).toHaveAttribute('aria-pressed', 'true');
   for (const style of ['Crystal', 'Mosaic', 'Lava']) {
@@ -117,6 +129,7 @@ test('retired Scribble stays stored while settings and appearance use Buddy', as
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ember-pi-read-state')!).blobStyle)).toBe('scribble');
   await page.reload();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('tab', { name: 'Appearance' }).click();
   await expect(page.getByRole('button', { name: /^Buddy/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: /^Scribble/ })).toHaveCount(0);
 });

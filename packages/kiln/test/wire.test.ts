@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -189,7 +189,7 @@ const openIsolated = async (): Promise<{
 };
 
 beforeAll(async () => {
-  home = await mkdtemp(join(tmpdir(), "hearth-wire-"));
+  home = await realpath(await mkdtemp(join(tmpdir(), "hearth-wire-")));
   faux = fauxProvider();
   faux.setResponses([fauxAssistantMessage([fauxText("Wire ready.")])]);
   stack = await openStack(faux, 0);
@@ -203,6 +203,21 @@ afterAll(async () => {
 });
 
 describe("hearth wire", () => {
+  test("connection probes read at most one id without disclosing bot details or truncating the normal list", async () => {
+    const path = "/conversations?limit=1&probe=1";
+    expect((await fetch(stack.server.url + path)).status).toBe(401);
+    const created = [];
+    for (const title of ["Probe one", "Probe two"]) {
+      const conversation = await body(await api("/conversations", { method: "POST", body: JSON.stringify({ title, cwd: home }) }));
+      created.push(conversation.id);
+    }
+    const probe = await body(await api(path));
+    expect(probe.conversations).toHaveLength(1);
+    expect(Object.keys(probe.conversations[0])).toEqual(["id"]);
+    const list = await body(await api("/conversations"));
+    for (const id of created) expect(list.conversations.find((entry: { id: number }) => entry.id === id)?.title).toMatch(/^Probe /);
+  });
+
   test("metadata-only thread completions preserve a stable summary activity timestamp", async () => {
     const conversation = await body(await api("/conversations", { method: "POST", body: JSON.stringify({ cwd: home }) }));
     const at = 1234567890000;
@@ -1002,7 +1017,10 @@ describe("hearth wire", () => {
     expect(models.models.some((model: any) => model.provider === "faux")).toBe(true);
     expect(models.default.modelId).toBe("faux-1");
     const usage = await body(await api("/usage"));
-    expect(typeof usage).toBe("object");
+    expect(usage).toEqual(await stack.harness.usage(context));
+    const report = await body(await api("/usage?report=models&since=1234"));
+    expect(report.sinceMs).toBe(1234);
+    expect(Array.isArray(report.models)).toBe(true);
   });
 
   test("submit reports the queue it went into (steer vs follow-up vs write)", async () => {
@@ -1302,15 +1320,15 @@ describe("hearth wire", () => {
     expect(doc?.items.g1?.roleIndex).toBe(1);
   }, 30_000);
 
-  test("a role-less worker is Worker #1, an explicit title wins, and a blank role is refused", async () => {
+  test("the helper alias produces Helper #1, an explicit title wins, and a blank role is refused", async () => {
     faux.setResponses([
       fauxAssistantMessage(
         [
           fauxToolCall("session", { action: "spawn", name: "blank", brief: "Blank role brief.", role: "   " }),
-          fauxToolCall("session", { action: "spawn", name: "helper", brief: "Role-less brief.", report: "always" }),
+          fauxToolCall("session", { action: "spawn", kind: "helper", name: "helper", brief: "Role-less brief.", report: "always" }),
           fauxToolCall(
             "session",
-            { action: "spawn", name: "named", brief: "Named brief.", role: "Researcher", title: "My Agent" }
+            { action: "spawn", kind: "worker", name: "named", brief: "Named brief.", role: "Researcher", title: "My Agent" }
           ),
         ],
         { stopReason: "toolUse" }
@@ -1343,10 +1361,10 @@ describe("hearth wire", () => {
       if (found.length >= 2) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    expect(found.map((entry: any) => entry.title).sort()).toEqual(["My Agent", "Worker #1"]);
+    expect(found.map((entry: any) => entry.title).sort()).toEqual(["Helper #1", "My Agent"]);
 
     // The brief is still the worker's first user message; only the title changed.
-    const plain = found.find((entry: any) => entry.title === "Worker #1");
+    const plain = found.find((entry: any) => entry.title === "Helper #1");
     let firstUser = "";
     for (let attempt = 0; attempt < 200; attempt += 1) {
       const snapshot = await body(await api(`/conversations/${plain.id}`));
@@ -1366,8 +1384,8 @@ describe("hearth wire", () => {
       .flatMap((content: any) => (Array.isArray(content) ? content.map((part: any) => part.text ?? "") : []))
       .join("\n");
     expect(toolText).toContain("role cannot be blank");
-    expect(toolText).toContain("Started worker \"Worker #1\"");
-    expect(toolText).toContain("Started worker \"My Agent\"");
+    expect(toolText).toContain("Started Helper \"Helper #1\"");
+    expect(toolText).toContain("Started Helper \"My Agent\"");
   }, 30_000);
 
   test("the `session` tool lists, messages and stops the worker it started", async () => {
@@ -1617,10 +1635,10 @@ describe("hearth wire", () => {
         .map((entry: any) => entry.model?.[0]?.content ?? "")
         .flatMap((content: any) => (Array.isArray(content) ? content.map((part: any) => part.text ?? "") : []))
         .join("\n");
-      if (toolText.includes("Started worker")) break;
+      if (toolText.includes("Started Helper")) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    expect(toolText).toContain("Started worker");
+    expect(toolText).toContain("Started Helper");
     const task = (await stack.harness.snapshot(SessionsDoc, leaf.id, context))!.items["too-deep"];
     const sibling = (await body(await api("/conversations"))).conversations.find((item: any) => item.id === task.conversationId);
     expect(sibling.lead.conversationId).toBe(root.id);
@@ -1717,10 +1735,10 @@ describe("hearth wire", () => {
         .map((entry: any) => entry.model?.[0]?.content ?? "")
         .flatMap((content: any) => (Array.isArray(content) ? content.map((part: any) => part.text ?? "") : []))
         .join("\n");
-      if (toolText.includes("Started worker")) break;
+      if (toolText.includes("Started Helper")) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    expect(toolText).toContain("Started worker");
+    expect(toolText).toContain("Started Helper");
     expect(toolText).not.toContain("Refused");
     const list = await body(await api("/conversations"));
     expect(list.conversations.some((entry: any) => entry.lead?.conversationId === leader.id)).toBe(true);
@@ -1773,7 +1791,7 @@ describe("hearth wire", () => {
     }
     // Not refused: the ceiling is gone by default, so the leader got a worker, not a wall.
     expect(toolText).not.toContain("Refused");
-    expect(toolText.toLowerCase()).toContain("worker");
+    expect(toolText).toContain("Started Helper");
   }, 20_000);
 
   test("needsInput is true while a question is parked and clears on reply", async () => {
@@ -2583,10 +2601,16 @@ describe("hearth wire", () => {
     });
     expect(notWorker.status).toBe(400);
 
-    // A busy worker must be waited for or stopped first.
+    // Hold the turn until Stop. A timed tool can finish between the list read and promotion.
     faux.setResponses([
-      toolCall("slowecho", { text: "promotion busy" }),
-      fauxAssistantMessage([fauxText("Slow done.")]),
+      async (_context, options) => {
+        const signal = options?.signal;
+        if (!signal) throw new Error("The worker turn needs an abort signal");
+        if (!signal.aborted) {
+          await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+        }
+        return fauxAssistantMessage([fauxText("Stopped.")]);
+      },
     ]);
     await api(`/conversations/${worker.id}/submit`, {
       method: "POST",
@@ -2601,14 +2625,17 @@ describe("hearth wire", () => {
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    expect(busy).toBe(true);
-    const refusedBusy = await api(`/conversations/${worker.id}/promote`, {
-      method: "POST",
-      body: JSON.stringify({ name: "Wire improver" }),
-    });
-    expect(refusedBusy.status).toBe(409);
-    expect((await body(refusedBusy)).error).toContain("wait or stop it first");
-    await api(`/conversations/${worker.id}/abort`, { method: "POST", body: "{}" });
+    try {
+      expect(busy).toBe(true);
+      const refusedBusy = await api(`/conversations/${worker.id}/promote`, {
+        method: "POST",
+        body: JSON.stringify({ name: "Wire improver" }),
+      });
+      expect(refusedBusy.status).toBe(409);
+      expect((await body(refusedBusy)).error).toContain("wait or stop it first");
+    } finally {
+      await api(`/conversations/${worker.id}/abort`, { method: "POST", body: "{}" });
+    }
     for (let attempt = 0; attempt < 200; attempt += 1) {
       const list = await body(await api("/conversations"));
       if (!list.conversations.find((entry: any) => entry.id === worker.id)?.busy) break;

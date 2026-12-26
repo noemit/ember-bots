@@ -4,7 +4,7 @@ const openUpdater = async (page: Page, phase: string, label: string) => {
   await page.goto(`/?noDock&updater=${phase}`);
   if (phase === 'unsupported' || phase === 'disabled') {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
+    await page.getByRole('tab', { name: 'Computers', exact: true }).click();
     await page.getByRole('button', { name: 'Update details', exact: true }).click();
   } else await page.getByRole('button', { name: label, exact: true }).click();
   return page.getByRole('dialog', { name: 'Ember updates', exact: true });
@@ -88,7 +88,7 @@ test('error without a known version retries checking rather than downloading', a
   });
   await page.goto('/?noDock&updater=error');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
+  await page.getByRole('tab', { name: 'Computers', exact: true }).click();
   await page.getByRole('button', { name: 'Update details', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Ember updates', exact: true });
   await dialog.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -137,7 +137,7 @@ for (const remote of [false, true]) {
 const storedConsent = (page: Page) => page.evaluate(async () => (await window.ember.getSettings()).updateCheckConsent);
 const openUpdateSettings = async (page: Page) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
+  await page.getByRole('tab', { name: 'Computers', exact: true }).click();
 };
 
 test('existing users can opt in and revoke in Settings; Check now does not grant consent', async ({ page }, info) => {
@@ -164,13 +164,25 @@ test('existing users can opt in and revoke in Settings; Check now does not grant
   await page.screenshot({ path: info.outputPath('daily-update-preference.png') });
 });
 
+async function reachUpdateChoice(page: Page, firstVisit: boolean) {
+  const wizard = page.getByTestId('onboarding');
+  await wizard.getByRole('button', { name: /Choose an AI/ }).click();
+  if (firstVisit) {
+    const model = wizard.getByLabel('Default model for');
+    await expect.poll(() => model.locator('option').count()).toBeGreaterThan(1);
+    await model.selectOption({ index: 1 });
+  }
+  await wizard.getByRole('button', { name: /Pick a workspace/ }).click();
+  await wizard.getByRole('button', { name: 'Use workspace' }).click();
+  await expect(wizard.getByRole('radio', { name: 'Check automatically' })).toBeVisible();
+}
+
 test('onboarding shows neither choice by default and remembers both explicit choices on revisit', async ({ page }, info) => {
   await page.goto('/?fixture=onboarding&noDock&updater=idle');
   const wizard = page.getByTestId('onboarding');
-  const step = wizard.getByRole('button', { name: /Update checks/ });
   const off = wizard.getByRole('radio', { name: 'Keep checks off' });
   const on = wizard.getByRole('radio', { name: 'Check automatically' });
-  await step.click();
+  await reachUpdateChoice(page, true);
   await expect(off).not.toBeChecked();
   await expect(on).not.toBeChecked();
   await page.screenshot({ path: info.outputPath('onboarding-update-choice.png') });
@@ -181,13 +193,13 @@ test('onboarding shows neither choice by default and remembers both explicit cho
   await off.check();
   await expect.poll(() => storedConsent(page)).toBe('declined');
   await page.reload();
-  await step.click();
+  await reachUpdateChoice(page, false);
   await expect(off).toBeChecked();
   await expect(on).not.toBeChecked();
   await on.check();
   await expect.poll(() => storedConsent(page)).toBe('allowed');
   await page.reload();
-  await step.click();
+  await reachUpdateChoice(page, false);
   await expect(on).toBeChecked();
   await expect(off).not.toBeChecked();
 });
@@ -196,12 +208,7 @@ for (const dismiss of ['Skip for now', 'Escape'] as const) {
   test(`${dismiss} leaves consent absent and does not force the update step on the next launch`, async ({ page }) => {
     await page.goto('/?fixture=onboarding&noDock&updater=idle');
     const wizard = page.getByTestId('onboarding');
-    // Meet the existing model-choice requirement, not by granting any update permission.
-    await wizard.getByRole('button', { name: /Choose an AI/ }).click();
-    const model = wizard.getByLabel('Default model for');
-    await expect.poll(() => model.locator('option').count()).toBeGreaterThan(1);
-    await model.selectOption({ index: 1 });
-    await wizard.getByRole('button', { name: /Update checks/ }).click();
+    await reachUpdateChoice(page, true);
     await expect(wizard.getByRole('radio', { name: 'Check automatically' })).not.toBeChecked();
     if (dismiss === 'Escape') await page.keyboard.press('Escape');
     else await wizard.getByRole('button', { name: dismiss }).click();
@@ -235,7 +242,7 @@ for (const phase of ['idle', 'checking', 'quiet-error', 'current']) {
     await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Check for updates|Update needs attention|Update available|Checking/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('tab', { name: 'Machines/Containers', exact: true }).click();
+    await page.getByRole('tab', { name: 'Computers', exact: true }).click();
     await expect(page.getByText('Installed: Ember 1.22.0')).toBeVisible();
     if (phase === 'quiet-error') await expect(page.getByText(/Ember could not check GitHub/)).toBeVisible();
     if (phase === 'current') await expect(page.getByText(/up to date with the stable GitHub release/)).toBeVisible();

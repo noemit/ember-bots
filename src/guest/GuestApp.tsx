@@ -541,7 +541,6 @@ export default function GuestApp() {
                 showQuestions={view.showQuestions}
                 expandToolCalls={view.expandToolCalls}
                 toolDisplay={view.toolDisplay}
-                showCost={false}
                 showMessageDetails={view.showMessageDetails}
                 showActivityRail={false}
                 compactSpacing={view.compactSpacing}

@@ -21,9 +21,10 @@ export function RemoteHttpsSetup({ origin, onChange }: { origin?: string; onChan
     } catch { setError('Enter only the HTTPS origin, including its port if needed, without a path or trailing slash.'); }
   };
   return <details className="rounded-md border p-3 text-xs">
-    <summary className="cursor-pointer py-1 font-medium">Install Ember on a phone with private HTTPS</summary>
+    <summary className="cursor-pointer py-1 font-medium">Private HTTPS for the web app</summary>
     <div className="mt-3 flex flex-col gap-3">
-      <p>This shares the Ember browser UI, not the Kiln API. Configure a private HTTPS reverse proxy on the Ember computer first. Ember does not change Tailscale or expose a public tunnel.</p>
+      <p>Installing Ember from a browser needs HTTPS. The Android APK can use the direct HTTP address instead while both devices are connected to Tailscale.</p>
+      <p>For HTTPS, configure a private reverse proxy on the Ember computer first. Ember does not change Tailscale or expose a public tunnel.</p>
       <p>Saving an origin switches Ember to loopback-only port 57821 and signs out browser sessions. Your proxy must forward to 127.0.0.1:57821, preserve the exact HTTPS Host, and set X-Forwarded-Proto to https. Keep Ember running and the computer reachable.</p>
       <p>For Tailscale Serve or Caddy setup, readiness checks and targeted rollback, follow <button className="underline" onClick={() => void window.ember.openExternal('https://github.com/noemit/ember-bots/blob/main/docs/instances.md#private-https-with-an-explicit-reverse-proxy')}>the private HTTPS guide</button>. Never reset or replace existing Serve configuration.</p>
       {desktop ? <form onSubmit={save} className="flex flex-col gap-2">

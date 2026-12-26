@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import OnboardingPrivacy from '../src/components/OnboardingPrivacy';
 import { stepsFor, stepStates } from '../src/lib/onboarding';
 
-const state = { localReady: true, canRotate: true, remoteReady: false, targetInstanceId: 'local' };
+const state = { localReady: true, loadedSessionLists: [], remoteReady: false, targetInstanceId: 'local' };
 
 test('privacy and support conclude setup without changing its earlier steps', () => {
   const steps = stepsFor(state);
@@ -24,8 +24,8 @@ test('privacy promise names the recipient and distinguishes provider and network
   expect(html).toMatch(/local records.*sent to us/s);
   expect(html).toContain('Other than that, we track nothing');
   expect(html).not.toMatch(/never sends data|no network|never collects/i);
-  expect(html).toContain('href="https://x.com/noemititarenco"');
-  expect(html).toContain('href="mailto:em-bot@mail.grokbot.com"');
+  expect(html).toContain('href="https://x.com/em_tbh"');
+  expect(html).toContain('href="mailto:mail@emtbh.com"');
   expect(html).toContain('Built by ');
   expect(html).toContain('Found an issue? ');
 });

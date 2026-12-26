@@ -8,7 +8,6 @@ import type { AnnotationGuard } from '../lib/annotationNavigation';
 import { isAsyncQuestion, questionsForSupervisor } from '../lib/asyncQuestions';
 import type { DraftChanges } from '../lib/composerDrafts';
 import { isWorker, threadDescendants, threadRows, threadSourcesFor } from '../lib/crew';
-import type { CrewCostState } from '../lib/crewCost';
 import type { DelegatorChoices } from '../lib/delegatorModels';
 import { instanceMarkerColor } from '../lib/instanceMarker';
 import { effectiveInstanceDefaultModel } from '../lib/instanceDefaultModel';
@@ -67,7 +66,6 @@ export type SessionColumnSharedProps = {
   resolveDraftIdentity: (instanceId: string, directory: string) => AvatarIdentity;
   mentionNamesFor: Record<string, string[]>;
   crewWorkers: Map<string, Session[]>;
-  crewCostByKey: Map<string, CrewCostState>;
   workerKeys: Set<string>;
   quietKeys: Set<string>;
   repairHalts: Record<string, RepairHalt>;
@@ -126,7 +124,6 @@ export type SessionColumnSharedProps = {
   minimizeSession: (key: string) => void;
   activateSession: (key: string) => void;
   onOpenProviders: (instanceId: string) => void;
-  handleSnooze: (session: Session, snoozed: boolean) => void;
   requestArchive: (session: Session) => void;
   beginNewAgent: (instanceId: string, directory?: string) => void;
   renameByHuman: (session: Session, title: string) => Promise<void>;
@@ -168,7 +165,6 @@ export function SessionColumn({
   resolveDraftIdentity,
   mentionNamesFor,
   crewWorkers,
-  crewCostByKey,
   workerKeys,
   quietKeys,
   repairHalts,
@@ -218,7 +214,6 @@ export function SessionColumn({
   minimizeSession,
   activateSession,
   onOpenProviders,
-  handleSnooze,
   requestArchive,
   beginNewAgent,
   renameByHuman,
@@ -390,18 +385,14 @@ export function SessionColumn({
           else annotationNavigationHandlers.current.delete(scope);
         }}
         onOpenProviders={onOpenProviders}
-        snoozed={settings.snoozedSessions.includes(columnKey)}
-        onSnooze={
-          isWorker(session) ? undefined : () => handleSnooze(session, !settings.snoozedSessions.includes(columnKey))
-        }
         onArchive={session.kind === 'worker' ? undefined : () => requestArchive(session)}
         onNewBotInFolder={modal ? undefined : () => beginNewAgent(session.instanceId, session.directory)}
         onRename={(title) => void renameByHuman(session, title)}
         crew={crewWorkers.get(columnKey) ?? []}
         threadRows={threadRows(session, crewWorkers)}
         threadTargets={threadSourcesFor(session, crewWorkers, sessionsByInstance[session.instanceId] ?? [])}
-        crewCost={crewCostByKey.get(columnKey)}
         workerState={(worker) => states[sessionKey(worker)] ?? 'unknown'}
+        workerMood={(worker) => moods[sessionKey(worker)]}
         workerAutoAcceptByKey={Object.fromEntries(
           threadDescendants(session, crewWorkers).map((worker) => [
             sessionKey(worker),

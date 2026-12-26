@@ -1,4 +1,5 @@
 import type { PiQuestion } from './lib/piMapping';
+import type { CustomModelAdvanced } from '../packages/kiln/src/custom-model-settings';
 /**
  * The pi side of the api layer: the same function shapes as the OpenChamber paths, but
  * served over the Hearth wire (`piRequest` through the bridge) and mapped by
@@ -528,19 +529,16 @@ export const collectHistoryPages = async (
     let added = 0;
     for (const entry of answer.entries) {
       if (seen.has(entry.id)) continue;
+      if (collected.length >= maxEntries) return { entries: collected.reverse(), complete: false };
       seen.add(entry.id);
       collected.push(entry);
       added += 1;
     }
-    // A genuine end: the host says there is nothing older, or answers with an empty page (which is
-    // the same statement in page form).
+    // An entirely repeated page isn't proof of the start, even if it lacks a cursor.
+    if (answer.entries.length > 0 && added === 0) break;
     if (answer.next === undefined || answer.entries.length === 0) {
       return { entries: collected.reverse(), complete: true };
     }
-    // A page with nothing new (a repeated page, or one entirely inside the previous window's
-    // overlap) is treated exactly like an empty one: it ends the walk. But it is *not* evidence of
-    // the start of the conversation, so the walk reports incomplete instead of claiming more.
-    if (added === 0) break;
     cursor = answer.next;
     if (collected.length >= maxEntries) break;
   }
@@ -589,9 +587,12 @@ export const piLoadMessageHistory = async (
           : `Failed to load conversation ${conversationId} history (${response.status || 'no response'}).`
       );
     }
+    if (!Array.isArray(response.data?.entries) || response.data.entries.some(entry => !Number.isSafeInteger(entry?.id))) {
+      throw new Error('Kiln did not return a conversation page. Refresh the chat to try again.');
+    }
     if (cursor === undefined) live = (response.data.docs?.['pi.live'] as PiLive | undefined) ?? undefined;
     return {
-      entries: Array.isArray(response.data.entries) ? response.data.entries : [],
+      entries: response.data.entries,
       next: response.data.next,
     };
   });
@@ -1755,8 +1756,16 @@ export const piRemoveProvider = async (
 
 
 
-export type PiCustomProvider = { id: string; name: string; baseUrl: string; modelIds: string[]; hasApiKey: boolean; problem?: string };
-export type PiCustomProviderInput = { name: string; baseUrl: string; modelIds: string[]; apiKey?: string };
+export type PiCustomModelLimits = { contextWindow?: number; maxTokens?: number };
+export type PiCustomModelVision = { detected?: true; override?: boolean };
+type PiCustomProviderConfig = {
+  name: string; baseUrl: string; modelIds: string[];
+  modelLimits?: Record<string, PiCustomModelLimits>;
+  modelVision?: Record<string, PiCustomModelVision>;
+  modelAdvanced?: Record<string, CustomModelAdvanced>;
+};
+export type PiCustomProvider = PiCustomProviderConfig & { id: string; hasApiKey: boolean; problem?: string };
+export type PiCustomProviderInput = PiCustomProviderConfig & { apiKey?: string };
 /** Metadata only is read back. Optional secrets travel only in authenticated writes to this Kiln. */
 export async function piCustomProviders<T>(endpointId: string, suffix = '', method = 'GET', body?: unknown): Promise<T> {
   const response = await request<T>(endpointId, `/custom-providers${suffix}`, { method, ...(body === undefined ? {} : { body }) });
@@ -1792,6 +1801,8 @@ export type PiHostUsageModel = {
   providerID: string;
   modelID: string;
   calls: number;
+  /** Older Kilns send totals but no count of calls reporting tokens. */
+  tokenCalls?: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -1815,8 +1826,8 @@ export type PiHostUsageReport = {
 
 /** Fetch authoritative host-wide usage from Kiln's SQLite ledger (returns null on legacy Kilns). */
 export async function piLoadUsage(endpointId: string, sinceMs?: number): Promise<PiHostUsageReport | null> {
-  const query = sinceMs !== undefined && sinceMs > 0 ? `?since=${Math.floor(sinceMs)}` : '';
-  const response = await request<PiHostUsageReport>(endpointId, `/usage${query}`);
+  const query = sinceMs !== undefined && sinceMs > 0 ? `&since=${Math.floor(sinceMs)}` : '';
+  const response = await request<PiHostUsageReport>(endpointId, `/usage?report=models${query}`);
   if (!response.ok || !response.data || !Array.isArray(response.data.models)) return null;
   return response.data;
 }

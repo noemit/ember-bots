@@ -6,26 +6,22 @@ test('every Lava shape separates and reforms in active states, with stationary d
   const seen = new Set<string>();
   for (let seed = 0; seed < 40 && seen.size < 6; seed++) {
     await page.getByLabel('Character', { exact: true }).fill(`Flow ${seed}`);
-    const shape = await page.locator('[data-style="lava"][data-state="busy"] .blob').getAttribute('data-shape');
+    const shape = await page.locator('[data-style="lava"][data-state="busy"] [data-example="1"] .blob').getAttribute('data-shape');
     if (!shape || seen.has(shape)) continue;
     seen.add(shape);
     const samples = await page.locator('[data-style="lava"]').evaluateAll(rows => rows
       .filter(row => ['busy', 'thinking', 'input', 'question'].includes((row as HTMLElement).dataset.state!))
       .map(row => {
-        const blob = row.querySelector('.blob')!;
+        const blob = row.querySelector('[data-example="1"] .blob')!;
         const svg = blob.querySelector('svg')!;
         const badge = blob.querySelector('.blob-badge');
         const badgeBefore = badge?.getBoundingClientRect();
-        const parts = [...blob.querySelectorAll<SVGElement>('*')]
-          .filter(node => getComputedStyle(node).animationName !== 'none')
-          .map(node => ({ node, delay: parseFloat(getComputedStyle(node).animationDelay) }));
+        const animations = blob.getAnimations({ subtree: true });
+        const duration = Number(blob.querySelector('circle.blob-lava-bud')!.getAnimations()[0].effect!.getTiming().duration);
         const frames = [];
-        // Independent clocks must be sampled over several cycles, not at one convenient pose.
-        for (let time = 0; time <= 24; time += .5) {
-          for (const { node, delay } of parts) {
-            const elapsed = node.getAnimations()[0]?.currentTime;
-            node.style.animationDelay = `${delay - time + (typeof elapsed === 'number' ? elapsed / 1000 : 0)}s`;
-          }
+        // Seek a whole seeded cycle without overwriting either of the bud's independent delays.
+        for (let step = 0; step <= 120; step++) {
+          for (const animation of animations) animation.currentTime = duration * step / 120;
           const bodies = [...blob.querySelectorAll<SVGCircleElement>('.blob-lava-rise > .blob-lava-core > circle, .blob-lava-rise > circle')].map(circle => {
             const matrix = svg.getScreenCTM()!.inverse().multiply(circle.getScreenCTM()!);
             const centre = new DOMPoint(circle.cx.baseVal.value, circle.cy.baseVal.value).matrixTransform(matrix);
@@ -57,9 +53,12 @@ test('every Lava shape separates and reforms in active states, with stationary d
   }
   expect(seen.size).toBe(6);
   for (const mood of ['idle', 'unread', 'unknown', 'error']) {
-    expect(await page.locator(`[data-style="lava"][data-state="${mood}"] .blob`).evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);
+    expect(await page.locator(`[data-style="lava"][data-state="${mood}"]`).evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0);
   }
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await page.locator('[data-style="lava"] .blob').evaluateAll(nodes => nodes.flatMap(node => node.getAnimations({ subtree: true })).length)).toBe(0);
-  for (const mood of ['input', 'question']) await expect(page.locator(`[data-style="lava"][data-state="${mood}"] .blob-badge`)).toBeVisible();
+  for (const mood of ['input', 'question']) {
+    const badges = page.locator(`[data-style="lava"][data-state="${mood}"] .blob-badge:visible`);
+    await expect(badges).toHaveCount(3);
+  }
 });

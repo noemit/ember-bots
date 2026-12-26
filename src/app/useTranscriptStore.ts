@@ -141,8 +141,7 @@ export function useTranscriptStore({
     const ids = pendingOptimisticIds.current.get(key);
     if (!ids || ids.size === 0) return;
     for (const id of [...ids]) {
-      const message = messages.find((entry) => entry.id === id);
-      const since = pendingSentAt.current.get(id) ?? message?.createdAt;
+      const since = pendingSentAt.current.get(id) ?? messages.find((entry) => entry.id === id)?.createdAt;
       if (since === undefined || now - since < PENDING_SEND_TTL_MS) continue;
       ids.delete(id);
       unconfirmedSends.current.add(id);
@@ -194,10 +193,7 @@ export function useTranscriptStore({
   const transcriptVersion = React.useRef(new Map<string, number>());
 
   const cacheMessages = React.useCallback((key: string, messagesForSession: ChatMessage[]) => {
-    const cache = messageCacheRef.current;
-    cache.delete(key);
-    cache.set(key, messagesForSession);
-    cache.prune();
+    messageCacheRef.current.set(key, messagesForSession);
   }, []);
 
   const setTranscriptFor = React.useCallback(
@@ -335,9 +331,9 @@ export function useTranscriptStore({
         liveOutputs && liveOutputs.length > 0
           ? applyLiveToolOutput(settled, liveOutputs)
           : settled;
-      // A background tail with no overlap isn't worth a full fetch nobody is looking at; the stale
-      // version makes the next switch-in repair it instead.
-      if (outcome.needsFullFetch && !repair) {
+      // Don't advance the cached anchor across a gap during preview warming or a capped repair.
+      // The next switch-in can still request the missing entries from the old anchor.
+      if (!repair && (outcome.needsFullFetch || outcome.hasGap)) {
         commitSummary(key, fetched, false, version);
         return;
       }
@@ -349,9 +345,10 @@ export function useTranscriptStore({
       // anything (compaction, a fork, a rewrite). If this warns, the id and the mode say which read
       // dropped it, which is the difference between a host returning a short page and a client
       // reconciliation bug. Cheap: only compares ids of the arrays already in hand.
-      if (mode !== 'full' && current.length > 0) {
+      if (mode !== 'full' && current.length > 0 && messages !== current &&
+          !current.every((message, index) => message.id === messages[index]?.id)) {
         const kept = new Set(messages.map((message) => message.id));
-        const dropped = current.filter((message) => !kept.has(message.id) && !held.has(message.id));
+        const dropped = current.filter((message) => !message.live && !kept.has(message.id) && !held.has(message.id));
         if (dropped.length > 0) {
           console.warn('[ember] a transcript read removed messages it did not replace', {
             key,
@@ -367,7 +364,7 @@ export function useTranscriptStore({
       for (const record of missingSent(sentLedgerRef.current, key, messages, pending, now)) {
         if (flaggedMissingSends.current.has(record.id)) continue;
         flaggedMissingSends.current.add(record.id);
-        console.warn('[ember] a sent message is missing from the transcript', { key, record });
+        console.warn('[ember] a sent message is missing from the transcript', { key, id: record.id, at: record.at });
         // The bubble is the usual surface for this (its own "Not confirmed" note). This is the
         // case where the bubble is gone too, so the notice has to carry the text and the way out:
         // a message cannot be reported as lost and then be unreachable.
@@ -388,7 +385,7 @@ export function useTranscriptStore({
       }
       if (outcome.needsFullFetch) requestFullRepair(key);
       else transcriptVersion.current.set(key, version ?? 0);
-      return { hasGap: 'hasGap' in outcome && outcome.hasGap === true };
+      return { hasGap: outcome.hasGap === true || outcome.needsFullFetch };
     }
   );
 
@@ -508,6 +505,16 @@ export function useTranscriptStore({
     [sessionsByInstanceRef]
   );
 
+  const recordFullReadFailure = React.useCallback((ref: SessionRef, reason: FullReadFailure) => {
+    repairBudget.current.failed(ref, reason);
+    const halt = repairBudget.current.halt(ref);
+    setRepairHalts((prev) => {
+      const key = sessionKey(ref);
+      if (!halt || (prev[key] && prev[key].failures >= halt.failures)) return prev;
+      return { ...prev, [key]: halt };
+    });
+  }, [setRepairHalts]);
+
   const transcriptReads = React.useRef(new ReadCoordinator());
   const loadAndCommitMessages = useStableCallback((ref: SessionRef, mode: 'tail' | 'full', directory?: string, afterCurrent: boolean = false) => {
     const key = sessionKey(ref);
@@ -547,8 +554,7 @@ export function useTranscriptStore({
         setTranscripts((prev) => {
           const current = prev[key];
           if (!current) return prev;
-          // U8: a non-overlapping tail appended past held history creates an interior gap;
-          // mark history incomplete so Find and "Load earlier" can fetch the missing range.
+          // A gapped or rejected page cannot certify that all earlier messages are loaded.
           const historyComplete = committed?.hasGap ? false : (current.historyComplete === true || tail.complete);
           if (current.historyComplete === historyComplete) return prev;
           return { ...prev, [key]: { ...current, historyComplete } };
@@ -560,26 +566,27 @@ export function useTranscriptStore({
       // 39 of 872 entries on one conversation). `complete` says whether the walk reached the
       // start; a cap or a short answer leaves it false and the transcript says so.
       const history = await loadMessageHistory(ref.instanceId, ref.sessionId);
-      // The walk landed, so the session is not one the breaker has to hold back. A success here is
-      // the only evidence that counts: a transient timeout clears on the next attempt anyway.
-      if (repairBudget.current.halt(ref)) {
+      const messages = history.supported
+        ? history.messages
+        : await loadMessages(ref.instanceId, ref.sessionId, directory ?? meta.directory);
+      const historyComplete = !history.supported || history.complete;
+      if (historyComplete) {
+        const halted = repairBudget.current.halt(ref);
         repairBudget.current.succeeded(ref);
-        setRepairHalts((prev) => {
+        if (halted) setRepairHalts((prev) => {
           if (!prev[key]) return prev;
           const next = { ...prev };
           delete next[key];
           return next;
         });
+      } else {
+        // Repeating or capped reads are just as futile to retry on every poll as transport errors.
+        recordFullReadFailure(ref, 'error');
       }
-      const messages = history.supported
-        ? history.messages
-        : await loadMessages(ref.instanceId, ref.sessionId, directory ?? meta.directory);
-      commitFetchedTranscript(key, messages, 'full', meta.updated);
+      // A capped or repeating walk covers only the newest window. It cannot authorize removals
+      // or request another repair of itself.
+      commitFetchedTranscript(key, messages, historyComplete ? 'full' : 'tail', meta.updated, false);
       observeModels(observationsFor(ref.instanceId, ref.sessionId, directory ?? meta.directory, messages));
-      // Legacy instances have no cursor: their own paged read is complete by construction (or by
-      // their documented ceiling, which this client cannot see). Do not claim either way for a
-      // read that did not come from the Hearth walk.
-      const historyComplete = history.supported ? history.complete : true;
       setTranscripts((prev) => {
         const current = prev[key];
         if (!current) return prev;
@@ -588,20 +595,6 @@ export function useTranscriptStore({
       });
     }, afterCurrent);
   });
-
-  /**
-   * One failed full read, recorded for the breaker, and the halt it may have caused published so the
-   * column can say why it is no longer repairing itself.
-   */
-  const recordFullReadFailure = React.useCallback((ref: SessionRef, reason: FullReadFailure) => {
-    repairBudget.current.failed(ref, reason);
-    const halt = repairBudget.current.halt(ref);
-    setRepairHalts((prev) => {
-      const key = sessionKey(ref);
-      if (!halt || (prev[key] && prev[key].failures >= halt.failures)) return prev;
-      return { ...prev, [key]: halt };
-    });
-  }, [setRepairHalts]);
 
   /** Refetch one transcript in full; authoritative for removals, compaction and terminal events. */
   const refreshMessages = useStableCallback(async (ref: SessionRef, afterCurrent: boolean = false) => {

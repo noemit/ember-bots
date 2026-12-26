@@ -66,12 +66,13 @@ test('mobile separates not answering, running empty, wrong service and invalid a
 test('onboarding discovers installed models but requires a human default choice', async ({ page }) => {
   await page.goto('/?fixture=onboarding&noProviders&noDock');
   const wizard = page.getByTestId('onboarding');
-  await wizard.getByRole('button', { name: /4\. Choose an AI/ }).click();
+  await wizard.getByRole('button', { name: /Choose an AI/ }).click();
   await wizard.getByText('Local models · Ollama', { exact: true }).click();
   const ollama = wizard.getByRole('region', { name: 'Ollama setup' });
   await ollama.getByRole('button', { name: 'Test / Refresh', exact: true }).click();
-  await wizard.getByRole('region', { name: 'Default model for new chats' }).getByRole('button', { name: 'Keep current default' }).click();
   const choice = wizard.locator('select[id=onboarding-default-model]');
+  await expect(choice).toBeFocused();
+  await expect(wizard.getByRole('region', { name: 'Default model for new chats' })).toHaveCount(0);
   await expect(choice).toHaveValue('');
   await expect(page.getByTestId('onboarding-next')).toBeDisabled();
   const option = choice.locator('option').filter({ hasText: 'llama3.2:3b' });

@@ -25,7 +25,6 @@ export default function ModelScorecard({ model, instanceId, directory }: {
   const facts = [
     ['Median call duration', `${number(stats.duration === undefined ? undefined : stats.duration / 1000, 's')} · ${stats.durationSamples} samples`],
     ['Effective output rate', `${number(stats.rate, ' tok/s')} · ${stats.rateSamples} samples`],
-    ['Median reported cost', `${stats.cost === undefined ? 'Unknown' : `$${stats.cost.toFixed(4)}`} · ${stats.costSamples} samples`],
     ['Prompt cache use', `${number(stats.cache === undefined ? undefined : stats.cache * 100, '%')} · ${stats.cacheSamples} samples`],
     ['Reported errors', `${stats.errors} · ${stats.cancelled} cancelled separately`],
   ];

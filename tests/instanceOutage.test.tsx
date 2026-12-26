@@ -155,7 +155,7 @@ describe('the rail during an outage', () => {
     // real reason rather than pretending everything is fine.
     const empty = textOf(render([host], [], { dismissed: ['pi:keep'] }));
     expect(empty).toMatch(/none of your 1 Kiln connection is answering/i);
-    expect(empty).toMatch(/reprobe/i);
+    expect(empty).toMatch(/refresh connections/i);
   });
 
   test('an empty rail names the case instead of asserting absence', () => {
@@ -163,7 +163,7 @@ describe('the rail during an outage', () => {
     expect(silent).toMatch(/none of your 1 Kiln connection is answering/i);
     // The way back is named by its label, not by where it sits: every outage row can be dismissed,
     // so this list can be empty with no Retry button anywhere above it.
-    expect(silent).toMatch(/reprobe instances in the instances menu/i);
+    expect(silent).toMatch(/refresh connections.*computers/i);
 
     const noEndpoints = textOf(render([], []));
     expect(noEndpoints).toMatch(/No Kiln connections yet/i);
@@ -172,7 +172,7 @@ describe('the rail during an outage', () => {
     const connectedEmpty = textOf(
       render([{ ...host, status: 'ready', attachable: true }], [])
     );
-    expect(connectedEmpty).toMatch(/no sessions yet/i);
+    expect(connectedEmpty).toMatch(/new bot.*start.*chat/i);
     expect(connectedEmpty).not.toMatch(/not answering/i);
   });
 });

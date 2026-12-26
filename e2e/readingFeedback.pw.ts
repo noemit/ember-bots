@@ -29,11 +29,33 @@ test('one scoped receipt, keyboard parity, latest-only undo and background witho
   await expect(column.locator('[data-read-toast]')).toHaveCount(0, { timeout: 5500 });
 });
 
+test('acknowledging a long reply keeps the passage in place even when the unread bar closes', async ({ page }) => {
+  await page.goto('/?fixture=long-messages');
+  const column = page.locator('main[data-session-key="pi:hearth::10"]');
+  const history = column.getByLabel('Conversation history', { exact: true });
+  for (const id of ['e2', 'e4']) {
+    await column.getByRole('button', { name: /New unread messages/ }).click();
+    const reply = column.locator(`[data-message-id="${id}"]`);
+    await history.hover();
+    await page.mouse.wheel(0, 310);
+    const top = () => reply.evaluate(el => el.getBoundingClientRect().top);
+    await expect.poll(top).toBeLessThan(0);
+    const before = await top();
+    const box = (await history.boundingBox())!;
+    await page.mouse.click(box.x + 240, box.y + 255);
+    await expect(reply).toHaveAttribute('data-read-highlighted', 'true');
+    await expect(column.locator('[data-unread-navigation]')).toHaveCount(id === 'e2' ? 1 : 0);
+    expect(Math.abs(await top() - before)).toBeLessThan(1);
+  }
+});
+
 test('last human message pill follows viewport geometry and navigation stays passive', async ({ page }) => {
   await page.goto('/?fixture=long-messages');
   const column = page.locator('main[data-session-key="pi:hearth::10"]');
   const history = column.getByLabel('Conversation history', { exact: true });
   const pill = column.getByRole('button', { name: '↑ Jump to your last message', exact: true });
+  await history.hover();
+  await page.mouse.wheel(0, -100);
   await expect(pill).toBeVisible({ timeout: 20000 });
   const before = await page.evaluate(() => window.ember.getSettings().then(s => s.readMarks));
   const [pillBox, historyBox] = await Promise.all([pill.boundingBox(), history.boundingBox()]);
@@ -45,7 +67,9 @@ test('last human message pill follows viewport geometry and navigation stays pas
   await history.evaluate(el => { el.scrollTop = 0; });
   await expect(pill).toHaveCount(0);
   await column.getByRole('button', { name: /New unread messages/ }).click();
-  await history.evaluate(el => { el.scrollTop += 150; });
+  await column.getByRole('button', { name: 'Next unread reply' }).click();
+  await history.hover();
+  await page.mouse.wheel(0, 150);
   await expect(pill).toBeVisible({ timeout: 20000 });
   expect(await page.evaluate(() => window.ember.getSettings().then(s => s.readMarks))).toEqual(before);
 });
@@ -57,6 +81,9 @@ test('virtualized history can jump to an unmounted latest user', async ({ page }
   await expect(log.getByText('Synthetic message 9999', { exact: true })).toBeVisible({ timeout: 30000 });
   // Extend only the final assistant reply so the previous human row is out of the virtual window.
   await page.evaluate(() => window.emberFixture!.appendMessage(Array.from({ length: 180 }, () => `Long answer paragraph.\n\n`).join('')));
+  await expect(log.getByText(/Long answer paragraph/).first()).toBeVisible();
+  await column.getByLabel('Conversation history', { exact: true }).hover();
+  await page.mouse.wheel(0, -100);
   const pill = column.getByRole('button', { name: '↑ Jump to your last message', exact: true });
   await expect(pill).toBeVisible({ timeout: 20000 });
   expect(await log.locator('[data-index]').count()).toBeLessThan(100);
@@ -130,24 +157,18 @@ test('an untouched receipt leaves after about a second and still offers Undo', a
 });
 
 for (const scene of [{ name: 'light', theme: 'stone', width: 1600 }, { name: 'dark', theme: 'graphite', width: 1600 }, { name: 'mobile', theme: 'stone', width: 390 }]) {
-  test('waiting status follows message inset at readable size: ' + scene.name, async ({ page }) => {
+  test('background status fits the column at readable size: ' + scene.name, async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
     await page.addInitScript(theme => localStorage.setItem('ember-pi-read-state', JSON.stringify({ theme })), scene.theme);
     await page.goto('/');
     await page.locator('aside').getByRole('button', { name: /Crew: auth refactor/ }).click();
-    await page.setViewportSize({ width: scene.width, height: 900 });
+    if (scene.width < 1600) await page.setViewportSize({ width: scene.width, height: 900 });
     const column = page.locator('main[data-session-key="pi:hearth::16"]');
-    const status = column.locator('[data-session-status]');
-    await expect(status).toHaveText('Tackling 2 tasks.');
+    const status = column.locator('[data-bot-anchor] [role="status"]');
+    await expect(status).toHaveText(/working in the background.*available/i);
     expect(await status.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
-    const inset = await column.evaluate(el => {
-      const status = el.querySelector('[data-session-status]')!;
-      const message = el.querySelector('[data-message-id="e93"]')!;
-      return {
-        status: status.getBoundingClientRect().left + parseFloat(getComputedStyle(status).paddingLeft),
-        message: message.getBoundingClientRect().left + parseFloat(getComputedStyle(message).paddingLeft),
-      };
-    });
-    expect(Math.abs(inset.status - inset.message)).toBeLessThan(1);
+    await expect(status).toBeInViewport({ ratio: 1 });
+    await expect(column.locator('[data-session-status]')).toHaveCount(0);
     await page.screenshot({ path: '/tmp/ember-reading-status-' + scene.name + '.png' });
   });
 }

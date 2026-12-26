@@ -1,5 +1,25 @@
 import { expect, test } from '@playwright/test';
 
+test('the schedule example opens a separate editable draft without sending or replacing a new bot draft', async ({ page }) => {
+  await page.goto('/?fixture=empty-schedule');
+  const draft = page.getByRole('textbox', { name: 'Message your bot' });
+  const newBot = page.getByRole('button', { name: 'New bot', exact: true }).first();
+  const example = async () => {
+    await page.getByRole('button', { name: /^Scheduled/ }).click();
+    await page.getByRole('button', { name: /Try an editable example/ }).click();
+  };
+  await newBot.click();
+  await draft.fill('A separate unsent idea');
+  await example();
+  await expect(draft).toHaveValue(/Every Monday at 9 am/);
+  await draft.fill('Every Thursday at noon, review pending changes.');
+  await newBot.click();
+  await expect(draft).toHaveValue('A separate unsent idea');
+  await example();
+  await expect(draft).toHaveValue(/Every Thursday/);
+  await expect(page.locator('main[data-session-key]')).toHaveCount(0);
+});
+
 for (const fixture of ['', '?fixture=scheduled-archived']) {
   test(`scheduled unread survives navigation and reload, then clears on acknowledgement ${fixture}`, async ({ page }) => {
     await page.goto(`/${fixture}`);

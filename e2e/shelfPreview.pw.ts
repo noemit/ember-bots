@@ -48,8 +48,12 @@ test('two-line previews keep full read-only text and metadata below without list
   expect(await row.evaluate(el => Number.parseFloat(getComputedStyle(el).borderBottomWidth))).toBe(1);
   const model = row.getByText(/faux-hearth/).first();
   await expect(model).toBeVisible();
-  const textBounds = (await preview.boundingBox())!;
-  expect((await model.boundingBox())!.y).toBeGreaterThanOrEqual(textBounds.y + textBounds.height - 1);
+  // The shelf moves as the second item lands. Compare both positions in the same frame.
+  await expect.poll(() => row.evaluate(el => {
+    const text = el.querySelector('[data-tray-preview]')!.getBoundingClientRect();
+    const metadata = el.querySelector('[data-tray-meta]')!.getBoundingClientRect();
+    return metadata.top - text.bottom;
+  })).toBeGreaterThanOrEqual(-1);
   await row.hover();
   await screenshot(page, info, 'desktop-shelf-actions');
   await read.click();
@@ -72,7 +76,7 @@ test('full tab bar and keyboard toggles preserve inactive selection semantics', 
   await expect(shelf.getByRole('tab')).toHaveCount(3);
   const queue = shelf.getByRole('tab', { name: /^Queue/ });
   const notes = shelf.getByRole('tab', { name: /^For later/ });
-  const threads = shelf.getByRole('tab', { name: /^Tasks/ });
+  const threads = shelf.getByRole('tab', { name: /^Helpers/ });
   await queue.click();
   await expect(queue).toHaveAttribute('aria-expanded', 'true');
   await queue.press('ArrowRight');
@@ -86,7 +90,7 @@ test('full tab bar and keyboard toggles preserve inactive selection semantics', 
   await expect(threads).toBeFocused();
   await threads.press('Enter');
   await expect(threads).toHaveAttribute('aria-selected', 'true');
-  await expect(shelf.getByRole('tabpanel', { name: 'Tasks' })).toBeVisible();
+  await expect(shelf.getByRole('tabpanel', { name: 'Helpers' })).toBeVisible();
   await threads.press('Space');
   await expect(threads).toHaveAttribute('aria-expanded', 'false');
   await expect(shelf.getByRole('tabpanel')).toHaveCount(0);
@@ -104,7 +108,7 @@ test('full tab bar and keyboard toggles preserve inactive selection semantics', 
   await notes.click();
   await expect(notes).toHaveAttribute('aria-expanded', 'true');
   await threads.click();
-  await expect(shelf.locator('[data-crew-brick] .blob')).toHaveCount(0);
+  await expect(shelf.locator('[data-crew-brick] .blob[data-mood="busy"]')).toHaveCount(1);
   await expect(shelf.getByRole('button', { name: 'Migrate schema', exact: true })).toBeVisible();
   await page.evaluate(() => {
     const original = window.ember.piRequest!.bind(window.ember);
@@ -275,11 +279,11 @@ test('held steers remain withdrawable but cannot be edited, sent again, parked o
   await expect(worker.getByRole('tab', { name: /^Queue/ })).toHaveCount(0);
 });
 
-test('the Tasks tab reads legacy running over total, with the long form spoken', async ({ page }) => {
+test('the Helpers tab reads legacy running over total, with the long form spoken', async ({ page }) => {
   const column = await openChat(page, true);
-  const threads = column.getByRole('group', { name: 'Composer trays', exact: true }).getByRole('tab', { name: /^Tasks/ });
+  const threads = column.getByRole('group', { name: 'Composer trays', exact: true }).getByRole('tab', { name: /^Helpers/ });
   // Two numbers, not a phrase: the count of running threads over every thread in the crew.
   await expect(threads.locator('span.tabular-nums').first()).toHaveText(/^\d+ \/ \d+$/);
   // The full sentence stays available to a tooltip and a screen reader.
-  await expect(threads.getByText(/\d+ of \d+ tasks running/)).toHaveCount(1);
+  await expect(threads.getByText(/\d+ of \d+ helpers? running/)).toHaveCount(1);
 });

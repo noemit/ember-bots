@@ -74,6 +74,9 @@ export const connectionMessage = (host: string, outcome: PiConnectionOutcome, au
 
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
+// Older Kilns ignore the projection and still return a normal conversation list.
+export const CONVERSATION_PROBE = '/conversations?limit=1&probe=1';
+
 /** A 200 page is not proof of Kiln: verify its health identity AND an authenticated route. */
 export const testPiEndpoint = async (
   endpoint: PiConnectionDraft,
@@ -111,7 +114,7 @@ export const testPiEndpoint = async (
       try { return { body: await readConnectionJson(response, 1024 * 1024, Math.max(1, deadline - Date.now())) }; }
       catch (error) { return { outcome: connectionFailure(error) === 'timeout' ? 'timeout' : 'wrong-service' }; }
     };
-    const [health, ready] = await Promise.all([read('/health'), read('/conversations?limit=1')]);
+    const [health, ready] = await Promise.all([read('/health'), read(CONVERSATION_PROBE)]);
     if (health.outcome) return result(health.outcome, health.authLayer);
     if (!isRecord(health.body) || health.body.ok !== true || !['hearth', 'kiln'].includes(String(health.body.service))) return result('wrong-service');
     if (ready.outcome) return result(ready.outcome, ready.authLayer);

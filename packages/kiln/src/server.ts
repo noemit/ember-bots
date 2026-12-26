@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { sessionShares } from "./sessionShares";
 import type { Credential } from "@earendil-works/pi-ai";
 import { attachCurrentContextTracking } from "./currentContext";
 import { createLoginSupervisor, type LoginProvider } from "./login";
@@ -45,6 +46,7 @@ export {
 export const startHearthServer = (deps: ServerDeps): HearthServer => {
   const { config, token, harness, models, store, localRuntimes } = deps;
   const context = serverContext;
+  const shares = sessionShares(harness, context);
   const contextTracking = attachCurrentContextTracking(harness, context);
   const queueConfigTracking = attachQueueConfigTracking(harness, context);
   const scan = deps.processes?.scan ?? scanLeftovers;
@@ -169,6 +171,7 @@ export const startHearthServer = (deps: ServerDeps): HearthServer => {
       if (!authorized(request, token)) return json({ error: "unauthorized" }, 401);
 
       const ctx: RouteContext = { request, url, path, runtime };
+      if (path.startsWith("/session-shares/")) return shares.handle(request, path);
 
       const admin = await handleAdminRoutes(ctx);
       if (admin !== null) return admin;
@@ -199,6 +202,7 @@ export const startHearthServer = (deps: ServerDeps): HearthServer => {
     port: server.port ?? config.port,
     url: `http://127.0.0.1:${server.port ?? config.port}`,
     close: async () => {
+      shares.close();
       await contextTracking.close();
       await queueConfigTracking.close();
       server.stop(true);
