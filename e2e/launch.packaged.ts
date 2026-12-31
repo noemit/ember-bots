@@ -110,7 +110,7 @@ test('the packaged app starts its bundled Kiln in a fresh profile', async () => 
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1600, height: 1000 });
     await expect(window.getByTestId('onboarding')).toBeVisible();
-    await expect(window.getByRole('heading', { name: 'Welcome to Ember Bots' })).toBeVisible();
+    await expect(window.getByRole('heading', { name: 'Welcome to Ember' })).toBeVisible();
     await expect.poll(() => window.evaluate(async () => (await window.ember.getSettings()).localHarnessState?.kind), { timeout: 30000 }).toBe('started');
     pid = JSON.parse(await readFile(join(profile, 'ember-harness.lock'), 'utf8')).pid;
     const endpoint = await window.evaluate(async () => (await window.ember.getSettings()).piEndpoints.find(e => e.id === 'pi:local')!);
@@ -122,7 +122,7 @@ test('the packaged app starts its bundled Kiln in a fresh profile', async () => 
     await expect(wizard.getByRole('radio', { name: /Work in a container on this computer\./ })).toBeChecked();
     const localRadio = wizard.getByRole('radio', { name: /Work directly on this computer\./ });
     await expect(localRadio).toBeVisible();
-    await expect(wizard.getByRole('radio', { name: /Connect to Ember Bots on another computer\./ })).toBeVisible();
+    await expect(wizard.getByRole('radio', { name: /Connect to Ember on another computer\./ })).toBeVisible();
     await localRadio.check();
     await next.click();
     const modelStep = wizard.getByRole('button', { name: /Choose a default model/ });

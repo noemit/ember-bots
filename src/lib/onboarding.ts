@@ -29,15 +29,15 @@ export type OnboardingStep = {
 };
 
 export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
-  { id: 'welcome', title: 'Welcome to Ember Bots', summary: 'Say hello to your bots' },
+  { id: 'welcome', title: 'Welcome to Ember', summary: 'Say hello to your bots' },
   { id: 'instances', title: 'What is an instance?', summary: 'Where your bots run' },
-  { id: 'setup', title: 'Setup choice', summary: 'How you’ll set up Ember Bots' },
-  { id: 'connection', title: 'Connect to Ember Bots', summary: 'Use a computer or container where your bots run', blocking: true },
+  { id: 'setup', title: 'Setup choice', summary: 'How you’ll set up Ember' },
+  { id: 'connection', title: 'Connect to Ember', summary: 'Use a computer or container where your bots run', blocking: true },
   { id: 'hosts', title: 'Your computers', summary: 'Name your sandbox and local setup' },
   { id: 'providers', title: 'Choose an AI provider', summary: 'Sign in or add an API key' },
   { id: 'model', title: 'Choose a default model', summary: 'Pick the model new bots start with' },
   { id: 'first-agent', title: 'Pick a workspace', summary: 'Choose a folder for your bots' },
-  { id: 'updates', title: 'Update checks', summary: 'Choose whether Ember Bots checks for updates' },
+  { id: 'updates', title: 'Update checks', summary: 'Choose whether Ember checks for updates' },
   { id: 'privacy', title: 'Yours to use', summary: 'Privacy, people and support' },
 ];
 

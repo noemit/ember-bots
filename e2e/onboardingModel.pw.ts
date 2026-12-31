@@ -10,7 +10,7 @@ test('onboarding requires and saves an explicit default before opening the first
   await firstBot.click();
   await expect(firstBot).toHaveAttribute('data-color-index', '11');
   await page.getByTestId('onboarding-next').click();
-  await expect(wizard.getByRole('heading', { name: 'How do you want to set up Ember Bots?' })).toBeVisible();
+  await expect(wizard.getByRole('heading', { name: 'How do you want to set up Ember?' })).toBeVisible();
   const roles = wizard.getByRole('radio');
   await expect(roles).toHaveCount(3);
   await expect(roles.first()).toBeChecked();
@@ -84,7 +84,7 @@ test('connect a provider first: top 5 popular + More, then Next to choose a defa
   await expect(wizard.getByTestId('welcome-bots')).toBeVisible();
   await page.getByTestId('onboarding-next').click();
   await expect(wizard.getByRole('list', { name: 'Setup steps' })).toHaveCount(0);
-  await expect(wizard.getByRole('heading', { name: 'How do you want to set up Ember Bots?' })).toBeVisible();
+  await expect(wizard.getByRole('heading', { name: 'How do you want to set up Ember?' })).toBeVisible();
   await expect(wizard.getByRole('radio').first()).toBeChecked();
   await expect(wizard.getByTestId('setup-role-explanation')).toContainText('Recommended for new users');
   await wizard.getByRole('radio', { name: /Work directly on this computer/ }).check();
@@ -125,7 +125,7 @@ test('container setup is the recommended default and flows through naming comput
   const wizard = page.getByTestId('onboarding');
   const next = wizard.getByTestId('onboarding-next');
   await next.click();
-  await expect(wizard.getByRole('heading', { name: 'How do you want to set up Ember Bots?' })).toBeVisible();
+  await expect(wizard.getByRole('heading', { name: 'How do you want to set up Ember?' })).toBeVisible();
   await expect(wizard.getByRole('radio', { name: /Work in a container on this computer/ })).toBeChecked();
   await expect(wizard).toContainText('Safe');
   await expect(wizard).toContainText('Some Risk');

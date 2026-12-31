@@ -57,7 +57,8 @@ describe('OnboardingWizard decorative backdrop', () => {
     expect(html).toContain('blob-crystal');
     expect(html).toContain('blob-lava');
     expect(html).toContain('blob-mosaic');
-    expect(html).toContain('Welcome to Ember Bots');
+    expect(html).toContain('Welcome to Ember');
+    expect(html).toContain('data-testid="onboarding-preflight"');
     expect(html).not.toContain('What are Kilns?');
   });
 });

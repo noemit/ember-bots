@@ -8,7 +8,7 @@ test('connect to a host from a small screen without copying its provider setup',
   await next.click();
   await wizard.getByRole('radio', { name: /Work directly on this computer/ }).check();
   await wizard.getByRole('radio', { name: /Work directly on this computer/ }).press('ArrowDown');
-  await expect(wizard.getByRole('radio', { name: /Connect to Ember Bots on another computer/ })).toBeChecked();
+  await expect(wizard.getByRole('radio', { name: /Connect to Ember on another computer/ })).toBeChecked();
   await expect(wizard.getByRole('button', { name: /Choose an AI provider|Choose a default model|Pick a workspace/ })).toHaveCount(0);
   await next.click();
   await expect(wizard).toContainText(/other computer.*Settings.*Share this Kiln/s);
@@ -62,7 +62,7 @@ test('a remote-only client can finish with an empty host; model choice belongs t
   const wizard = page.getByTestId('onboarding');
   const next = wizard.getByTestId('onboarding-next');
   await next.click();
-  await wizard.getByRole('radio', { name: /Connect to Ember Bots on another computer/ }).check();
+  await wizard.getByRole('radio', { name: /Connect to Ember on another computer/ }).check();
   await next.click();
   await wizard.getByRole('button', { name: 'Use Studio' }).click();
   await next.click();

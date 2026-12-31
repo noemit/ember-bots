@@ -404,7 +404,7 @@ export default function ContainerEndpointSetup({
           </div>
         ) : !hasProbeApi && !probe ? (
           <p className="text-sm text-muted-foreground">
-            Open Ember Bots on the desktop to start a container on this computer.
+            Open Ember on the desktop to start a container on this computer.
           </p>
         ) : canAutoStart ? (
           <div className="flex w-full flex-col items-start gap-4">
@@ -505,7 +505,7 @@ export default function ContainerEndpointSetup({
           <div className="flex w-full flex-col gap-3 rounded-lg border border-border/80 bg-muted/20 p-4 text-sm">
             <p className="text-foreground">
               {selectedEntry?.installed
-                ? `${selectedEntry.label} needs to be running before Ember Bots can start your container.`
+                ? `${selectedEntry.label} needs to be running before Ember can start your container.`
                 : 'A container runtime isn’t installed on this computer yet.'}
             </p>
             <div className="flex flex-wrap items-center gap-2">

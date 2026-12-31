@@ -221,7 +221,7 @@ describe('ContainerManager lifecycle, security & credential seeding', () => {
     expect(fs.statSync(expectedDefaultWorkspace).isDirectory()).toBe(true);
     expect(created.seededCredentials).toEqual(['AI provider logins', 'GitHub CLI login']);
     expect(created.message).toMatch(
-      /Ember Bots found \d+ AI providers? and your GitHub CLI login, and copied them to your container to help you get set up faster\./
+      /Ember found \d+ AI providers? and your GitHub CLI login, and copied them to your container to help you get set up faster\./
     );
 
     // Verify stdin seed container carried hearth.token, auth.json, custom-providers.json, and quoted gh-hosts.yml.
@@ -673,21 +673,21 @@ describe('ContainerManager lifecycle, security & credential seeding', () => {
   test('formatCopiedCredentialsNote writes a natural sentence with provider counts', () => {
     expect(formatCopiedCredentialsNote([])).toBe('');
     expect(formatCopiedCredentialsNote(['AI provider logins'], 1)).toBe(
-      'Ember Bots found 1 AI provider and copied it to your container to help you get set up faster.'
+      'Ember found 1 AI provider and copied it to your container to help you get set up faster.'
     );
     expect(formatCopiedCredentialsNote(['AI provider logins'], 5)).toBe(
-      'Ember Bots found 5 AI providers and copied them to your container to help you get set up faster.'
+      'Ember found 5 AI providers and copied them to your container to help you get set up faster.'
     );
     expect(formatCopiedCredentialsNote(['AI provider logins', 'Git name & email'], 5)).toBe(
-      'Ember Bots found 5 AI providers and your Git name & email, and copied them to your container to help you get set up faster.'
+      'Ember found 5 AI providers and your Git name & email, and copied them to your container to help you get set up faster.'
     );
     expect(
       formatCopiedCredentialsNote(['AI provider logins', 'Git name & email', 'GitHub CLI login'], 3)
     ).toBe(
-      'Ember Bots found 3 AI providers, your Git name & email, and your GitHub CLI login, and copied them to your container to help you get set up faster.'
+      'Ember found 3 AI providers, your Git name & email, and your GitHub CLI login, and copied them to your container to help you get set up faster.'
     );
     expect(formatCopiedCredentialsNote(['Git name & email'])).toBe(
-      'Ember Bots copied your Git name & email to your container to help you get set up faster.'
+      'Ember copied your Git name & email to your container to help you get set up faster.'
     );
   });
 

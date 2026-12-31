@@ -1,4 +1,4 @@
-# Ember Bots
+# Ember
 
 **A bot workspace designed for high performing humans. Built on pi-durable to help you think, steer and stay organized.**
 

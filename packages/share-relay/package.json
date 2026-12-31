@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Zero-knowledge E2EE WebSocket relay for Ember Bots remote session sharing on Cloudflare Workers + Durable Objects",
+  "description": "Zero-knowledge E2EE WebSocket relay for Ember remote session sharing on Cloudflare Workers + Durable Objects",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

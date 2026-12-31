@@ -274,7 +274,7 @@ export const formatCopiedCredentialsNote = (items: string[], providerCount = 0):
         : 'your AI provider logins';
     if (extras.length === 0) {
       const pronoun = providerCount === 1 ? 'it' : 'them';
-      return `Ember Bots found ${providerPhrase} and copied ${pronoun} to your container to help you get set up faster.`;
+      return `Ember found ${providerPhrase} and copied ${pronoun} to your container to help you get set up faster.`;
     }
     const extraPhrases = extras.map((item) => `your ${item}`);
     const allItems = [providerPhrase, ...extraPhrases];
@@ -282,7 +282,7 @@ export const formatCopiedCredentialsNote = (items: string[], providerCount = 0):
       allItems.length === 2
         ? `${allItems[0]} and ${allItems[1]}`
         : `${allItems.slice(0, -1).join(', ')}, and ${allItems[allItems.length - 1]}`;
-    return `Ember Bots found ${list}, and copied them to your container to help you get set up faster.`;
+    return `Ember found ${list}, and copied them to your container to help you get set up faster.`;
   }
 
   const list =
@@ -291,7 +291,7 @@ export const formatCopiedCredentialsNote = (items: string[], providerCount = 0):
       : extras.length === 2
         ? `${extras[0]} and ${extras[1]}`
         : `${extras.slice(0, -1).join(', ')}, and ${extras[extras.length - 1]}`;
-  return `Ember Bots copied your ${list} to your container to help you get set up faster.`;
+  return `Ember copied your ${list} to your container to help you get set up faster.`;
 };
 
 const parseGitConfigValue = (rawValue: string): string => {

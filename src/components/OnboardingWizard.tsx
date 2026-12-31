@@ -33,7 +33,7 @@ import {
   type OnboardingStepId,
 } from '@/lib/onboarding';
 import { DEFAULT_MODEL, modelRefKey } from '../types';
-import type { BlobStyle, EmberSettings, EmberSettingsPatch, InstanceDefaults, Instance, PiEndpoint } from '../types';
+import type { BlobStyle, ContainerProbeResult, EmberSettings, EmberSettingsPatch, InstanceDefaults, Instance, PiEndpoint } from '../types';
 
 const LazyModelPicker = React.lazy(() => import('./ModelPicker'));
 
@@ -370,10 +370,10 @@ export default function OnboardingWizard({
         className="fixed inset-0 z-50 isolate overflow-hidden bg-background text-base outline-none"
       >
         <DialogPrimitive.Title id="onboarding-title" className="sr-only">
-          Setting up Ember Bots
+          Setting up Ember
         </DialogPrimitive.Title>
         <DialogPrimitive.Description asChild>
-          <span className="sr-only">Set up Ember Bots here or connect to your bots on another computer or container.</span>
+          <span className="sr-only">Set up Ember here or connect to your bots on another computer or container.</span>
         </DialogPrimitive.Description>
         <div data-testid="onboarding-surface" className="flex h-full w-full flex-col">
           {step.id !== 'welcome' ? (
@@ -431,7 +431,11 @@ export default function OnboardingWizard({
             <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background/50">
               <div key={step.id} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-7">
                 {step.id === 'welcome' ? (
-                  <Welcome />
+                  <Welcome
+                    canContainer={canContainer}
+                    localReady={initialState.localReady}
+                    onChooseManually={() => setActive('setup')}
+                  />
                 ) : null}
 
                 {step.id === 'instances' ? (
@@ -525,7 +529,7 @@ export default function OnboardingWizard({
                     <div className="mb-6 flex max-w-xl flex-col items-start gap-3 text-muted-foreground" data-testid="onboarding-providers-disconnected">
                       <h3 className="text-base font-semibold text-foreground">Connect a Kiln first</h3>
                       <p className="leading-relaxed">
-                        Kiln isn’t connected yet, so Ember Bots can’t list providers or models here. Retry the included Kiln on this computer or connect another host in Where to run Kiln.
+                        Kiln isn’t connected yet, so Ember can’t list providers or models here. Retry the included Kiln on this computer or connect another host in Where to run Kiln.
                       </p>
                       <Button variant="secondary" onClick={() => setActive('connection')}>Where to run Kiln</Button>
                     </div>
@@ -569,7 +573,7 @@ export default function OnboardingWizard({
                     <div className="mb-6 flex max-w-xl flex-col items-start gap-3 text-muted-foreground" data-testid="onboarding-model-disconnected">
                       <h3 className="text-base font-semibold text-foreground">Connect a Kiln first</h3>
                       <p className="leading-relaxed">
-                        Kiln isn’t connected yet, so Ember Bots can’t list models here. Retry the included Kiln on this computer or connect another host in Where to run Kiln.
+                        Kiln isn’t connected yet, so Ember can’t list models here. Retry the included Kiln on this computer or connect another host in Where to run Kiln.
                       </p>
                       <Button variant="secondary" onClick={() => setActive('connection')}>Where to run Kiln</Button>
                     </div>
@@ -701,7 +705,7 @@ export default function OnboardingWizard({
                   </Button>
                 ) : null}
                 <div className="flex-1" />
-                {saveFailed && choosingFolder ? <span className="max-sm:order-first max-sm:w-full" role="alert">Ember Bots could not save this workspace. Try again or choose another folder.</span> : null}
+                {saveFailed && choosingFolder ? <span className="max-sm:order-first max-sm:w-full" role="alert">Ember could not save this workspace. Try again or choose another folder.</span> : null}
                 {remote && !connected && (step.id === 'updates' || last) ? (
                   <Button variant="secondary" onClick={() => setActive('connection')}>Check connection</Button>
                 ) : null}
@@ -732,7 +736,15 @@ export default function OnboardingWizard({
                   </Button>
                 ) : null}
                 <Button className="max-w-full" disabled={!canAdvance} onClick={next} data-testid="onboarding-next">
-                  <span className="truncate">{last ? 'Finish' : choosingFolder && folder ? `Use ${directoryName(folder)}` : 'Next'}</span>
+                  <span className="truncate">
+                    {last
+                      ? 'Finish'
+                      : step.id === 'welcome'
+                        ? 'Continue with recommended setup'
+                        : choosingFolder && folder
+                          ? `Use ${directoryName(folder)}`
+                          : 'Next'}
+                  </span>
                   <ArrowRight />
                 </Button>
               </div>
@@ -759,11 +771,46 @@ const WELCOME_BOTS: ReadonlyArray<{
   { id: 'bot-5', style: 'buddy', seed: 'welcome-ember-5', size: 64, initialColorIndex: 22, floatDuration: 3.8 },
 ];
 
-function Welcome() {
+function Welcome({
+  canContainer,
+  localReady,
+  onChooseManually,
+}: {
+  canContainer: boolean;
+  localReady: boolean;
+  onChooseManually: () => void;
+}) {
   const reducedMotion = useReducedMotion();
   const [colors, setColors] = React.useState<Record<string, number>>(() =>
     Object.fromEntries(WELCOME_BOTS.map((bot) => [bot.id, bot.initialColorIndex]))
   );
+  const [probe, setProbe] = React.useState<ContainerProbeResult | null>(null);
+  const [probing, setProbing] = React.useState(
+    () => canContainer && typeof window !== 'undefined' && typeof window.ember?.probeContainerRuntimes === 'function'
+  );
+
+  React.useEffect(() => {
+    if (!canContainer || typeof window === 'undefined' || typeof window.ember?.probeContainerRuntimes !== 'function') {
+      setProbing(false);
+      return;
+    }
+    let live = true;
+    setProbing(true);
+    void window.ember
+      .probeContainerRuntimes()
+      .then((result) => {
+        if (live) setProbe(result);
+      })
+      .catch(() => {
+        // Leave probe null; card still renders clean fallback guidance.
+      })
+      .finally(() => {
+        if (live) setProbing(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [canContainer]);
 
   const cycleBotColor = (id: string) => {
     setColors((prev) => ({
@@ -772,10 +819,51 @@ function Welcome() {
     }));
   };
 
+  const primaryRuntime = React.useMemo(() => {
+    if (!probe) return null;
+    const preferredId = probe.readyRuntime ?? probe.startableRuntime ?? probe.recommendedRuntime;
+    return probe.runtimes.find((entry) => entry.runtime === preferredId) ?? probe.runtimes[0] ?? null;
+  }, [probe]);
+
+  const runtimeBadge = (() => {
+    if (!canContainer) {
+      return localReady
+        ? { label: 'Ready', tone: 'ok' as const, title: 'This computer', detail: 'Ember’s built-in engine is running locally and ready.' }
+        : { label: 'Checking', tone: 'muted' as const, title: 'This computer', detail: 'Connect to this computer or another machine on your network.' };
+    }
+    if (probing && !probe) {
+      return { label: 'Checking…', tone: 'muted' as const, title: 'Container sandbox', detail: 'Inspecting local container runtimes on this computer.' };
+    }
+    if (primaryRuntime?.running) {
+      return { label: 'Ready', tone: 'ok' as const, title: primaryRuntime.label, detail: 'Ready to create an isolated sandbox container for your bots.' };
+    }
+    if (primaryRuntime?.installed && primaryRuntime.canStart) {
+      return { label: 'Stopped', tone: 'warn' as const, title: primaryRuntime.label, detail: 'Installed — Ember can start it automatically in the next step.' };
+    }
+    if (primaryRuntime?.canInstall) {
+      return { label: 'One-click install', tone: 'accent' as const, title: primaryRuntime.label, detail: 'Ember can download the signed macOS installer for you.' };
+    }
+    return {
+      label: 'Optional',
+      tone: 'muted' as const,
+      title: primaryRuntime?.label ?? 'Container sandbox',
+      detail: 'Install a container runtime anytime, or run bots directly on this computer.',
+    };
+  })();
+
+  const badgeClass = (tone: 'ok' | 'warn' | 'accent' | 'muted') =>
+    cn(
+      'shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium',
+      tone === 'ok' && 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+      tone === 'warn' && 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+      tone === 'accent' && 'bg-highlight/15 text-highlight',
+      tone === 'muted' && 'bg-muted text-muted-foreground'
+    );
+
   return (
-    <div className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center gap-6 py-6 text-center">
-      <div className="flex flex-wrap items-end justify-center gap-3 sm:gap-5" data-testid="welcome-bots">
-        {WELCOME_BOTS.map((bot, position) => {
+    <div className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center gap-5 py-4 text-center">
+      <div className="flex flex-wrap items-end justify-center gap-2 sm:gap-3" data-testid="welcome-bots">
+        {WELCOME_BOTS.slice(0, 4).map((bot, position) => {
           const colorIndex = colors[bot.id] ?? bot.initialColorIndex;
           const identity = { ...seedIdentity(bot.seed), colorIndex };
           return (
@@ -786,34 +874,84 @@ function Welcome() {
               aria-label={`Change color of bot ${position + 1}`}
               data-color-index={colorIndex}
               title="Click to change color"
-              className="cursor-pointer rounded-full p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="cursor-pointer rounded-full p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <motion.span
                 className="inline-flex"
-                animate={reducedMotion ? undefined : { y: [-5, 3, -5] }}
+                animate={reducedMotion ? undefined : { y: [-4, 2, -4] }}
                 transition={
                   reducedMotion
                     ? undefined
                     : { y: { duration: bot.floatDuration, repeat: Infinity, ease: 'easeInOut', delay: position * 0.2 } }
                 }
-                whileHover={reducedMotion ? undefined : { scale: 1.08, y: -6 }}
+                whileHover={reducedMotion ? undefined : { scale: 1.08, y: -5 }}
                 whileTap={reducedMotion ? undefined : { scale: 0.92 }}
               >
-                <Blob style={bot.style} seed={bot.seed} identity={identity} size={bot.size} mood="thinking" />
+                <Blob style={bot.style} seed={bot.seed} identity={identity} size={Math.round(bot.size * 0.72)} mood="thinking" />
               </motion.span>
             </button>
           );
         })}
       </div>
-      <div className="flex flex-col gap-2">
-        <h3 className="text-2xl font-semibold">Welcome to Ember Bots</h3>
-        <p className="text-base leading-relaxed text-muted-foreground">
-          Say hello to your bots. They’re up for a chat, happy to show their work, and never forget a recurring task.
-        </p>
-        <p className="text-base leading-relaxed text-muted-foreground">
-          <strong className="font-bold text-highlight">New!</strong> Safely run your bots inside a container automatically.
+
+      <div className="flex flex-col items-center gap-1.5">
+        <span className={badgeClass('ok')}>Ready in under a minute</span>
+        <h3 className="text-2xl font-semibold">Welcome to Ember</h3>
+        <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+          {canContainer
+            ? 'Here’s what Ember found on this computer — we can set up a safe container automatically.'
+            : 'Say hello to your bots. They’re up for a chat, happy to show their work, and never forget a recurring task.'}
         </p>
       </div>
+
+      <div
+        data-testid="onboarding-preflight"
+        className="w-full divide-y divide-border/70 rounded-xl border border-border/80 bg-card/80 text-left text-xs shadow-xs"
+      >
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-0">
+            <p className="font-medium text-foreground">{runtimeBadge.title}</p>
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">{runtimeBadge.detail}</p>
+          </div>
+          <span className={badgeClass(runtimeBadge.tone)}>{runtimeBadge.label}</span>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-0">
+            <p className="font-medium text-foreground">Ollama (local models)</p>
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+              {probe?.availableCredentials.ollama
+                ? 'Running locally — Ember bridges it into your container automatically.'
+                : 'Optional — run Ollama anytime to use free local models.'}
+            </p>
+          </div>
+          <span className={badgeClass(probe?.availableCredentials.ollama ? 'ok' : 'muted')}>
+            {probing && !probe ? 'Checking…' : probe?.availableCredentials.ollama ? 'Detected' : 'Not running'}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-0">
+            <p className="font-medium text-foreground">AI provider logins &amp; keys</p>
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+              {probe?.availableCredentials.providers
+                ? 'Existing credentials found on this computer — ready to copy if you choose.'
+                : 'Sign in or add an API key from Anthropic, OpenAI, Gemini, and more.'}
+            </p>
+          </div>
+          <span className={badgeClass(probe?.availableCredentials.providers ? 'accent' : 'muted')}>
+            {probing && !probe ? 'Checking…' : probe?.availableCredentials.providers ? 'Found' : 'Set up next'}
+          </span>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={onChooseManually}
+        className="text-xs text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
+      >
+        Choose manually (this computer or SSH)
+      </button>
     </div>
   );
 }
@@ -985,7 +1123,7 @@ function SetupChoice({
     },
     {
       id: 'remote',
-      title: 'Connect to Ember Bots on another computer.',
+      title: 'Connect to Ember on another computer.',
       badge: { label: 'Advanced', tone: 'neutral' },
     },
   ];
@@ -1020,14 +1158,14 @@ function SetupChoice({
 
   return (
     <div className="flex flex-col gap-5 py-4">
-      <h3 className="text-2xl font-semibold">How do you want to set up Ember Bots?</h3>
+      <h3 className="text-2xl font-semibold">How do you want to set up Ember?</h3>
       <div
         className={cn(
           'grid grid-cols-1 gap-3',
           canContainer ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
         )}
         role="radiogroup"
-        aria-label="How do you want to set up Ember Bots?"
+        aria-label="How do you want to set up Ember?"
       >
         {roles.map((role) => {
           const active = setupRole === role.id;
@@ -1128,7 +1266,7 @@ function LocalRecovery({
     <div className="flex max-w-xl flex-col gap-4">
       <h3 className="text-2xl font-semibold">Local engine is not ready yet</h3>
       <p className="leading-relaxed text-muted-foreground">
-        {problem ?? 'Ember Bots’ local engine isn’t answering yet. Choose Retry below, or connect to another computer.'}
+        {problem ?? 'Ember’s local engine isn’t answering yet. Choose Retry below, or connect to another computer.'}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={onRetry} disabled={retrying}>
@@ -1170,7 +1308,7 @@ function ContainerAndLocalHosts({
       <div className="flex flex-col gap-1.5">
         <h3 className="text-2xl font-semibold">You now have two places to run bots</h3>
         <p className="text-base leading-relaxed text-muted-foreground">
-          Ember Bots is set up both inside your container sandbox and directly on this computer. You can switch between them anytime in the sidebar — customize their names below if you like.
+          Ember is set up both inside your container sandbox and directly on this computer. You can switch between them anytime in the sidebar — customize their names below if you like.
         </p>
       </div>
 
@@ -1421,9 +1559,9 @@ function RemoteConnection({
           {loaded ? `Connected to ${selected.label}` : `Connecting to ${selected.label}`}
         </h3>
         <p role="status" className="leading-relaxed text-muted-foreground">
-          {loaded ? 'Your bots, files and models stay there. Keep that computer or container running while you use Ember Bots here.'
+          {loaded ? 'Your bots, files and models stay there. Keep that computer or container running while you use Ember here.'
             : offline ? `${selected.label} isn’t answering. Check that Kiln is running, then retry or change the connection.`
-            : host ? `Ember Bots is loading your bots from ${selected.label}.` : `Ember Bots is checking the connection to ${selected.label}.`}
+            : host ? `Ember is loading your bots from ${selected.label}.` : `Ember is checking the connection to ${selected.label}.`}
         </p>
         <div className="flex flex-wrap gap-2">
           {!loaded ? <Button onClick={() => onRefresh(host?.id)}>Retry</Button> : null}
@@ -1434,7 +1572,7 @@ function RemoteConnection({
   }
   return (
     <div className="flex max-w-2xl flex-col gap-4">
-      <h3 className="text-2xl font-semibold">Connect to Ember Bots</h3>
+      <h3 className="text-2xl font-semibold">Connect to Ember</h3>
       <p className="leading-relaxed text-muted-foreground">
         Connect <strong>over SSH</strong> to find or install Kiln on another computer automatically, or enter a{' '}
         <strong>URL and token</strong> from <strong>Settings → Remote access → Share this Kiln</strong> (or a container).
@@ -1539,7 +1677,7 @@ function FirstAgent({ state, instances, projectUsageByInstance, instanceDefaults
       <div className="flex max-w-xl flex-col items-start gap-3 text-muted-foreground" data-testid="onboarding-first-bot-disconnected">
         <h3 className="text-base font-semibold text-foreground">Connect a Kiln first</h3>
         <p className="leading-relaxed">
-          Kiln isn’t connected yet, so Ember Bots can’t browse folders or start a bot here. Retry the included Kiln on this computer or connect another host in Where to run Kiln.
+          Kiln isn’t connected yet, so Ember can’t browse folders or start a bot here. Retry the included Kiln on this computer or connect another host in Where to run Kiln.
         </p>
         <Button variant="secondary" onClick={onGoToConnection}>Where to run Kiln</Button>
       </div>

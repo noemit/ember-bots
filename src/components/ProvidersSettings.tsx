@@ -1033,7 +1033,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, hasExter
                 <p className="mt-1 break-words text-xs text-muted-foreground">Kiln uses <code>{provider.envVar}</code>. To disconnect, unset it on the computer running this Kiln and restart Kiln.</p>
               ) : null}
               {removing === provider.id ? <div className="mt-3 space-y-2 rounded border p-3 text-xs" role="group" aria-label={(compactDiscovered ? 'Forget ' : 'Remove ') + displayName}>
-                <p>{compactDiscovered ? `Forget ${displayName} in Ember Bots${endpointId !== 'pi:local' ? ` on ${hostLabel}` : ''}?` : `Remove ${displayName}’s saved credential from Ember Bots${endpointId !== 'pi:local' ? ` on ${hostLabel}` : ''}?`} Chat history, other connections, and other apps such as OpenCode stay unchanged.</p>
+                <p>{compactDiscovered ? `Forget ${displayName} in Ember${endpointId !== 'pi:local' ? ` on ${hostLabel}` : ''}?` : `Remove ${displayName}’s saved credential from Ember${endpointId !== 'pi:local' ? ` on ${hostLabel}` : ''}?`} Chat history, other connections, and other apps such as OpenCode stay unchanged.</p>
                 {(instanceDefaults[endpointId]?.model?.providerID === provider.id || defaultModel?.startsWith(provider.id + ' / ')) ? <p className="text-warning">This provider supplies the default model. New chats may need another model or a new credential. Ember won’t choose a replacement.</p> : null}
                 {removeError?.providerId === provider.id ? <p role="alert" className="text-destructive">{removeError.message}</p> : null}
                 <div className="flex flex-wrap gap-2">
@@ -1148,7 +1148,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, hasExter
               className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-xs"
             >
               <p className="text-foreground">
-                Saved OpenCode credentials were found on {hostLabel}. Choose any you want to copy into Ember Bots — your OpenCode setup won’t change.
+                Saved OpenCode credentials were found on {hostLabel}. Choose any you want to copy into Ember — your OpenCode setup won’t change.
               </p>
               <div className="flex flex-col gap-1.5">
                 {openCodeCandidates.map((candidate) => (
@@ -1176,7 +1176,7 @@ function HostProvidersSettings({ inventory = false, onboarding = false, hasExter
               </div>
               {openCodeCandidates.some((candidate) => candidate.type === 'oauth') ? (
                 <p className="text-muted-foreground">
-                  OAuth sign-ins are unchecked by default. Signing in separately in Ember Bots avoids token refresh conflicts with OpenCode.
+                  OAuth sign-ins are unchecked by default. Signing in separately in Ember avoids token refresh conflicts with OpenCode.
                 </p>
               ) : null}
               {openCodeError ? <p role="alert" className="text-destructive">{openCodeError}</p> : null}

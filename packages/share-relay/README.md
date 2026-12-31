@@ -1,6 +1,6 @@
 # Ember Share Relay (`packages/share-relay`)
 
-Stateless, end-to-end encrypted WebSocket relay for Ember Bots remote session sharing on Cloudflare Workers + Durable Objects.
+Stateless, end-to-end encrypted WebSocket relay for Ember remote session sharing on Cloudflare Workers + Durable Objects.
 
 - **Zero secrets in git:** `wrangler.toml` contains only public bindings. Copy `wrangler.local.toml.example` to `wrangler.local.toml` (gitignored) to attach your custom domain (e.g. `share.getemberbots.com`).
 - **Zero-knowledge routing:** All guest prompts, transcripts, tool runs, and screenshots are encrypted end-to-end with AES-256-GCM using the `#k=` URL fragment key that never leaves the host or guest browser.

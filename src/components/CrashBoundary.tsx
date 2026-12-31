@@ -62,7 +62,7 @@ export class CrashBoundary extends React.Component<Props, State> {
       >
         <div className="max-w-lg space-y-4 rounded-xl border border-border bg-card p-6 shadow-sm">
           <div className="space-y-1.5">
-            <h1 className="text-lg font-semibold">Ember Bots hit an unexpected screen error</h1>
+            <h1 className="text-lg font-semibold">Ember hit an unexpected screen error</h1>
             <p className="text-sm text-muted-foreground">
               The details were saved locally to your crash log so nothing is lost. Reload the window to get back to your bots.
             </p>

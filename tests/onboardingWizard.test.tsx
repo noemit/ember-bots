@@ -126,7 +126,7 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
     expect(setupHtml).not.toContain('aria-label="Setup steps"');
     expect(setupHtml).toContain('Skip for now');
     expect(setupHtml.indexOf('Skip for now')).toBeLessThan(setupHtml.indexOf('data-testid="onboarding-next"'));
-    expect(setupHtml).toContain('How do you want to set up Ember Bots?');
+    expect(setupHtml).toContain('How do you want to set up Ember?');
 
     const instancesHtml = renderWizard({ startAtWelcome: true, initialStepOverride: 'instances' });
     expect(instancesHtml).toContain('What is an instance?');
@@ -136,7 +136,7 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
 
     const providersHtml = renderWizard({ startAtWelcome: false, initialStepOverride: 'providers' });
     expect(providersHtml).toContain('aria-label="Setup steps"');
-    expect(providersHtml).toContain('1. Welcome to Ember Bots');
+    expect(providersHtml).toContain('1. Welcome to Ember');
     expect(providersHtml).toContain('2. What is an instance?');
     expect(providersHtml).toContain('3. Setup choice');
     expect(providersHtml).toContain('4. Choose an AI provider');
@@ -197,19 +197,19 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
       (globalThis as { window?: { ember?: unknown } }).window!.ember = originalEmber;
     }
 
-    expect(htmlWithContainers).toContain('How do you want to set up Ember Bots?');
+    expect(htmlWithContainers).toContain('How do you want to set up Ember?');
     expect(htmlWithContainers.match(/name="computer-role"/g)).toHaveLength(3);
     expect(htmlWithContainers).toContain('Work in a container on this computer.');
     expect(htmlWithContainers).toContain('>Safe<');
     expect(htmlWithContainers).toContain('Work directly on this computer.');
     expect(htmlWithContainers).toContain('>Some Risk<');
-    expect(htmlWithContainers).toContain('Connect to Ember Bots on another computer.');
+    expect(htmlWithContainers).toContain('Connect to Ember on another computer.');
     expect(htmlWithContainers).toContain('>Advanced<');
     expect(htmlWithContainers).toContain('data-testid="setup-role-explanation"');
     expect(htmlWithContainers).toContain('Recommended for new users — we’ll set everything up for you.');
     expect(htmlWithContainers).toContain('isolated sandbox');
     expect(htmlWithContainers.indexOf('data-testid="setup-role-explanation"')).toBeGreaterThan(
-      htmlWithContainers.indexOf('Connect to Ember Bots on another computer.')
+      htmlWithContainers.indexOf('Connect to Ember on another computer.')
     );
     expect(htmlWithContainers).toMatch(/<input type="radio"[^>]*name="computer-role"[^>]*checked=""/);
     expect(htmlWithContainers).not.toContain('What are Kilns?');
@@ -218,7 +218,7 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
     const htmlWithoutContainers = renderWizard({ startAtWelcome: false, initialStepOverride: 'setup' });
     expect(htmlWithoutContainers.match(/name="computer-role"/g)).toHaveLength(2);
     expect(htmlWithoutContainers).toContain('Work directly on this computer.');
-    expect(htmlWithoutContainers).toContain('Connect to Ember Bots on another computer.');
+    expect(htmlWithoutContainers).toContain('Connect to Ember on another computer.');
     expect(htmlWithoutContainers).toContain('Direct access to your computer, with real trade-offs.');
   });
 
@@ -269,7 +269,7 @@ describe('OnboardingWizard UX, Dialog containment, responsive layout & copy', ()
       models: [],
     });
     expect(connectionHtml).toContain('Local engine is not ready yet');
-    expect(connectionHtml).toContain('Ember Bots’ local engine isn’t answering yet');
+    expect(connectionHtml).toContain('Ember’s local engine isn’t answering yet');
     expect(connectionHtml).toContain('Retry');
 
     const providersHtml = renderWizard({
